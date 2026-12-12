@@ -4,7 +4,7 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 
 **Spielen:** https://olfbert.github.io/kda/
 
-- Echte 3D-Welt mit Pixel-Look (VGA-Auflösung, Dithering), Figuren als Sprites
+- Echte 3D-Welt mit Pixel-Look (VGA-Auflösung, Dithering), Figuren, Monster und Tiere als Sprites mit Ansichten von vorne, von der Seite und von hinten
 - Steuerung wie in Skyrim/Counter-Strike: WASD, Maus, Echtzeitkampf – auf dem Handy mit Stick und Knöpfen
 - Helden und Welten werden getrennt gespeichert: Held erschaffen, dann eine neue Welt erzeugen oder eine alte weiterspielen – auch als Gast behält der Held Ausrüstung, Gold und Werte
 - Große offene Welt (ca. 450×420 Felder) mit Hafenstadt, drei großen ummauerten Städten mit Burg und Jarl, unregelmäßigen Dörfern, 44 Verliesen, Flüssen und Brücken; Landschaften: Wiese, Blumenwiese, Heide, Steppe, Schneefeld, Wald, Herbstwald, Moor, Gebirge
@@ -20,6 +20,6 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 
 ## Eigene Sprites
 
-`sprites.png` enthält alle NPCs, Söldner, Monster und Tiere (seit v9 auch Wanderhändler und Packesel; ältere Bögen werden weiter erkannt) (Figuren 16×32 Pixel: vorne, Seite, hinten je 3 Laufphasen; Monster in Feldern zu 48×48). Datei bemalen, hier wieder hochladen – das Spiel lädt sie beim Start und übernimmt nur die veränderten Figuren. `sprites-vorlage.png` zeigt, wo welche Figur liegt.
+`sprites.png` enthält alle NPCs, Söldner, Monster und Tiere (seit v9 auch Wanderhändler und Packesel; ältere Bögen werden weiter erkannt) (Figuren 16×32 Pixel: vorne, Seite, hinten je 3 Laufphasen; Monster und Tiere in Feldern zu 48×48, je Art eine Zeile mit vorne, Seite, hinten). Datei bemalen, hier wieder hochladen – das Spiel lädt sie beim Start und übernimmt nur die veränderten Figuren. `sprites-vorlage.png` zeigt, wo welche Figur liegt.
 
 Eine einzelne HTML-Datei, Three.js und PeerJS kommen per CDN.
