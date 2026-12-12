@@ -462,7 +462,7 @@ function genFacade(styleName, lit, seed = 5, opts = {}) {
       if (opts.cross) { p.line(cx + 2, 3, cx + 9, 7, st.beam); p.line(cx + 29, 3, cx + 22, 7, st.beam); }
     }
   }
-  for (const cx of [0, 32]) {
+  if (!opts.nowin) for (const cx of [0, 32]) {
     const isLit = lit && (cx === 0 ? (seed % 3 !== 0) : (seed % 2 === 0));
     drawWindow(p, cx + 11, 8, st, isLit, R, opts.flowers && R() < 0.6);
     if (stone) { p.rect(cx + 10, 7, 12, 1, sh(st.frame, 1.05)); }
@@ -617,6 +617,53 @@ function genNoise(seed, base, amt = 0.3, size = 32, specks = null) {
     if (specks && R() < specks[1]) c = specks[0];
     p.set(x, y, c);
   }
+  return p.done();
+}
+// Einzelnes Fenster (mit Läden) für die Giebel – sitzt mittig, wird nie abgeschnitten
+function genWinTex(styleName, lit, seed = 9) {
+  const st = STYLE[styleName], p = new Pix(18, 16), R = mulberry32(seed);
+  p.rect(0, 0, 18, 16, null);
+  drawWindow(p, 4, 1, st, lit, R, false);
+  p.rect(3, 0, 12, 1, sh(st.frame, 0.8));
+  return p.done();
+}
+// Bodenarten der Biome
+function genGround(kind) {
+  const R = mulberry32({ meadow: 51, heath: 52, snow: 53, dry: 54, field: 55, snowdirt: 56, snowgrass: 57 }[kind]), p = new Pix(32, 32);
+  const base = { meadow: [74, 118, 50], heath: [104, 86, 70], snow: [226, 232, 238], dry: [150, 142, 76], field: [112, 80, 50], snowdirt: [178, 168, 156], snowgrass: [72, 110, 50] }[kind];
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    let c = jit(base, kind === 'snow' ? 0.05 : 0.22, R);
+    if (kind === 'field') c = (y % 4 < 2) ? jit([120, 86, 52], 0.15, R) : jit([84, 60, 38], 0.15, R);
+    if (kind === 'snow' && R() < 0.04) c = [200, 210, 226];
+    p.set(x, y, c);
+  }
+  if (kind === 'meadow') for (let i = 0; i < 26; i++) { const x = Math.floor(R() * 32), y = Math.floor(R() * 32); p.setW(x, y, pick([[250, 250, 240], [250, 220, 70], [200, 120, 220], [240, 120, 120]], R)); p.setW(x, y + 1, [46, 84, 34]); }
+  if (kind === 'meadow') for (let i = 0; i < 40; i++) p.setW(Math.floor(R() * 32), Math.floor(R() * 32), [100, 150, 64]);
+  if (kind === 'heath') for (let i = 0; i < 90; i++) { const x = Math.floor(R() * 32), y = Math.floor(R() * 32); p.setW(x, y, R() < 0.6 ? [150, 90, 140] : [70, 96, 56]); }
+  if (kind === 'dry') for (let i = 0; i < 70; i++) { const x = Math.floor(R() * 32), y = Math.floor(R() * 32); p.setW(x, y, [186, 172, 96]); p.setW(x, y + 1, [120, 112, 60]); }
+  if (kind === 'field') for (let y = 2; y < 32; y += 4) for (let x = 0; x < 32; x++) if (R() < 0.5) p.set(x, y, [96, 130, 56]);
+  if (kind === "snowgrass") { for (let i = 0; i < 10; i++) { const cx = R() * 32, cy = R() * 32, r = 1.2 + R() * 3.2; for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) if (x * x + y * y < r * r) p.setW(Math.floor(cx + x), Math.floor(cy + y), jit([226, 232, 238], 0.04, R)); } }
+  if (kind === 'snowdirt') for (let i = 0; i < 120; i++) p.setW(Math.floor(R() * 32), Math.floor(R() * 32), [228, 232, 238]);
+  return p.done();
+}
+function genPineSnow() {
+  const R = mulberry32(43), p = new Pix(16, 16);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    let c = jit([34, 76, 46], 0.4, R);
+    if ((x + y * 3) % 5 === 0) c = [22, 50, 30];
+    if (R() < 0.38 || (y > 11 && R() < 0.6)) c = jit([232, 238, 246], 0.04, R);
+    p.set(x, y, c);
+  }
+  return p.done();
+}
+// Grasbüschel, Blumen, Heidekraut, Ähren (Kreuz-Sprites am Boden)
+function genTuft(kind) {
+  const R = mulberry32({ grass: 61, flower: 62, heather: 63, dry: 64, wheat: 65 }[kind]), p = new Pix(16, 14);
+  const g = kind === 'dry' ? [150, 140, 80] : kind === 'wheat' ? [200, 170, 80] : [74, 128, 52], gd = sh(g, 0.7);
+  const blades = kind === 'heather' ? 0 : kind === 'flower' ? 6 : 9;
+  for (let i = 0; i < blades; i++) { const x0 = 2 + Math.floor(R() * 12), h = 5 + Math.floor(R() * 8), lean = (R() - 0.5) * 3; p.line(x0, 13, x0 + lean, 13 - h, R() < 0.5 ? g : gd); if (kind === 'wheat') { p.set(x0 + lean, 13 - h, [230, 200, 100]); p.set(x0 + lean, 14 - h, [230, 200, 100]); } }
+  if (kind === 'flower') for (let i = 0; i < 4; i++) { const x = 3 + Math.floor(R() * 10), y = 3 + Math.floor(R() * 6), c = pick([[250, 250, 240], [250, 220, 70], [200, 120, 220], [240, 110, 100]], R); p.line(x, y + 1, x, 13, [60, 110, 46]); p.set(x, y, c); p.set(x - 1, y, c); p.set(x + 1, y, c); p.set(x, y - 1, c); p.set(x, y, [250, 230, 120]); }
+  if (kind === 'heather') { p.ellipse(8, 10, 6, 3.6, [70, 96, 56]); for (let i = 0; i < 22; i++) p.set(3 + Math.floor(R() * 11), 6 + Math.floor(R() * 6), R() < 0.7 ? [170, 96, 160] : [120, 70, 120]); }
   return p.done();
 }
 function genGrass() {
@@ -850,10 +897,12 @@ function flipCanvas(c) {
   g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); return o;
 }
 // liefert { front:[3 Tex], back:[3], side:[3], sideL:[3] }
+// Eigene Sprites aus einem Spritesheet (siehe 13_sheet.js): OVR.fig[Schlüssel] / OVR.mon[Art]
+const OVR = { fig: {}, mon: {} };
 function makeFigureSet(o) {
-  const set = { canvas: {} };
+  const set = { canvas: {} }, ov = o.key && OVR.fig[o.key];
   for (const v of ['front', 'back', 'side']) {
-    const arr = [0, 1, 2].map(f => drawFigure(o, v, f));
+    const arr = ov ? ov[v].slice() : [0, 1, 2].map(f => drawFigure(o, v, f));
     set.canvas[v] = arr;
     set[v] = arr.map(c => makeTex(c, false));
   }
@@ -1004,6 +1053,7 @@ function drawMonster(kind) {
   p.outline([16, 10, 10]);
   return p.done();
 }
+for (const k in NPC_TYPES) NPC_TYPES[k].key = k;
 const MONSTER_ART = ['ratte', 'spinne', 'goblin', 'ork', 'skelett', 'waechter', 'wolf', 'troll', 'bandit', 'hase', 'fuchs', 'vogel', 'vogelf', 'rattenkoenig', 'spinnenkoenigin', 'orkhaeuptling', 'knochenfuerst', 'trollkoenig'];
 
 // ---------- Porträts 32x32 ----------
@@ -1163,11 +1213,12 @@ function initAssets() {
   TEX.raven = [makeTex(genRaven(0), false), makeTex(genRaven(1), false)];
   TEX.arrow = makeTex((() => { const p = new Pix(16, 16); p.line(2, 13, 13, 2, [200, 180, 140]); p.line(3, 13, 14, 2, [150, 120, 80]); p.set(13, 2, [230, 230, 240]); p.set(14, 1, [230, 230, 240]); p.set(12, 2, [230, 230, 240]); p.set(13, 3, [230, 230, 240]); p.line(1, 12, 3, 14, [230, 60, 40]); p.line(2, 11, 4, 13, [230, 60, 40]); return p.done(); })(), false);
   TEX.fire = makeTex((() => { const p = new Pix(12, 12); p.ellipse(5.5, 5.5, 5.6, 5.6, [220, 80, 20]); p.ellipse(5.5, 5.5, 4, 4, [252, 170, 40]); p.ellipse(5.5, 5.5, 2.2, 2.2, [255, 245, 200]); return p.done(); })(), false);
+  TEX.slash = makeTex((() => { const p = new Pix(16, 16); for (let a = -1.1; a <= 1.1; a += 0.05) { const x = 8 + Math.cos(a) * 6.5, y = 8 + Math.sin(a) * 6.5; p.set(x, y, [255, 255, 240]); p.set(x - Math.cos(a), y - Math.sin(a), [200, 210, 230]); } return p.done(); })(), false);
   TEX.spark = makeTex((() => { const p = new Pix(4, 4); p.rect(1, 0, 2, 4, [255, 220, 120]); p.rect(0, 1, 4, 2, [255, 220, 120]); p.rect(1, 1, 2, 2, [255, 255, 230]); return p.done(); })(), false);
   TEX.zzz = makeTex((() => { const p = new Pix(8, 8); p.rect(1, 1, 6, 1, [160, 220, 255]); p.line(6, 1, 1, 6, [160, 220, 255]); p.rect(1, 6, 6, 1, [160, 220, 255]); return p.done(); })(), false);
   TEX.signs = {}; for (const k in SIGNS) TEX.signs[k] = makeTex(artCanvas(SIGNS[k], SIGN_PAL), false);
   // Fassaden Tag/Nacht
-  TEX.facade = {}; MAT.facade = {};
+  TEX.facade = {}; MAT.facade = {}; TEX.gable = {}; MAT.gable = {}; TEX.win = {}; MAT.win = {};
   let seed = 3;
   for (const st of Object.keys(STYLE)) {
     const opts = { flowers: st.startsWith('fachwerk') || st === 'plaster', cross: st === 'fachwerkW' };
@@ -1175,6 +1226,11 @@ function initAssets() {
     const day = makeTex(genFacade(st, false, seed, opts)), night = makeTex(genFacade(st, true, seed, opts));
     TEX.facade[st] = { day, night };
     MAT.facade[st] = lambert(day);
+    // Giebel ohne Fensterreihen (dort wurden Fenster von den Dachkanten abgeschnitten) + Einzelfenster
+    TEX.gable[st] = makeTex(genFacade(st, false, seed, Object.assign({ nowin: true }, opts)));
+    MAT.gable[st] = lambert(TEX.gable[st]);
+    TEX.win[st] = { day: makeTex(genWinTex(st, false, seed), false), night: makeTex(genWinTex(st, true, seed), false) };
+    MAT.win[st] = lambert(TEX.win[st].day, { alphaTest: 0.5 });
   }
   TEX.roof = {}; MAT.roof = {};
   for (const r of ['red', 'slate', 'shingle', 'sod', 'thatch']) { TEX.roof[r] = makeTex(genRoof(r)); MAT.roof[r] = lambert(TEX.roof[r]); }
@@ -1208,6 +1264,14 @@ function initAssets() {
   MAT.birch = lambert(TEX.birch); MAT.leaves = lambert(TEX.leaves, { flatShading: true });
   MAT.moss = lambert(TEX.grass, { flatShading: true });
   MAT.void = new THREE.MeshBasicMaterial({ color: 0x050302 });
+  // Landschaft: Böden der Biome, verschneite Tannen, Büschel
+  MAT.ground = [MAT.grass];
+  for (const k of ['meadow', 'heath', 'snow', 'dry']) MAT.ground.push(lambert(makeTex(genGround(k))));
+  MAT.field = lambert(makeTex(genGround('field'))); MAT.snowdirt = lambert(makeTex(genGround('snowdirt'))); MAT.snowgrass = lambert(makeTex(genGround('snowgrass')));
+  MAT.mound = MAT.ground.map(m => lambert(m.map, { flatShading: true }));
+  MAT.pineSnow = lambert(makeTex(genPineSnow()));
+  MAT.tuft = {}; for (const k of ['grass', 'flower', 'heather', 'dry', 'wheat']) MAT.tuft[k] = lambert(makeTex(genTuft(k), false), { alphaTest: 0.5, side: THREE.DoubleSide });
+  MAT.dark1 = lambert(TEX.dfloor, { color: 0x6a6a6a }); MAT.dark2 = lambert(TEX.dfloor, { color: 0x3a3a3a }); MAT.dark3 = lambert(TEX.dwall, { color: 0x262626 });
   // Monster-Texturen
   for (const k of MONSTER_ART) { const c = drawMonster(k); SPRITE_TEX[k] = { tex: makeTex(c, false), w: c.width, h: c.height, canvas: c }; }
 }
@@ -1218,6 +1282,16 @@ function boxGeo(w, h, d, su = CELL, sv = FLOOR_H) {
   const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, uv.getX(k) * dims[f][0] / su, uv.getY(k) * dims[f][1] / sv); }
+  return g;
+}
+// Wandquader für Fassaden: Textur so wiederholen, dass immer ganze Fenster auf eine Wand passen
+function facadeGeo(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) {
+    const su = Math.max(1, Math.round(dims[f][0] / CELL)) / 2, sv = Math.max(1, Math.round(dims[f][1] / FLOOR_H));
+    for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, uv.getX(k) * su, uv.getY(k) * sv); }
+  }
   return g;
 }
 function M4(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
@@ -1302,18 +1376,18 @@ function buildHouse(B, world, b, R) {
   const uMat = MAT.facade[cfg.upper || cfg.ground] || gMat;
   let topY, jet = 0;
   if (cfg.special === 'tower') {
-    B.add(boxGeo(w, floors * FLOOR_H, d, 2 * CELL), gMat, M4(cx, floors * FLOOR_H / 2, cz));
+    B.add(facadeGeo(w, floors * FLOOR_H, d), gMat, M4(cx, floors * FLOOR_H / 2, cz));
     topY = floors * FLOOR_H;
     B.add(boxGeo(w + 0.4, 0.4, d + 0.4, 1.5, 1.5), MAT.wallStone, M4(cx, topY + 0.2, cz));
     B.add(scaleUV(new THREE.ConeGeometry(Math.SQRT2 * w / 2 + 0.6, 5.5, 4), 4, 3), MAT.roof.slate, M4(cx, topY + 0.4 + 2.75, cz, Math.PI / 4));
     world.towerPos = { x: cx, z: cz };
   } else {
-    B.add(boxGeo(w, FLOOR_H, d, 2 * CELL), gMat, M4(cx, FLOOR_H / 2, cz));
+    B.add(facadeGeo(w, FLOOR_H, d), gMat, M4(cx, FLOOR_H / 2, cz));
     topY = FLOOR_H;
     if (floors > 1) {
       jet = cfg.upper && cfg.upper.startsWith('fachwerk') ? 0.25 : 0.08;
       const uh = (floors - 1) * FLOOR_H;
-      B.add(boxGeo(w + jet * 2, uh, d + jet * 2, 2 * CELL), uMat, M4(cx, FLOOR_H + uh / 2, cz));
+      B.add(facadeGeo(w + jet * 2, uh, d + jet * 2), uMat, M4(cx, FLOOR_H + uh / 2, cz));
       B.add(boxGeo(w + jet * 2 + 0.1, 0.16, d + jet * 2 + 0.1, 1.5, 1.5), MAT.darkPlanks, M4(cx, FLOOR_H + 0.04, cz));
       topY = FLOOR_H * floors;
     }
@@ -1322,7 +1396,14 @@ function buildHouse(B, world, b, R) {
     const rh = span * (cfg.longhouse ? 0.55 : 0.48);
     const { gable, slopes } = roofParts(span, len, rh);
     const m = M4(cx, topY, cz, alongX ? Math.PI / 2 : 0);
-    B.add(gable, uMat, m.clone()); B.add(slopes, MAT.roof[cfg.roof] || MAT.roof.red, m);
+    const ust = cfg.upper || cfg.ground;
+    B.add(gable, MAT.gable[ust] || uMat, m.clone()); B.add(slopes, MAT.roof[cfg.roof] || MAT.roof.red, m);
+    // ein ganzes Fenster mittig in jedem großen Giebel
+    if (span >= 5 && MAT.win[ust]) for (const s of [-1, 1]) {
+      const wy = topY + Math.min(rh * 0.36, 1.6), off = len / 2 + 0.03;
+      const gx = alongX ? cx + s * off : cx, gz = alongX ? cz : cz + s * off;
+      B.add(new THREE.PlaneGeometry(1.6, 1.42), MAT.win[ust], M4(gx, wy, gz, alongX ? s * Math.PI / 2 : (s > 0 ? 0 : Math.PI)));
+    }
     if (cfg.longhouse || cfg.roof === 'sod') {
       for (const s of [-1, 1]) for (const k of [-1, 1]) {
         const ex = alongX ? cx + s * len / 2 : cx, ez = alongX ? cz : cz + s * len / 2;
@@ -1379,14 +1460,28 @@ function buildOverworld(ow) {
     if (c === '%') return { t: 'c', r: 0.9 };
     if (c === '&') return { t: 'c', r: 1.2 };
     if (c === '$') return { t: 'b', hx: 1.2, hz: 0.65 };
+    if (c === 'o') return { t: 'c', r: 0.95 };
+    if (c === 'm') return { t: 'c', r: 0.55 };
+    if (c === 'h') return { t: 'c', r: 1.05 };
+    if (c === 'p') return { t: 'c', r: 0.25 };
+    if (c === 'l') return (x + y) % 2 ? { t: 'b', hx: 1.35, hz: 0.4 } : { t: 'b', hx: 0.4, hz: 1.35 };
     return { t: 'b', hx: CELL / 2, hz: CELL / 2 };
   };
+  world.biomeAt = (x, y) => (ow.bio && x >= 0 && y >= 0 && x < W && y < H) ? ow.bio[y * W + x] : 0;
   ow.buildings.forEach((b, i) => {
     for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) world.bgrid[y * W + x] = i + 1;
     for (const d of [2, 0, 1, 3]) { const nx = b.door.x + DX[d], ny = b.door.y + DY[d]; if (world.walkable(nx, ny)) { b.door.dir = d; break; } }
     b.name = b.cfg.name; b.type = b.cfg.type;
     b.door.wx = cellX(b.door.x) + DIRVEC[b.door.dir][0] * 1.53; b.door.wz = cellZ(b.door.y) + DIRVEC[b.door.dir][1] * 1.53;
   });
+  // Schneefall (nur sichtbar im Schneefeld)
+  {
+    const n = 500, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 44; pos[i * 3 + 1] = Math.random() * 16; pos[i * 3 + 2] = (Math.random() - 0.5) * 44; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    world.snowfall = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xf4f8ff, size: 1.6, sizeAttenuation: false, fog: true }));
+    world.snowfall.visible = false; world.snowfall.frustumCulled = false; scene.add(world.snowfall);
+  }
   world.buildingAt = (x, y) => { const i = world.bgrid[y * W + x]; return i ? ow.buildings[i - 1] : null; };
   world.townAt = (x, y) => ow.towns.find(t => x >= t.x0 - 1 && x <= t.x1 + 1 && y >= t.y0 - 1 && y <= t.y1 + 1) || null;
   // Wasser, Umland, Himmel
@@ -1452,6 +1547,51 @@ function makeBoat() {
   const sail = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.3), MAT.sail); sail.position.set(0, 2.95, 0.05); boat.add(sail);
   return boat;
 }
+// ---------- Dungeon-Eingänge: Treppe in die Tiefe, Hügelgrab mit Steinportal oder Felshöhle ----------
+function entranceFrame(world, x, y) {
+  let od = 2; for (const d of [2, 1, 3, 0]) if (world.walkable(x + DX[d], y + DY[d])) { od = d; break; }
+  const [vx, vz] = DIRVEC[od], px = -vz, pz = vx, X = cellX(x), Z = cellZ(y), rot = DIR_ROT[od];
+  // a = nach außen (zum Weg hin), b = quer dazu
+  const at = (a, b, yy = 0) => M4(X + vx * a + px * b, yy, Z + vz * a + pz * b, rot);
+  return { od, at, X, Z, rot };
+}
+function entranceGround(B, world, x, y, gm) {
+  // Boden mit Loch für die Treppe
+  const { at } = entranceFrame(world, x, y);
+  for (const s of [-1, 1]) B.add(new THREE.PlaneGeometry(0.5, CELL).rotateX(-Math.PI / 2), gm, at(0, s * 1.25, 0));
+  B.add(new THREE.PlaneGeometry(2.0, 0.35).rotateX(-Math.PI / 2), gm, at(1.325, 0, 0));
+}
+function buildEntrance(B, world, x, y, R) {
+  const e = world.entrances.find(e => e.x === x && e.y === y), cave = e && e.kind === 'cave';
+  const { at } = entranceFrame(world, x, y);
+  const wallM = cave ? MAT.rock : MAT.frameStone;
+  // Schacht: Seitenwände, Rückwand, Stufen ins Dunkle
+  for (const s of [-1, 1]) B.add(boxGeo(0.2, 2.0, 2.65, 1.5, 1.5), MAT.dark3, at(-0.17, s * 1.0, -1.0));
+  B.add(new THREE.PlaneGeometry(2.0, 4.4), MAT.void, at(-1.35, 0, 0.2));
+  const steps = [MAT.dfloor, MAT.dark1, MAT.dark1, MAT.dark2, MAT.dark2];
+  for (let i = 0; i < 5; i++) { const top = -0.3 * (i + 1); B.add(boxGeo(2.0, 0.3, 0.5, 1.5, 1.5), steps[i], at(0.9 - 0.5 * i, 0, top - 0.15)); }
+  if (cave) {
+    // Felsen rahmen den Höhlenschlund, Überhang mit Tropfsteinen
+    for (const s of [-1, 1]) { const rg = new THREE.DodecahedronGeometry(1.0, 0); scaleUV(rg, 2, 2); rg.scale(0.85, 1.7, 1.0); B.add(rg, MAT.rock, at(0.5, s * 1.55, 1.3)); }
+    const top = new THREE.DodecahedronGeometry(1.4, 0); scaleUV(top, 2, 2); top.scale(1.55, 0.6, 1.2); B.add(top, MAT.rock, at(0.0, 0, 2.75));
+    for (const s of [-1, 1]) B.add(boxGeo(0.35, 2.3, 2.6, 1.5, 1.5), MAT.rock, at(-0.2, s * 1.17, 1.15));
+    for (const b of [-0.6, 0.1, 0.55]) B.add(new THREE.ConeGeometry(0.1, 0.45 + R() * 0.3, 5), MAT.rock, M4(...(() => { const m = at(0.85, b, 2.05); const p = new THREE.Vector3().setFromMatrixPosition(m); return [p.x, p.y, p.z, 0, Math.PI]; })()));
+    for (let i = 0; i < 3; i++) { const r2 = new THREE.DodecahedronGeometry(0.35 + R() * 0.25, 0); B.add(r2, MAT.rock, at(1.3 + R() * 0.3, (R() < 0.5 ? -1 : 1) * (1.3 + R() * 0.5), 0.15)); }
+  } else {
+    // Hügelgrab: Gang aus Steinplatten, Portal aus zwei Steinen mit Deckstein, Erde darüber
+    for (const s of [-1, 1]) B.add(boxGeo(0.35, 2.35, 2.6, 1.5, 1.5), wallM, at(-0.2, s * 1.17, 1.17));
+    B.add(boxGeo(2.6, 0.35, 2.6, 1.5, 1.5), wallM, at(-0.2, 0, 2.5));
+    for (const s of [-1, 1]) B.add(boxGeo(0.6, 2.9, 0.65, 1.5, 1.5), MAT.rock, M4(...(() => { const p = new THREE.Vector3().setFromMatrixPosition(at(1.15, s * 1.2, 1.45)); return [p.x, p.y, p.z, DIR_ROT[entranceFrame(world, x, y).od], 0, s * 0.04]; })()));
+    B.add(boxGeo(3.3, 0.6, 0.95, 1.5, 1.5), MAT.rock, at(1.15, 0, 3.05));
+    const cap = new THREE.SphereGeometry(1.9, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2); scaleUV(cap, 3, 2); cap.scale(1.15, 0.55, 1.0);
+    B.add(cap, MAT.mound[world.biomeAt(x, y)] || MAT.moss, at(-0.5, 0, 2.6));
+  }
+  // Fackeln links und rechts
+  for (const s of [-1, 1]) {
+    B.add(boxGeo(0.12, 1.5, 0.12), MAT.darkPlanks, at(1.45, s * 1.85, 0.75));
+    B.add(new THREE.BoxGeometry(0.22, 0.28, 0.22), MAT.lantern, at(1.45, s * 1.85, 1.62));
+  }
+}
 function buildChunk(world, ccx, ccy) {
   const B = new Batcher(), at = world.at, R = mulberry32(ccx * 7919 + ccy * 104729 + world.ow.seed);
   const group = new THREE.Group();
@@ -1459,11 +1599,25 @@ function buildChunk(world, ccx, ccy) {
   const isWater = c => c === '~' || c === '^';
   for (let y = ccy * CHUNK; y < Math.min(world.h, (ccy + 1) * CHUNK); y++) for (let x = ccx * CHUNK; x < Math.min(world.w, (ccx + 1) * CHUNK); x++) {
     const c = at(x, y), X = cellX(x), Z = cellZ(y);
+    const bio = world.biomeAt(x, y);
     if (!isWater(c)) {
       const inTown = world.townAt(x, y);
       const hj = inTown && inTown.kind === 'hjaldorf';
-      const gm = c === ',' ? MAT.dirt : c === ':' ? MAT.square : (c === '.' || (hj && (c === 'g' || c === 'B' || c === 'b' || c === '$'))) ? MAT.cobble : (c === 'g' ? MAT.dirt : MAT.grass);
-      B.add(quad.clone(), gm, M4(X, 0, Z));
+      let edge = false; if (!inTown) for (let j = -1; j <= 1 && !edge; j++) for (let i = -1; i <= 1; i++) if ((world.biomeAt(x + i, y + j) === 3) !== (bio === 3)) { edge = true; break; }
+      const gm = c === ',' ? (bio === 3 ? MAT.snowdirt : MAT.dirt) : c === ':' ? MAT.square : c === 'y' ? MAT.field : (c === '.' || (hj && (c === 'g' || c === 'B' || c === 'b' || c === '$'))) ? MAT.cobble : (c === 'g' ? MAT.dirt : inTown ? MAT.grass : edge && (bio !== 3 || R() < 0.5) ? MAT.snowgrass : MAT.ground[bio]);
+      if (c === 'E') entranceGround(B, world, x, y, gm);
+      else B.add(quad.clone(), gm, M4(X, 0, Z));
+      // Gras, Blumen, Heidekraut, Ähren
+      if ((c === ' ' && !inTown) || c === 'y') {
+        const kinds = c === 'y' ? ['wheat'] : [['grass', 'grass', 'flower'], ['flower', 'flower', 'grass'], ['heather', 'heather', 'grass'], ['dry'], ['dry', 'dry', 'grass']][bio];
+        const n = c === 'y' ? 4 : (R() < [0.5, 0.8, 0.6, 0.18, 0.55][bio] ? 1 + Math.floor(R() * 3) : 0);
+        for (let i = 0; i < n; i++) {
+          const k = pick(kinds, R), tx = c === 'y' ? X - 0.9 + (i % 2) * 1.8 + (R() - 0.5) * 0.4 : X + (R() - 0.5) * 2.6, tz = c === 'y' ? Z - 0.75 + Math.floor(i / 2) * 1.5 : Z + (R() - 0.5) * 2.6;
+          const sc = (k === 'wheat' ? 1.5 : k === 'heather' ? 0.9 : 0.75) * (0.8 + R() * 0.5), ry = R() * 3;
+          const q1 = new THREE.PlaneGeometry(0.8 * sc, 0.7 * sc); q1.translate(0, 0.35 * sc, 0);
+          B.add(q1, MAT.tuft[k], M4(tx, 0, tz, ry)); B.add(q1.clone(), MAT.tuft[k], M4(tx, 0, tz, ry + Math.PI / 2));
+        }
+      }
       for (let d = 0; d < 4; d++) {
         if (!isWater(at(x + DX[d], y + DY[d]))) continue;
         const [vx, vz] = DIRVEC[d];
@@ -1504,9 +1658,10 @@ function buildChunk(world, ccx, ccy) {
       const ox = (R() - 0.5) * 0.8, oz = (R() - 0.5) * 0.8, s = 0.8 + R() * 0.5;
       if (R() < 0.75) {
         B.add(new THREE.CylinderGeometry(0.16, 0.24, 1.6, 5), MAT.bark, M4(X + ox, 0.8, Z + oz));
-        B.add(scaleUV(new THREE.ConeGeometry(1.5 * s, 2.4 * s, 7), 4, 2), MAT.pine, M4(X + ox, 1.4 + 1.2 * s, Z + oz, R() * 3));
-        B.add(scaleUV(new THREE.ConeGeometry(1.1 * s, 2.0 * s, 7), 3, 2), MAT.pine, M4(X + ox, 1.4 + 2.3 * s, Z + oz, R() * 3));
-        B.add(scaleUV(new THREE.ConeGeometry(0.7 * s, 1.5 * s, 7), 2, 1), MAT.pine, M4(X + ox, 1.4 + 3.2 * s, Z + oz, R() * 3));
+        const pm = bio === 3 ? MAT.pineSnow : MAT.pine;
+        B.add(scaleUV(new THREE.ConeGeometry(1.5 * s, 2.4 * s, 7), 4, 2), pm, M4(X + ox, 1.4 + 1.2 * s, Z + oz, R() * 3));
+        B.add(scaleUV(new THREE.ConeGeometry(1.1 * s, 2.0 * s, 7), 3, 2), pm, M4(X + ox, 1.4 + 2.3 * s, Z + oz, R() * 3));
+        B.add(scaleUV(new THREE.ConeGeometry(0.7 * s, 1.5 * s, 7), 2, 1), pm, M4(X + ox, 1.4 + 3.2 * s, Z + oz, R() * 3));
       } else {
         B.add(new THREE.CylinderGeometry(0.14, 0.2, 3.2 * s, 5), MAT.birch, M4(X + ox, 1.6 * s, Z + oz));
         const fg = new THREE.DodecahedronGeometry(1.25 * s, 0); scaleUV(fg, 2, 2);
@@ -1514,27 +1669,46 @@ function buildChunk(world, ccx, ccy) {
       }
     } else if (c === '*') {
       let inner = 0; for (let d = 0; d < 4; d++) if (at(x + DX[d], y + DY[d]) === '*') inner++;
-      const hgt = inner === 4 ? 2.2 + R() * 2.6 : 1.1 + R() * 1.3;
-      const rg = new THREE.DodecahedronGeometry(1.95, 0); scaleUV(rg, 2, 2);
+      const nearE = at(x - 1, y) === 'E' || at(x + 1, y) === 'E' || at(x, y - 1) === 'E' || at(x, y + 1) === 'E';
+      const hgt = nearE ? 2.4 + R() * 0.8 : inner === 4 ? 2.2 + R() * 2.6 : 1.1 + R() * 1.3;
+      const rg = new THREE.DodecahedronGeometry(nearE ? 1.3 : 1.95, 0); scaleUV(rg, 2, 2);
       rg.scale(1 + R() * 0.2, hgt, 1 + R() * 0.2);
-      B.add(rg, MAT.rock, M4(X + (R() - 0.5) * 0.4, hgt * 0.75, Z + (R() - 0.5) * 0.4, R() * 6));
+      const jx = nearE ? 0 : (R() - 0.5) * 0.4, jz = nearE ? 0 : (R() - 0.5) * 0.4;
+      B.add(rg, MAT.rock, M4(X + jx, hgt * 0.75, Z + jz, R() * 6));
       if (R() < 0.3) { const r2 = new THREE.DodecahedronGeometry(0.9, 0); r2.scale(1, 0.7, 1); B.add(r2, MAT.rock, M4(X + (R() - 0.5) * 2, 0.3, Z + (R() - 0.5) * 2, R() * 6)); }
     } else if (c === 'E') {
-      const e = world.entrances.find(e => e.x === x && e.y === y);
-      let od = 2; for (const d of [2, 1, 3, 0]) if (world.walkable(x + DX[d], y + DY[d])) { od = d; break; }
-      const [vx, vz] = DIRVEC[od];
-      if (e && e.kind === 'cave') {
-        const rg = new THREE.DodecahedronGeometry(2.4, 0); scaleUV(rg, 2, 2); rg.scale(1.2, 1.3, 1.2);
-        B.add(rg, MAT.rock, M4(X - vx * 0.8, 1.6, Z - vz * 0.8, R() * 6));
-        B.add(new THREE.PlaneGeometry(1.6, 2.0), MAT.void, M4(X + vx * 1.56, 1.0, Z + vz * 1.56, DIR_ROT[od]));
-        B.add(boxGeo(2.4, 0.5, 0.6, 1.5, 1.5), MAT.rock, M4(X + vx * 1.5, 2.2, Z + vz * 1.5, DIR_ROT[od]));
-      } else {
-        const mg = new THREE.SphereGeometry(2.6, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2); scaleUV(mg, 3, 2); mg.scale(1, 0.85, 1);
-        B.add(mg, MAT.moss, M4(X - vx * 0.6, 0, Z - vz * 0.6));
-        for (const s of [-1, 1]) B.add(boxGeo(0.5, 2.4, 0.5, 1.5, 1.5), MAT.frameStone, M4(X + vx * 1.5 + (-vz) * s * 0.9, 1.2, Z + vz * 1.5 + vx * s * 0.9));
-        B.add(boxGeo(2.4, 0.45, 0.6, 1.5, 1.5), MAT.frameStone, M4(X + vx * 1.5, 2.55, Z + vz * 1.5, DIR_ROT[od]));
-        B.add(new THREE.PlaneGeometry(1.3, 2.2), MAT.void, M4(X + vx * 1.45, 1.1, Z + vz * 1.45, DIR_ROT[od]));
-      }
+      buildEntrance(B, world, x, y, R);
+    } else if (c === 'o') {
+      const bg = new THREE.DodecahedronGeometry(1.0, 0); scaleUV(bg, 2, 2); bg.scale(1.15, 0.75, 1.1);
+      B.add(bg, bio === 3 ? MAT.mound[3] : MAT.leaves, M4(X + (R() - 0.5) * 0.6, 0.6, Z + (R() - 0.5) * 0.6, R() * 6));
+      if (R() < 0.5) { const b2 = new THREE.DodecahedronGeometry(0.6, 0); b2.scale(1, 0.8, 1); B.add(b2, MAT.leaves, M4(X + (R() - 0.5) * 1.6, 0.4, Z + (R() - 0.5) * 1.6, R() * 6)); }
+    } else if (c === 'n') {
+      const nearE = at(x - 1, y) === 'E' || at(x + 1, y) === 'E' || at(x, y - 1) === 'E' || at(x, y + 1) === 'E';
+      const r = nearE ? 1.5 : 2.3 + R() * 0.7;
+      const hg = new THREE.SphereGeometry(r, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); scaleUV(hg, 3, 2);
+      hg.scale(1, nearE ? 1.5 : 0.45 + R() * 0.55, 1);
+      B.add(hg, MAT.mound[bio] || MAT.moss, M4(X + (nearE ? 0 : (R() - 0.5) * 0.8), -0.05, Z + (nearE ? 0 : (R() - 0.5) * 0.8), R() * 6));
+      if (!nearE && R() < 0.2) { const r2 = new THREE.DodecahedronGeometry(0.7, 0); r2.scale(1, 0.7, 1); B.add(r2, MAT.rock, M4(X + (R() - 0.5), 1.0, Z + (R() - 0.5), R() * 6)); }
+    } else if (c === 'm') {
+      const hgt = 2.2 + R() * 1.0;
+      B.add(boxGeo(0.8, hgt, 0.55, 1.5, 1.5), MAT.rock, M4(X + (R() - 0.5) * 0.5, hgt / 2 - 0.1, Z + (R() - 0.5) * 0.5, R() * 3, (R() - 0.5) * 0.12, (R() - 0.5) * 0.12));
+    } else if (c === 'r') {
+      const hx = at(x - 1, y) === 'r' || at(x + 1, y) === 'r', hgt = 0.8 + R() * 1.9;
+      B.add(boxGeo(hx ? CELL : 0.6, hgt, hx ? 0.6 : CELL, 1.5, 1.5), MAT.wallStone, M4(X, hgt / 2, Z));
+      if (R() < 0.6) B.add(boxGeo(0.6, 0.45, 0.5, 1.5, 1.5), MAT.wallStone, M4(X + (R() - 0.5) * 2.2, 0.22, Z + (R() - 0.5) * 2.2, R() * 3));
+      if (R() < 0.4) B.add(boxGeo(0.45, 0.35, 0.4, 1.5, 1.5), MAT.wallStone, M4(X + (R() - 0.5) * 2.4, 0.17, Z + (R() - 0.5) * 2.4, R() * 3));
+    } else if (c === 'h') {
+      B.add(scaleUV(new THREE.CylinderGeometry(1.0, 1.05, 1.0, 9), 3, 1), MAT.roof.thatch, M4(X, 0.5, Z));
+      B.add(scaleUV(new THREE.ConeGeometry(1.08, 1.0, 9), 3, 1), MAT.roof.thatch, M4(X, 1.5, Z));
+    } else if (c === 'l') {
+      const along = (x + y) % 2;
+      B.add(scaleUV(new THREE.CylinderGeometry(0.36, 0.4, 2.7, 7), 2, 1), MAT.logs, M4(X, 0.38, Z, along ? Math.PI / 2 : 0, Math.PI / 2, 0));
+      if (R() < 0.5) B.add(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 4), MAT.logs, M4(X + (along ? 0.4 : 0.3), 0.6, Z + (along ? 0.3 : 0.4), 0, 0.6, 0.8));
+    } else if (c === 'p') {
+      B.add(boxGeo(0.14, 2.3, 0.14), MAT.darkPlanks, M4(X, 1.15, Z));
+      const r0 = R() * 6;
+      B.add(boxGeo(1.1, 0.26, 0.06, 1.5, 1.5), MAT.planks, M4(X, 1.95, Z, r0));
+      B.add(boxGeo(1.0, 0.26, 0.06, 1.5, 1.5), MAT.planks, M4(X, 1.55, Z, r0 + 1.4 + R()));
     } else if (c === '&') {
       B.add(scaleUV(new THREE.CylinderGeometry(1.05, 1.1, 0.9, 10), 4, 0.6), MAT.wallStone, M4(X, 0.45, Z));
       B.add(new THREE.CircleGeometry(0.85, 10).rotateX(-Math.PI / 2), MAT.waterDark, M4(X, 0.86, Z));
@@ -1693,6 +1867,7 @@ function applyDaylight(world, min) {
   if (world.nightMode !== night) {
     world.nightMode = night;
     for (const st in MAT.facade) MAT.facade[st].map = night ? TEX.facade[st].night : TEX.facade[st].day;
+    for (const st in MAT.win) MAT.win[st].map = night ? TEX.win[st].night : TEX.win[st].day;
     MAT.lantern.color.set(night ? 0xffe090 : 0x806840);
   }
   const sv = lerp(0.42, 1, f);
@@ -1708,7 +1883,11 @@ function applyDaylight(world, min) {
 //   blockiert: '%' Baum  '*' Fels  '~' Wasser  '^' Boot  '#' Mauer  '@' Turm  '|' Palisade
 //              'B' Haus  'b' Haustür  '&' Brunnen  '$' Marktstand  'E' Dungeon-Eingang
 const OW_W = 144, OW_H = 128;
-const WALK_OW = new Set([' ', ',', '.', ':', '=', 'g']);
+const WALK_OW = new Set([' ', ',', '.', ':', '=', 'g', 'y']);
+// Landschaftsdeko (blockierend): o Busch, n Hügel, m Menhir, r Ruine, h Heuhaufen, l Baumstamm, p Wegweiser
+const DECO_OW = new Set(['o', 'n', 'm', 'r', 'h', 'l', 'p']);
+// Biome: 0 Wiese, 1 Blumenwiese, 2 Heide, 3 Schnee, 4 Trockengras
+const BIOME_NAMES = ['Wiese', 'Blumenwiese', 'Heide', 'Schneefeld', 'Steppe'];
 
 function valueNoise(seed, scale) {
   const R = mulberry32(seed), N = 64, g = new Float32Array(N * N);
@@ -1854,6 +2033,9 @@ function genOverworld(seed) {
     g[y][x] = 'E';
     const dist = Math.hypot(x - hjc.x, y - hjc.y);
     const [noun, gen] = pick(DUNGEON_NAMES, R);
+    // Eingang in einen Hang setzen: Hügel (Grab) bzw. Felsen hinter und neben der Öffnung
+    const hill = noun === 'Höhle' || noun === 'Mine' ? '*' : 'n';
+    for (const [i, j] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]]) g[y + j][x + i] = hill;
     entrances.push({ id: entrances.length, x, y, tier: 0, dist, name: `${noun} ${pick(DUNGEON_OWNER, R)}`, kind: noun === 'Höhle' || noun === 'Mine' ? 'cave' : 'barrow', gen });
     i++;
   }
@@ -1899,11 +2081,79 @@ function genOverworld(seed) {
     if (g[tgt.y][tgt.x] !== ' ') g[tgt.y][tgt.x] = ' ';
     road(near ? near.gate : hjGate, tgt);
   }
+  // ---------- Biome & Landschaftsdeko ----------
+  const bio = new Uint8Array(W * H);
+  const nHeath = fbm(seed + 50, 16), nFlower = fbm(seed + 60, 9), nDry = fbm(seed + 70, 20), nSnow = valueNoise(seed + 80, 7), nHill = fbm(seed + 90, 8);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let b = 0;
+    if (y < H * 0.2 + (nSnow(x, 0) - 0.5) * 10) b = 3;
+    else if (nHeath(x, y) > 0.61) b = 2;
+    else if (nDry(x, y) > 0.64 && y > H * 0.35) b = 4;
+    else if (nFlower(x, y) > 0.63) b = 1;
+    bio[y * W + x] = b;
+  }
+  const RD = mulberry32(seed * 13 + 5);
+  const free = (x, y, m = 1) => {
+    if (x < 3 || y < 3 || x >= W - 3 || y >= H - 3 || g[y][x] !== ' ') return false;
+    if (towns.some(t => x >= t.x0 - 3 && x <= t.x1 + 3 && y >= t.y0 - 3 && y <= t.y1 + 3)) return false;
+    if (entrances.some(e => Math.abs(e.x - x) <= 3 && Math.abs(e.y - y) <= 3)) return false;
+    for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const c = g[y + j][x + i]; if (c === ',' || c === 'g' || c === 'E') return false; }
+    return true;
+  };
+  // sanfte Hügel in offenem Land
+  for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (nHill(x, y) > 0.71 && free(x, y, 2) && RD() < 0.8) g[y][x] = 'n';
+  // Büsche, umgestürzte Stämme am Waldrand
+  for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
+    if (!free(x, y)) continue;
+    const b = bio[y * W + x], nearF = g[y - 1][x] === '%' || g[y + 1][x] === '%' || g[y][x - 1] === '%' || g[y][x + 1] === '%';
+    const r = RD();
+    if (r < (b === 2 ? 0.035 : b === 3 ? 0.008 : 0.016)) g[y][x] = 'o';
+    else if (nearF && r < 0.03) g[y][x] = 'l';
+  }
+  // Steinkreise
+  for (let k = 0, tries = 0; k < 4 && tries < 400; tries++) {
+    const x = 6 + Math.floor(RD() * (W - 12)), y = 6 + Math.floor(RD() * (H - 30));
+    let ok = true; for (let j = -3; j <= 3 && ok; j++) for (let i = -3; i <= 3; i++) if (!free(x + i, y + j, 0)) { ok = false; break; }
+    if (!ok) continue;
+    for (const [i, j] of [[-2, -1], [-1, -2], [1, -2], [2, -1], [2, 1], [1, 2], [-1, 2], [-2, 1]]) if (RD() < 0.85) g[y + j][x + i] = 'm';
+    k++;
+  }
+  // Ruinen alter Gehöfte
+  for (let k = 0, tries = 0; k < 4 && tries < 400; tries++) {
+    const x = 6 + Math.floor(RD() * (W - 14)), y = 6 + Math.floor(RD() * (H - 30)), w = 4 + Math.floor(RD() * 3), h = 3 + Math.floor(RD() * 2);
+    let ok = true; for (let j = -1; j <= h && ok; j++) for (let i = -1; i <= w; i++) if (!free(x + i, y + j, 0)) { ok = false; break; }
+    if (!ok) continue;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if ((j === 0 || j === h - 1 || i === 0 || i === w - 1) && RD() < 0.7) g[y + j][x + i] = 'r';
+    k++;
+  }
+  // Felder mit Heuhaufen vor den Dörfern
+  for (const t of towns.slice(1)) {
+    for (let tries = 0; tries < 60; tries++) {
+      const side = Math.floor(RD() * 4), fw = 5 + Math.floor(RD() * 3), fh = 3 + Math.floor(RD() * 2);
+      const x0 = side === 0 ? t.x0 - fw - 2 : side === 1 ? t.x1 + 3 : t.x0 + Math.floor(RD() * Math.max(1, t.x1 - t.x0 - fw));
+      const y0 = side === 2 ? t.y0 - fh - 2 : side === 3 ? t.y1 + 3 : t.y0 + Math.floor(RD() * Math.max(1, t.y1 - t.y0 - fh));
+      let ok = true;
+      for (let j = 0; j < fh && ok; j++) for (let i = 0; i < fw; i++) { const X = x0 + i, Y = y0 + j; if (X < 3 || Y < 3 || X >= W - 3 || Y >= H - 3 || g[Y][X] !== ' ') { ok = false; break; } }
+      if (!ok) continue;
+      for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) g[y0 + j][x0 + i] = 'y';
+      if (g[y0 - 1] && g[y0 - 1][x0 + fw] === ' ') g[y0 - 1][x0 + fw] = 'h';
+      if (g[y0 + fh] && g[y0 + fh][x0 - 1] === ' ') g[y0 + fh][x0 - 1] = 'h';
+      break;
+    }
+  }
+  // Wegweiser an Kreuzungen
+  const isRoad = (x, y) => g[y] && (g[y][x] === ',' || g[y][x] === 'g');
+  for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
+    if (g[y][x] !== ',') continue;
+    let n = 0; for (let k = 0; k < 4; k++) if (isRoad(x + DX[k], y + DY[k])) n++;
+    if (n < 3) continue;
+    for (let k = 0; k < 4; k++) { const nx = x + DX[k] + DY[k], ny = y + DY[k] - DX[k]; if (g[ny][nx] === ' ' && !towns.some(t => nx >= t.x0 - 2 && nx <= t.x1 + 2 && ny >= t.y0 - 2 && ny <= t.y1 + 2)) { g[ny][nx] = 'p'; break; } }
+  }
   // Erreichbarkeit sicherstellen
   const reach = new Uint8Array(W * H), q = [hjGate.x + hjGate.y * W]; reach[q[0]] = 1;
   for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % W, y = (i / W) | 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k], j = nx + ny * W; if (nx < 0 || ny < 0 || nx >= W || ny >= H || reach[j] || !WALK_OW.has(g[ny][nx])) continue; reach[j] = 1; q.push(j); } }
   for (const e of entrances) if (!reach[e.x + (e.y + 1) * W]) road(hjGate, { x: e.x, y: e.y + 1 });
-  return { W, H, g, buildings, towns, entrances, hjOrigin: { x: hx, y: hy }, seed };
+  return { W, H, g, buildings, towns, entrances, hjOrigin: { x: hx, y: hy }, seed, bio };
 }
 
 // ---------- Dungeon ----------
@@ -2265,9 +2515,9 @@ function lookToFigure(l, weapon) {
   return o;
 }
 const FIGSET_CACHE = {};
-function figureSetFor(look, wtype) {
-  const k = JSON.stringify(look) + wtype;
-  if (!FIGSET_CACHE[k]) FIGSET_CACHE[k] = makeFigureSet(lookToFigure(look, wtype));
+function figureSetFor(look, wtype, key) {
+  const ov = key && OVR.fig[key], k = ov ? 'ovr:' + key : JSON.stringify(look) + wtype;
+  if (!FIGSET_CACHE[k]) { const def = lookToFigure(look, wtype); if (ov) def.key = key; FIGSET_CACHE[k] = makeFigureSet(def); }
   return FIGSET_CACHE[k];
 }
 
@@ -2962,7 +3212,7 @@ function later(t, fn) { TIMERS.push({ t, fn }); }
 const isHost = () => NET.role !== 'client';
 const SIDE_VIEW = { wolf: 1, hase: 1, fuchs: 1, vogel: 1, ratte: 1 };
 function isPassive(a) { const m = MONSTERS[a.kind]; return a.type === 'mob' && !!(m && m.passive); }
-function hostileMe(a) { if (a.type === 'mob') return !isPassive(a) || !!a.aggro; if (a.proxy) return !!a.hostileMe; return !!(a.hostileTo && a.hostileTo['L']); }
+function hostileMe(a) { if (a.type === 'player' || a.type === 'rmerc') return true; if (a.type === 'mob') return !isPassive(a) || !!a.aggro; if (a.proxy) return !!a.hostileMe; return !!(a.hostileTo && a.hostileTo['L']); }
 const hereActors = () => ACTORS.filter(a => a.wid === world.id);
 
 // ---------- Erzeugen ----------
@@ -3078,7 +3328,7 @@ function removeActor(a) { if (a.sp && a.sp.parent) a.sp.parent.remove(a.sp); if 
 // ---------- Söldner (lokal gesteuert) ----------
 function placeMerc(m) {
   removeMercActor(m);
-  const set = figureSetFor(m.look, MERC_CLASSES[m.cls].w);
+  const set = figureSetFor(m.look, MERC_CLASSES[m.cls].w, 'merc:' + m.cls);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: set.front[0], alphaTest: 0.5, transparent: true }));
   sp.center.set(0.5, 0); sp.scale.set(0.95, 1.9, 1); world.scene.add(sp);
   const i = G.mercs.indexOf(m), [fx, fz] = fwdVec();
@@ -3130,16 +3380,36 @@ function flowFor(w, tx, ty) {
   FLOWS.set(key, f);
   return f;
 }
+// Mitspieler und ihre Söldner als Ziele (nur mit Friendly Fire)
+const ffOn = () => NET.role !== 'solo' && G.flags.ff !== false;
+function ffTargets() {
+  const out = [];
+  if (!ffOn()) return out;
+  for (const pid in REMOTES) {
+    const r = REMOTES[pid]; if (r.wid !== world.id) continue;
+    out.push({ type: 'player', pid, x: r.x, z: r.z, h: 1.9, name: r.name, title: r.name, le: r.le, leMax: r.leMax || 1, rad: 0.4, pa: 0, rs: 0, dead: r.down ? 1 : 0, sleep: 0 });
+    for (const m of r.mercs || []) out.push({ type: 'rmerc', pid, mid: m.id, x: m.x, z: m.z, h: 1.9, name: m.name, title: `${m.name} (${r.name})`, le: m.le ?? 1, leMax: m.leMax || 1, rad: 0.4, pa: 0, rs: 0, dead: m.down ? 1 : 0, sleep: 0 });
+  }
+  return out;
+}
+function pvpAttack(t, dmg, crit, how) {
+  const atk = { name: G.pc.name, dmg, crit: !!crit };
+  if (NET.role === 'host') NET.sendTo(t.pid, { t: 'atk', atk, mid: t.mid });
+  else NET.request('pvp', { to: t.pid, mid: t.mid, atk });
+  wfloat(t.x, 2.0, t.z, String(dmg), COL.orange);
+  clog(`${how || ''}Ihr trefft ${t.name}! (${dmg} SP)`, COL.orange);
+}
 function crossTarget(maxD, cone) {
   const vb = viewBearing(); let best = null, bs = 1e9;
-  for (const a of ACTORS) {
-    if (a.dead || a.wid !== world.id || (a.type !== 'mob' && a.type !== 'npc')) continue;
+  for (const a of ACTORS.concat(ffTargets())) {
+    const ff = a.type === 'player' || a.type === 'rmerc';
+    if (a.dead || (!ff && (a.wid !== world.id || (a.type !== 'mob' && a.type !== 'npc')))) continue;
     const d = Math.hypot(a.x - P.x, a.z - P.z); if (d > maxD) continue;
     if ((a.alt || 0) > 1.6 && maxD < 5) continue;
     const ang = Math.abs(angDiff(bearingTo(a.x, a.z), vb));
     if (ang > cone + 0.45 / Math.max(d, 0.6)) continue;
     if (!los(world, P.x, P.z, a.x, a.z)) continue;
-    const sc = ang * 3 + d * 0.15 + (a.type === 'npc' && !hostileMe(a) ? 2 : 0);
+    const sc = ang * 3 + d * 0.15 + (a.type === 'npc' && !hostileMe(a) ? 2 : 0) + (ff ? 1.5 : 0);
     if (sc < bs) { bs = sc; best = a; }
   }
   return best;
@@ -3366,7 +3636,7 @@ function damagePC(dmg, why = '') {
   hfloat(pc, String(dmg), COL.red);
   if (dmg > 0) SFX.hurt();
   if (pc.le <= 0) {
-    pc.le = 0; pc.down = true; G.downT = 0; SFX.death();
+    pc.le = 0; pc.down = true; G.downT = 0; SFX.death(); NET.fx({ k: 'down' });
     clog(`${why}Ihr brecht zusammen!`, COL.red);
     if (alliesStanding()) toast('Bewusstlos! Eure Gefährten kämpfen weiter…', COL.orange, 5);
   }
@@ -3506,10 +3776,11 @@ function nearestDrop(maxD) {
 function dropName(item) { return item.gold ? fmtMoney(item.gold) : item.potion ? ITEMS[item.potion].name : item.key ? ITEMS[item.key].name : item.name; }
 function receiveItem(item) {
   if (item.gold) { const g = Math.round(item.gold * (1 + (G.st.gold || 0) / 100)); G.money += g; SFX.coin(); toast(`+${fmtMoney(g)}`, COL.gold, 1.6); return true; }
-  if (item.potion) { addItem(item.potion); SFX.coin(); toast(`${ITEMS[item.potion].name} aufgehoben`, COL.green, 2); return true; }
-  if (item.key) { addItem(item.key); SFX.chest(); toast(`${ITEMS[item.key].name} gefunden!`, COL.gold, 3); return true; }
+  if (item.potion) { addItem(item.potion); SFX.coin(); toast(`${ITEMS[item.potion].name} aufgehoben`, COL.green, 2); NET.fx({ k: 'pick', name: ITEMS[item.potion].name, col: COL.green }); return true; }
+  if (item.key) { addItem(item.key); SFX.chest(); toast(`${ITEMS[item.key].name} gefunden!`, COL.gold, 3); NET.fx({ k: 'pick', name: ITEMS[item.key].name, col: COL.gold }); return true; }
   if (!addToInventory(item)) { flash('Das Gepäck ist voll!'); return false; }
   SFX.select(); toast(`${item.name}`, RARITY_COL[item.rarity], 3);
+  NET.fx({ k: 'pick', name: item.name, col: RARITY_COL[item.rarity] });
   return true;
 }
 function canTake(item) { return item.gold || item.potion || item.key || G.pc.inv.length < INV_MAX; }
@@ -3529,15 +3800,22 @@ function partyAttack(click) {
     shoot('arrow', tgt, { fk: true });
   } else {
     const tgt = crossTarget(3.0, 0.35);
-    if (!tgt) { if (click) { pc.cd = HERO_CD_MIN; pc.swing = 1; SFX.miss(); } return; }
+    if (!tgt) { if (click) { pc.cd = HERO_CD_MIN; pc.swing = 1; SFX.miss(); NET.fx({ k: 'swing' }); } return; }
     if (tgt.type === 'npc' && !hostileMe(tgt) && !click) return;
+    if ((tgt.type === 'player' || tgt.type === 'rmerc') && !click) return;
     pc.cd = st.cd * (0.9 + Math.random() * 0.2); pc.swing = 1;
+    NET.fx({ k: 'swing' });
     later(0.14, () => meleeHit(tgt));
   }
 }
 function meleeHit(a) {
   if (a.dead || G.pc.down) return;
   const at = G.st.at, r = W(20);
+  if (a.type === 'player' || a.type === 'rmerc') {
+    if (r === 20 || (r !== 1 && r > at)) { wfloat(a.x, 1.9, a.z, 'daneben', COL.grey); SFX.miss(); return; }
+    pvpAttack(a, Math.max(0, rollPCDamage() * (r === 1 ? 2 : 1) + G.st.fire), r === 1); SFX.hit && SFX.hit();
+    return;
+  }
   if (r === 20) { clog('Patzer!', COL.red); wfloat(a.x, a.h, a.z, 'Patzer', COL.red); SFX.miss(); return; }
   const crit = r === 1;
   if (!crit && r > at) { clog(`AT ${r} > ${at}, daneben.`, COL.grey); wfloat(a.x, a.h, a.z, 'daneben', COL.grey); SFX.miss(); if (a.type === 'npc' && !hostileMe(a)) NET.request('hit', { id: a.id, dmg: 0, prefix: '' }); return; }
@@ -3558,7 +3836,9 @@ function shoot(type, target, payload, from) {
   else { dir = new THREE.Vector3(); camera.getWorldDirection(dir); }
   if (!from) { const [fx, fz] = fwdVec(); start.x += fx * 0.4; start.z += fz * 0.4; }
   sp.position.copy(start); world.scene.add(sp);
-  SHOTS.push({ type, sp, vel: dir.multiplyScalar(type === 'arrow' ? 24 : 15), life: 1.6, payload: payload || {}, wid: world.id, owner: from ? from.owner : 'pc' });
+  const visual = !!(payload && payload.visual);
+  if (!visual) { const t = start.clone().addScaledVector(dir, target ? start.distanceTo(new THREE.Vector3(target.x, start.y, target.z)) : 20); NET.fx({ k: 'shot', type, sx: +start.x.toFixed(2), sz: +start.z.toFixed(2), tx: +t.x.toFixed(2), ty: +t.y.toFixed(2), tz: +t.z.toFixed(2) }); }
+  SHOTS.push({ type, sp, vel: dir.multiplyScalar(type === 'arrow' ? 24 : 15), life: 1.6, payload: payload || {}, wid: world.id, owner: from ? from.owner : 'pc', visual });
   if (type === 'arrow') tone(900, 0.08, 'triangle', 0.06, -500); else SFX.fire();
 }
 function updateShots(dt) {
@@ -3572,6 +3852,13 @@ function updateShots(dt) {
       if (a.dead || a.wid !== s.wid || (a.type !== 'mob' && a.type !== 'npc')) continue;
       if (s.payload.onlyHostile && a.type === 'npc' && !a.hostile) continue;
       if (Math.hypot(a.x - p.x, a.z - p.z) < 0.55 + (a.rad || 0.4) * 0.3 && p.y > -0.1 && p.y < a.h + 0.2) { hitA = a; break; }
+    }
+    let hitP = null;
+    if (!s.visual && !hitA && s.owner === 'pc') for (const t of ffTargets()) if (!t.dead && Math.hypot(t.x - p.x, t.z - p.z) < 0.6 && p.y < 2.1) { hitP = t; break; }
+    if (hitP) {
+      if (s.type === 'arrow') { const r = W(20), at = G.st.fk; if (r === 20 || (r !== 1 && r > at)) wfloat(hitP.x, 1.9, hitP.z, 'daneben', COL.grey); else pvpAttack(hitP, Math.max(0, rollPCDamage() * (r === 1 ? 2 : 1) + G.st.fire), r === 1, 'Pfeil: '); }
+      else { for (let k = 0; k < 8; k++) addFx(TEX.fire, p.x, p.y, p.z, 0.35, 0.5, 2); pvpAttack(hitP, s.payload.dmg || 5, false, 'Flammenpfeil: '); }
+      if (s.sp.parent) s.sp.parent.remove(s.sp); SHOTS.splice(i, 1); continue;
     }
     const wall = !WORLDS[s.wid] || (WORLDS[s.wid].shape(Math.round(p.x / CELL), Math.round(p.z / CELL)) || {}).t === 'b' || p.y < -0.2 || p.y > 6;
     if (hitA) {
@@ -3623,7 +3910,7 @@ function useHotbar(i) {
     if (s.item === 'heiltrank') h = partyList().slice().sort((a, b) => (a.down ? -1 : a.le / (a === G.pc ? G.st.leMax : a.leMax)) - (b.down ? -1 : b.le / (b === G.pc ? G.st.leMax : b.leMax)))[0];
     else h = G.pc;
     const m = usePotion(s.item, h);
-    if (m) { toast(m, COL.green); hfloat(h, '♥', COL.green); } else flash(hasItem(s.item) ? 'Das bringt nichts.' : `Kein ${ITEMS[s.item].name} mehr.`);
+    if (m) { toast(m, COL.green); hfloat(h, '♥', COL.green); NET.fx({ k: 'drink', item: s.item }); } else flash(hasItem(s.item) ? 'Das bringt nichts.' : `Kein ${ITEMS[s.item].name} mehr.`);
     return;
   }
   const pc = G.pc, sp = SKILLS[s.spell], rank = spellRank(s.spell);
@@ -3631,7 +3918,7 @@ function useHotbar(i) {
   if (pc.ae < sp.ae) { flash(`Zu wenig Astralenergie (${sp.ae} AE).`); return; }
   let target = null;
   if (s.spell === 'schlafbann') { target = crossTarget(14, 0.1); if (!target) { flash('Kein Ziel im Fadenkreuz.'); return; } }
-  if (s.spell === 'feuersturm' && !ACTORS.some(a => a.wid === world.id && !a.dead && (a.type === 'mob' || hostileMe(a)) && Math.hypot(a.x - P.x, a.z - P.z) < 8)) { flash('Keine Gegner in Reichweite.'); return; }
+  if (s.spell === 'feuersturm' && !ACTORS.concat(ffTargets()).some(a => (a.type === 'player' || a.type === 'rmerc' || a.wid === world.id) && !a.dead && (a.type === 'mob' || hostileMe(a)) && Math.hypot(a.x - P.x, a.z - P.z) < 8)) { flash('Keine Gegner in Reichweite.'); return; }
   pc.cd = 1.1; pc.swing = 1; G.weaponsOut = 5;
   const rs = sp.probe.map(() => W(20));
   let left = 3 + rank * 2;
@@ -3640,6 +3927,7 @@ function useHotbar(i) {
   clog(`${sp.name}: Probe ${rs.join('/')} ${ok ? 'gelungen' : 'misslungen'}`, ok ? COL.cyan : COL.grey);
   if (!ok) { pc.ae -= Math.ceil(sp.ae / 2); SFX.miss(); flash(`${sp.name} misslungen!`, 1.5); return; }
   pc.ae -= sp.ae;
+  NET.fx({ k: 'cast', spell: s.spell, target: target ? target.id : 0 });
   const KLb = Math.max(0, Math.floor((G.st.A.KL - 12) / 2));
   if (s.spell === 'flammenpfeil') shoot('fire', crossTarget(20, 0.1), { dmg: roll(2, 6, 2 + rank * 2 + KLb) });
   else if (s.spell === 'feuersturm') {
@@ -3648,6 +3936,12 @@ function useHotbar(i) {
       if (a.dead || a.wid !== world.id || !(a.type === 'mob' || hostileMe(a))) continue;
       const d = Math.hypot(a.x - P.x, a.z - P.z);
       if (d < 8 && Math.abs(angDiff(bearingTo(a.x, a.z), vb)) < 1.1) { for (let k = 0; k < 6; k++) addFx(TEX.fire, a.x, 0.3 + Math.random() * a.h, a.z, 0.5, 0.7, 1.4); const t = a; later(0.15, () => hitActor(t, roll(1, 6, 3 + rank * 2 + KLb) + (t.undead ? 2 : 0), 'Feuersturm: ', { spell: true })); }
+    }
+    // Friendly Fire: auch Mitspieler im Feuerkegel brennen
+    for (const t of ffTargets()) {
+      if (t.dead) continue;
+      const d = Math.hypot(t.x - P.x, t.z - P.z);
+      if (d < 8 && Math.abs(angDiff(bearingTo(t.x, t.z), vb)) < 1.1) { for (let k = 0; k < 6; k++) addFx(TEX.fire, t.x, 0.3 + Math.random() * 1.8, t.z, 0.5, 0.7, 1.4); const tt = t; later(0.15, () => pvpAttack(tt, roll(1, 6, 3 + rank * 2 + KLb), false, 'Feuersturm: ')); }
     }
   } else if (s.spell === 'eisenhaut') { SFX.magic(); G.buffRS = TIME + 45; toast('Eisenhaut: RS +2 für alle (45 Sek.)', COL.cyan); }
   else if (s.spell === 'heilhand') {
@@ -3924,6 +4218,12 @@ const NET = {
     hostRequest('L', type, data || {});
   },
   markLook() { this.lookDirty = true; },
+  // Sichtbare Aktionen (Schlag, Schuss, Zauber, Aufheben, Trank) an alle anderen
+  fx(ev) {
+    if (this.role === 'solo') return;
+    ev.t = 'fx';
+    if (this.role === 'host') { ev.pid = 'L'; this.broadcast(ev); } else this.toHost(ev);
+  },
   worldChanged() {
     if (this.role === 'client') for (let i = ACTORS.length - 1; i >= 0; i--) { const a = ACTORS[i]; if (a.proxy && a.wid !== world.id) removeActor(a); }
     for (const pid in REMOTES) { const r = REMOTES[pid]; dropRemoteSprites(r); }
@@ -4000,8 +4300,8 @@ function loadPeerJS() {
 function wtypeOf() { const w = G.pc.equip.waffe; return w ? BASES[w.base].w : 'faust'; }
 function helloData() { return { name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), level: G.pc.level }; }
 function myState() {
-  const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name,
-    mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax })) };
+  const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0,
+    mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })) };
   if (NET.lookDirty) { s.look = G.pc.look; s.wtype = wtypeOf(); NET.lookDirty = false; }
   return s;
 }
@@ -4022,10 +4322,11 @@ function hostOnMessage(pid, msg) {
     const s = msg.s;
     if (s.wid !== r.wid) { dropRemoteSprites(r); if (!WORLDS[s.wid]) { const w = getWorld(s.wid); if (w.kind === 'dungeon') applyDungeonState(w); } const w = WORLDS[s.wid]; if (w.kind === 'dungeon') spawnDungeonMonsters(w); }
     if (s.look) { r.look = s.look; r.wtype = s.wtype; r.set = null; r.sp && (r.sp.material.map = null); dropRemoteSprites(r); }
-    Object.assign(r, { wid: s.wid, nx: s.x, nz: s.z, yaw: s.yaw, le: s.le, leMax: s.leMax, down: s.down, level: s.level, name: s.name });
+    Object.assign(r, { wid: s.wid, nx: s.x, nz: s.z, yaw: s.yaw, le: s.le, leMax: s.leMax, down: s.down, level: s.level, name: s.name, jy: s.jy || 0, bl: s.bl || 0 });
     if (r.x === undefined || s.wid !== r.wid) { r.x = s.x; r.z = s.z; }
     syncRemoteMercs(r, s.mercs || []);
   } else if (msg.t === 'req') hostRequest(pid, msg.type, msg.data || {});
+  else if (msg.t === 'fx') { msg.pid = pid; showRemoteFx(pid, msg); for (const op in REMOTES) if (op !== pid) NET.sendTo(op, msg); }
 }
 function hostLostClient(pid) {
   const r = REMOTES[pid]; if (!r) return;
@@ -4058,6 +4359,7 @@ function hostRequest(pid, type, d) {
   else if (type === 'bounty') setBounty(pid, d.v, d.resist, d.calm);
   else if (type === 'ambush') { const w = WORLDS[d.wid], p = posOf(pid); if (w) spawnAmbushNear(w, p.x, p.z, 2, 4, true); }
   else if (type === 'dropItem') spawnDrop(d.wid, d.x, d.z, d.item);
+  else if (type === 'pvp') { if (G.flags.ff === false) return; const atk = Object.assign({}, d.atk, { name: (REMOTES[pid] && REMOTES[pid].name) || d.atk.name }); if (d.to === 'L') receiveAttack(atk, d.mid); else NET.sendTo(d.to, { t: 'atk', atk, mid: d.mid }); }
   else if (type === 'quest') { G.flags.quest = Math.max(G.flags.quest || 0, d.q); NET.broadcast({ t: 'quest', q: G.flags.quest }); }
 }
 function applyFlagLocal(name, wid, key) {
@@ -4078,10 +4380,10 @@ function snapshotFor(pid) {
     if (a.type === 'npc' && !a.sp.visible) continue;
     acts.push({ i: a.id, y: a.type === 'mob' ? 'm' : 'n', k: a.type === 'mob' ? a.kind : a.typeKey, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +(a.heading || 0).toFixed(2), f, l: a.le, m: a.leMax, n: a.name, t: a.title || '', p: a.pa, r: a.rs || 0, u: (a.undead ? 1 : 0) | (a.boss ? 2 : 0), g: a.guard ? 1 : 0, a: a.alt ? +a.alt.toFixed(2) : 0, q: a.qg || 0 });
   }
-  const players = [{ pid: 'L', name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level,
-    mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down })) }];
-  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down })) }); }
-  return { t: 'snap', time: G.time, players, actors: acts, quest: G.flags.quest };
+  const players = [{ pid: 'L', name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0,
+    mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })) }];
+  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
+  return { t: 'snap', time: G.time, players, actors: acts, quest: G.flags.quest, ff: G.flags.ff !== false };
 }
 
 // ---------- Gast ----------
@@ -4100,13 +4402,14 @@ function clientOnMessage(msg) {
     case 'snap': {
       G.time = lerp(G.time, msg.time, 0.3); if (Math.abs(G.time - msg.time) > 30) G.time = msg.time;
       if (msg.quest !== undefined) G.flags.quest = Math.max(G.flags.quest || 0, msg.quest);
+      if (msg.ff !== undefined) G.flags.ff = msg.ff;
       const seen = new Set();
       for (const p of msg.players) {
         seen.add(p.pid);
         let r = REMOTES[p.pid];
         if (!r) r = REMOTES[p.pid] = Object.assign({ x: p.x, z: p.z, mercs: [] }, p);
         if (p.wid !== r.wid || JSON.stringify(p.look) !== JSON.stringify(r.look) || p.wtype !== r.wtype) dropRemoteSprites(r);
-        Object.assign(r, { name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level });
+        Object.assign(r, { name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0 });
         syncRemoteMercs(r, p.mercs || []);
       }
       for (const pid in REMOTES) if (!seen.has(pid)) { dropRemoteSprites(REMOTES[pid]); delete REMOTES[pid]; }
@@ -4135,6 +4438,7 @@ function clientOnMessage(msg) {
     case 'quest': G.flags.quest = Math.max(G.flags.quest || 0, msg.q); break;
     case 'bounty': G.pc.bounty = msg.v; if (msg.v) toast(`Kopfgeld: ${fmtMoney(msg.v)}`, COL.red); break;
     case 'confront': guardConfront({ title: msg.name }); break;
+    case 'fx': if (msg.pid !== NET.pid) showRemoteFx(msg.pid, msg); break;
   }
 }
 function clientLostHost() {
@@ -4179,8 +4483,20 @@ function renderRemotes(dt) {
       r.sp.center.set(0.5, 0); r.sp.scale.set(0.95, 1.9, 1); world.scene.add(r.sp);
     }
     if (r.sp) {
-      r.sp.position.set(r.x, 0, r.z);
-      if (r.down) { r.sp.scale.set(1.5, 0.6, 1); r.sp.material.color.setRGB(0.5, 0.5, 0.5); } else { r.sp.scale.set(0.95, 1.9, 1); r.sp.material.color.setScalar(tint); }
+      // Aktionen sichtbar machen: Schlag (Ausfallschritt), Sprung, Bücken, Treffer, Zauber
+      for (const k of ['swingT', 'castT', 'crouchT', 'hitT']) if (r[k] > 0) r[k] -= dt;
+      if (r.prevLe !== undefined && r.le < r.prevLe - 0.5) r.hitT = 0.25;
+      r.prevLe = r.le;
+      const fy = Math.atan2(-Math.sin(r.yaw), -Math.cos(r.yaw)), lunge = r.swingT > 0 ? Math.sin((r.swingT / 0.3) * Math.PI) * 0.45 : 0;
+      r.sp.position.set(r.x + Math.sin(fy) * lunge, (r.jy || 0), r.z + Math.cos(fy) * lunge);
+      if (r.down) { r.sp.scale.set(1.5, 0.6, 1); r.sp.material.color.setRGB(0.5, 0.5, 0.5); }
+      else {
+        r.sp.scale.set(0.95 * (r.crouchT > 0 ? 1.08 : 1), 1.9 * (r.crouchT > 0 ? 0.78 : 1), 1);
+        if (r.hitT > 0) r.sp.material.color.setRGB(1, 0.3, 0.25);
+        else if (r.castT > 0) { const k = 0.5 + Math.sin(TIME * 30) * 0.5; r.sp.material.color.setRGB(tint * (1 - 0.3 * k) + 0.3 * k * (r.castCol || [1, 0.6, 0.2])[0], tint * (1 - 0.3 * k) + 0.3 * k * (r.castCol || [1, 0.6, 0.2])[1], tint * (1 - 0.3 * k) + 0.3 * k * (r.castCol || [1, 0.6, 0.2])[2]); }
+        else if (r.bl) r.sp.material.color.setRGB(tint * 0.8, tint * 0.9, tint * 1.1);
+        else r.sp.material.color.setScalar(tint);
+      }
       const prev = r.prevX !== undefined ? Math.hypot(r.x - r.prevX, r.z - r.prevZ) : 0;
       r.prevX = r.x; r.prevZ = r.z;
       updateFigure(r, r.set, Math.atan2(-Math.sin(r.yaw), -Math.cos(r.yaw)), prev > 0.01 || mv > 0.05, r.walkT);
@@ -4188,15 +4504,45 @@ function renderRemotes(dt) {
     for (const m of r.mercs) {
       m.x = lerp(m.x, m.nx ?? m.x, Math.min(1, dt * 10)); m.z = lerp(m.z, m.nz ?? m.z, Math.min(1, dt * 10));
       if (!m.sp) {
-        m.set = figureSetFor(m.look, MERC_CLASSES[m.cls] ? MERC_CLASSES[m.cls].w : 'klinge');
+        m.set = figureSetFor(m.look, MERC_CLASSES[m.cls] ? MERC_CLASSES[m.cls].w : 'klinge', 'merc:' + m.cls);
         m.sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.set.front[0], alphaTest: 0.5 }));
         m.sp.center.set(0.5, 0); m.sp.scale.set(0.95, 1.9, 1); world.scene.add(m.sp);
       }
-      m.sp.position.set(m.x, 0, m.z);
+      const ml = m.s ? Math.abs(Math.sin(TIME * 9)) * 0.35 : 0, mh = m.h || 0;
+      m.sp.position.set(m.x + Math.sin(mh) * ml, 0, m.z + Math.cos(mh) * ml);
+      if (m.prevLe !== undefined && m.le < m.prevLe - 0.5) m.hitT = 0.25; m.prevLe = m.le; if (m.hitT > 0) m.hitT -= dt;
       if (m.down) m.sp.scale.set(1.5, 0.6, 1); else m.sp.scale.set(0.95, 1.9, 1);
-      m.sp.material.color.setScalar(m.down ? 0.45 : tint);
+      if (m.hitT > 0) m.sp.material.color.setRGB(1, 0.3, 0.25); else m.sp.material.color.setScalar(m.down ? 0.45 : tint);
       updateFigure(m, m.set, m.h || 0, !!m.w, r.walkT);
     }
+  }
+}
+// Aktion eines Mitspielers darstellen
+function showRemoteFx(pid, ev) {
+  const r = REMOTES[pid]; if (!r || r.wid !== world.id) return;
+  const fy = Math.atan2(-Math.sin(r.yaw), -Math.cos(r.yaw)), fx = Math.sin(fy), fz = Math.cos(fy);
+  const near = Math.hypot(r.x - P.x, r.z - P.z) < 30;
+  switch (ev.k) {
+    case 'swing':
+      r.swingT = 0.3;
+      if (near) { addFx(TEX.slash, r.x + fx * 0.9, 1.25, r.z + fz * 0.9, 0.9, 0.18, 0.1); tone(240, 0.06, 'sawtooth', 0.03, -120); }
+      break;
+    case 'shot': {
+      r.swingT = 0.2;
+      shoot(ev.type, { x: ev.tx, z: ev.tz, h: (ev.ty || 1) / 0.55 }, { visual: true }, { x: ev.sx ?? r.x + fx * 0.4, z: ev.sz ?? r.z + fz * 0.4, owner: r.name });
+      break;
+    }
+    case 'cast': {
+      r.castT = 0.7; r.castCol = { feuersturm: [1, 0.5, 0.1], flammenpfeil: [1, 0.55, 0.15], heilhand: [0.3, 1, 0.4], eisenhaut: [0.6, 0.7, 1], schlafbann: [0.5, 0.7, 1] }[ev.spell] || [1, 1, 1];
+      if (ev.spell === 'feuersturm') { for (let i = 0; i < 18; i++) { const d = 1.5 + Math.random() * 6, a = fy + (Math.random() - 0.5) * 2.0; addFx(TEX.fire, r.x + Math.sin(a) * d, 0.3 + Math.random() * 1.5, r.z + Math.cos(a) * d, 0.5, 0.7, 1.2); } SFX.fire(); }
+      else if (ev.spell === 'heilhand' || ev.spell === 'eisenhaut') { for (let i = 0; i < 8; i++) addFx(TEX.spark, r.x + (Math.random() - 0.5), 0.5 + Math.random() * 1.5, r.z + (Math.random() - 0.5), 0.2, 0.8, 0.5); SFX.magic(); }
+      else if (ev.spell === 'schlafbann') { const t = ACTORS.find(a => a.id === ev.target); if (t) addFx(TEX.zzz, t.x, (t.h || 1) + 0.4, t.z, 0.5, 1.4, 0.3); SFX.magic(); }
+      wfloat(r.x, 2.35, r.z, SKILLS[ev.spell] ? SKILLS[ev.spell].name : 'Zauber', COL.cyan);
+      break;
+    }
+    case 'pick': r.crouchT = 0.45; wfloat(r.x, 2.3, r.z, ev.name, ev.col || COL.text); break;
+    case 'drink': r.castT = 0.4; r.castCol = ev.item === 'zaubertrank' ? [0.4, 0.6, 1] : [1, 0.35, 0.35]; wfloat(r.x, 2.3, r.z, `${ITEMS[ev.item] ? ITEMS[ev.item].name : 'Trank'}`, COL.green); tone(500, 0.1, 'sine', 0.04, 200); break;
+    case 'down': wfloat(r.x, 2.0, r.z, 'K.O.!', COL.red); break;
   }
 }
 function genRoomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
@@ -5020,7 +5366,7 @@ function drawBar() {
   drawText(ts.hm, I.x + I.w - 3 - textW(ts.hm), I.y + 2, world && world.sky && world.light < 0.3 ? COL.blue : COL.hi);
   if (I.h >= 19) drawText(fmtMoney(G.money).split(' ').slice(0, 2).join(' '), I.x + 3, I.y + 11, COL.gold);
   if (I.h >= 28) {
-    const st = G.fight ? ['KAMPF', Math.floor(TIME * 3) % 2 ? COL.red : COL.orange] : G.pc.bounty ? ['GESUCHT', COL.red] : NET.role !== 'solo' ? ['Raum ' + (NET.room || ''), COL.cyan] : world.kind === 'dungeon' ? [world.name || '', COL.grey] : [currentTownName() || 'Wildnis', COL.grey];
+    const st = G.fight ? ['KAMPF', Math.floor(TIME * 3) % 2 ? COL.red : COL.orange] : G.pc.bounty ? ['GESUCHT', COL.red] : NET.role !== 'solo' ? ['Raum ' + (NET.room || ''), COL.cyan] : world.kind === 'dungeon' ? [world.name || '', COL.grey] : [currentTownName() || (world.biomeAt ? BIOME_NAMES[world.biomeAt(G.px, G.py)] : 'Wildnis'), COL.grey];
     drawText(st[0].slice(0, 12), I.x + 3, I.y + 20, st[1]);
   } else if (G.fight) drawText('KAMPF', I.x + I.w - 33, I.y + 11, Math.floor(TIME * 3) % 2 ? COL.red : COL.orange);
   // Fertigkeiten / Schnellleiste
@@ -5271,8 +5617,10 @@ function drawDialog() {
   const pages = Math.max(1, Math.ceil(lines.length / per));
   d.pages = pages;
   const pl = lines.slice(d.page * per, d.page * per + per), last = d.page >= pages - 1, nOpt = last ? opts.length : 0;
-  const h = 8 + (d.title ? 11 : 0) + pl.length * 9 + (nOpt ? 4 + nOpt * 10 : 10);
-  const y = VIEW.y + VIEW.h - 4 - h;
+  // lange Menüs dürfen über die Leiste hinausragen; notfalls rücken die Zeilen enger
+  let oh = 10, h = 8 + (d.title ? 11 : 0) + pl.length * 9 + (nOpt ? 4 + nOpt * oh : 10);
+  if (h > SH - 6 && nOpt) { oh = 9; h -= nOpt; }
+  const y = h <= VIEW.h - 6 ? VIEW.y + VIEW.h - 4 - h : Math.max(2, SH - 4 - h);
   panel(x, y, w, h, 'rgba(24,16,10,0.94)');
   let yy = y + 4;
   if (d.title) { drawText(d.title.slice(0, cpl), x + 5, yy, COL.gold); yy += 11; }
@@ -5280,11 +5628,11 @@ function drawDialog() {
   if (nOpt) {
     yy += 3;
     opts.forEach((o, i) => {
-      const oy = yy + i * 10, hov = over(x + 2, oy - 1, w - 4, 10);
+      const oy = yy + i * oh, hov = over(x + 2, oy - 1, w - 4, oh);
       if (hov) d.sel = i;
       if (d.sel === i) fillR(x + 3, oy - 1, w - 6, 9, '#4a3418');
-      drawText(`${i + 1} ${o.label}`.slice(0, cpl), x + 6, oy, o.disabled ? COL.dgrey : d.sel === i ? COL.hi : '#e8d090');
-      hit(x + 2, oy - 1, w - 4, 10, () => chooseOption(i));
+      drawText(`${i < 9 ? i + 1 : ' '} ${o.label}`.slice(0, cpl), x + 6, oy, o.disabled ? COL.dgrey : d.sel === i ? COL.hi : '#e8d090');
+      hit(x + 2, oy - 1, w - 4, oh, () => chooseOption(i));
     });
   } else {
     if (Math.floor(performance.now() / 400) % 2) drawText('▼', x + w - 10, y + h - 10, COL.hi);
@@ -5321,12 +5669,14 @@ function openMenu() {
     { label: 'Weiterspielen', fn: () => { } },
     mp,
     { label: 'Rasten (Proviant)', fn: () => restMenu() },
+    { label: `Friendly Fire: ${G.flags.ff !== false ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.ff = G.flags.ff === false; flash(`Friendly Fire ${G.flags.ff ? 'an' : 'aus'}: Mitspieler ${G.flags.ff ? 'können' : 'können nicht'} getroffen werden.`, 3); } openMenu(); } },
     { label: 'Spiel speichern', fn: () => { saveGame(); } },
     { label: hasSave() && NET.role === 'solo' ? 'Spielstand laden' : 'Spielstand laden (–)', fn: () => { if (NET.role !== 'solo' || !loadGame()) say('Gerade nicht möglich.'); } },
     { label: `Maus: ${['langsam', 'mittel', 'schnell', 'sehr schnell'][G.sensIdx ?? 1]}`, fn: () => { G.sensIdx = ((G.sensIdx ?? 1) + 1) % 4; G.sens = [0.6, 1, 1.5, 2.1][G.sensIdx]; openMenu(); } },
     { label: `Musik ${AUDIO.musicOn ? 'an' : 'aus'} / Klänge ${AUDIO.sfxOn ? 'an' : 'aus'}`, fn: () => { if (AUDIO.musicOn && AUDIO.sfxOn) AUDIO.musicOn = false; else if (!AUDIO.musicOn && AUDIO.sfxOn) AUDIO.sfxOn = false; else { AUDIO.musicOn = AUDIO.sfxOn = true; } openMenu(); } },
     { label: `VGA-Dithering: ${G.dither ? 'an' : 'aus'}`, fn: () => { G.dither = !G.dither; openMenu(); } },
     { label: 'Steuerung', fn: () => say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung' }) },
+    { label: 'Spritesheet (NPCs bemalen)', fn: () => sheetMenu() },
     { label: 'Zum Titelbild', fn: () => { if (NET.role !== 'solo') NET.leave(); G.mode = 'title'; G.titleSel = 0; playMusic('town'); } }
   ], { title: 'Menü', cancel: 0 });
 }
@@ -5502,10 +5852,11 @@ function drawMap() {
     if (key !== MAPKEY || !MAPCANVAS) {
       MAPKEY = key; MAPCANVAS = mkCanvas(w.w, w.h);
       const g = MAPCANVAS.getContext('2d'), img = g.createImageData(w.w, w.h);
-      const pal = { ' ': [150, 170, 100], ',': [190, 160, 110], '.': [180, 170, 150], ':': [190, 180, 160], '%': [60, 110, 60], '*': [120, 116, 110], '~': [70, 100, 160], '^': [90, 70, 50], '#': [90, 86, 80], '@': [90, 86, 80], '|': [110, 80, 50], 'B': [140, 80, 50], 'b': [230, 190, 80], '&': [60, 90, 200], '$': [200, 60, 50], 'E': [30, 20, 20], 'g': [190, 160, 110], '=': [150, 110, 70] };
+      const pal = { ' ': [150, 170, 100], ',': [190, 160, 110], '.': [180, 170, 150], ':': [190, 180, 160], '%': [60, 110, 60], '*': [120, 116, 110], '~': [70, 100, 160], '^': [90, 70, 50], '#': [90, 86, 80], '@': [90, 86, 80], '|': [110, 80, 50], 'B': [140, 80, 50], 'b': [230, 190, 80], '&': [60, 90, 200], '$': [200, 60, 50], 'E': [30, 20, 20], 'g': [190, 160, 110], '=': [150, 110, 70], 'y': [170, 140, 70], 'm': [110, 106, 100], 'r': [120, 112, 100], 'h': [210, 180, 90] };
       for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
         const i = (y * w.w + x) * 4;
-        const c = ex[y * w.w + x] ? (pal[w.at(x, y)] || [150, 170, 100]) : [200, 180, 136];
+        const ch = w.at(x, y), BIO = [[150, 170, 100], [160, 182, 104], [150, 120, 130], [226, 230, 236], [186, 176, 106]];
+        const c = ex[y * w.w + x] ? (ch === ' ' || ch === 'o' || ch === 'p' || ch === 'l' ? BIO[w.biomeAt(x, y)] : ch === 'n' ? sh(BIO[w.biomeAt(x, y)], 0.82) : (pal[ch] || [150, 170, 100])) : [200, 180, 136];
         img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
       }
       g.putImageData(img, 0, 0);
@@ -5790,6 +6141,23 @@ function update(dt) {
   syncCamera();
   if (world.kind === 'over') world.updateChunks(P.x, P.z, 2);
   ensureQuestWorld(); updateNodes(dt); updateQuestMarkers();
+  if (world.snowfall) {
+    const inSnow = world.biomeAt(G.px, G.py) === 3 || world.biomeAt(G.px, G.py - 3) === 3;
+    world.snowfall.visible = inSnow;
+    if (inSnow) {
+      const a = world.snowfall.geometry.attributes.position, arr = a.array;
+      world.snowfall.position.set(Math.floor(P.x / 44) * 44, 0, Math.floor(P.z / 44) * 44);
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i + 1] -= dt * (1.4 + (i % 7) * 0.12); arr[i] += Math.sin(TIME + i) * dt * 0.3;
+        if (arr[i + 1] < 0) arr[i + 1] += 16;
+        // Flocken um den Spieler herum halten
+        const wx = arr[i] + world.snowfall.position.x, wz = arr[i + 2] + world.snowfall.position.z;
+        if (wx - P.x > 22) arr[i] -= 44; else if (wx - P.x < -22) arr[i] += 44;
+        if (wz - P.z > 22) arr[i + 2] -= 44; else if (wz - P.z < -22) arr[i + 2] += 44;
+      }
+      a.needsUpdate = true;
+    }
+  }
   for (const fn of world.anim) fn(TIME);
   if (world.water) world.water.material.map = TEX.water[Math.floor(TIME * 1.5) % 2];
   if (world.kind === 'over') updateSmoke(world, dt, TIME);
@@ -6001,8 +6369,168 @@ function frame(now) {
   if (running) requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, getWorld, draw, update, newGame, startNewGame, startCreation, joinGame, partyAttack, useHotbar, interact, lookTarget, hireMerc, mercOffers, rollItem, receiveItem, equipItem, makePC, QDEFS: () => QDEFS, QORDER: () => QORDER, GIVERS: () => GIVERS, NODES: () => NODES, giverSpot, questDialog, acceptQuest, addMat, questComplete, nodeTarget, startGather, recalc, spawnGroup, spawnDrop, crossTarget, openMenu, saveGame, loadGame,
+window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, getWorld, draw, update, newGame, startNewGame, startCreation, joinGame, partyAttack, useHotbar, interact, lookTarget, hireMerc, mercOffers, rollItem, receiveItem, equipItem, makePC, QDEFS: () => QDEFS, QORDER: () => QORDER, GIVERS: () => GIVERS, NODES: () => NODES, giverSpot, questDialog, acceptQuest, addMat, questComplete, nodeTarget, startGather, buildSheetCanvas, buildTemplateCanvas, applySheetImage, OVR, SPRITE_TEX, ffTargets, crossTarget, meleeHit, showRemoteFx, recalc, spawnGroup, spawnDrop, crossTarget, openMenu, saveGame, loadGame,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
+
+// ============================================================
+//  Spritesheet: alle NPCs, Söldner, Monster und Tiere als PNG
+//  zum Herunterladen, Bemalen und wieder Laden.
+//  Aufbau (Pixel): 9 Spalten à 16x32 je Figur (vorne 1-3, Seite 1-3, hinten 1-3),
+//  eine Zeile pro Figur; darunter Monster/Tiere in Feldern zu 48x48 (3 pro Zeile,
+//  unten mittig ausgerichtet). Nur geänderte Figuren werden übernommen.
+//  Liegt eine Datei »sprites.png« neben der index.html, wird sie automatisch geladen.
+// ============================================================
+const SHEET_VIEWS = ['front', 'side', 'back'], SHEET_VIEW_NAMES = { front: 'vorne', side: 'Seite', back: 'hinten' };
+const SHEET_FW = 16, SHEET_FH = 32, SHEET_MC = 48, SHEET_KEY = 'kda.sprites';
+const SHEET_FIG_NAMES = {
+  wache: 'Wache (Speer)', wache2: 'Wache (Axt)', buerger: 'Bürger', buergerin: 'Bürgerin', magd: 'Magd', seemann: 'Seemann', haendler: 'Händler',
+  priester: 'Priester', greis: 'Greis (Haldor)', krieger: 'Krieger', fischer: 'Fischer', jaeger: 'Jäger Ulfried', pfeilmacherin: 'Pfeilmacherin', hauptmann: 'Hauptmann', aeltester: 'Dorfälteste'
+};
+function sheetFigKeys() { return Object.keys(NPC_TYPES).concat(Object.keys(MERC_CLASSES).map(k => 'merc:' + k)); }
+function sheetFigDef(key) {
+  if (key.startsWith('merc:')) { const m = MERC_CLASSES[key.slice(5)]; return lookToFigure(m.look, m.w); }
+  return NPC_TYPES[key];
+}
+function sheetFigName(key) { return key.startsWith('merc:') ? `Söldner: ${key.slice(5)}` : SHEET_FIG_NAMES[key] || key; }
+function sheetMonName(k) { return k === 'vogelf' ? 'Rotkehlchen (fliegt)' : MONSTERS[k] ? MONSTERS[k].name : k; }
+// aktuelle (evtl. eigene) Bilder
+function sheetFigCanvas(key, v, f) { const o = OVR.fig[key]; return o ? o[v][f] : drawFigure(sheetFigDef(key), v, f); }
+function sheetMonCanvas(k) { return OVR.mon[k] || SPRITE_TEX[k].canvas || drawMonster(k); }
+function sheetSize() { const keys = sheetFigKeys(); return { w: 9 * SHEET_FW, figH: keys.length * SHEET_FH, h: keys.length * SHEET_FH + Math.ceil(MONSTER_ART.length / 3) * SHEET_MC }; }
+function monCell(i) { const S = sheetSize(); return { x: (i % 3) * SHEET_MC, y: S.figH + Math.floor(i / 3) * SHEET_MC }; }
+function buildSheetCanvas(defaults) {
+  const keys = sheetFigKeys(), S = sheetSize(), c = mkCanvas(S.w, S.h), g = c.getContext('2d');
+  keys.forEach((k, r) => SHEET_VIEWS.forEach((v, vi) => [0, 1, 2].forEach(f => g.drawImage(defaults ? drawFigure(sheetFigDef(k), v, f) : sheetFigCanvas(k, v, f), (vi * 3 + f) * SHEET_FW, r * SHEET_FH))));
+  MONSTER_ART.forEach((k, i) => {
+    const m = defaults ? drawMonster(k) : sheetMonCanvas(k), cell = monCell(i);
+    g.drawImage(m, cell.x + Math.floor((SHEET_MC - Math.min(SHEET_MC, m.width)) / 2), cell.y + SHEET_MC - Math.min(SHEET_MC, m.height), Math.min(SHEET_MC, m.width), Math.min(SHEET_MC, m.height));
+  });
+  return c;
+}
+// Vorlage mit Gitter und Beschriftung (3-fach vergrößert) – nur zur Orientierung
+function buildTemplateCanvas() {
+  const sheet = buildSheetCanvas(false), Z = 3, keys = sheetFigKeys(), S = sheetSize(), LW = 190, TOP = 28;
+  const c = mkCanvas(S.w * Z + LW, S.h * Z + TOP), g = c.getContext('2d');
+  g.fillStyle = '#2a2420'; g.fillRect(0, 0, c.width, c.height);
+  for (let y = 0; y < S.h * Z; y += 8) for (let x = 0; x < S.w * Z; x += 8) { g.fillStyle = ((x + y) / 8) % 2 ? '#4a4440' : '#3c3632'; g.fillRect(x, y + TOP, 8, 8); }
+  g.imageSmoothingEnabled = false; g.drawImage(sheet, 0, TOP, S.w * Z, S.h * Z);
+  g.font = 'bold 13px sans-serif'; g.textBaseline = 'middle';
+  g.fillStyle = '#f0d890';
+  SHEET_VIEWS.forEach((v, vi) => g.fillText(`${SHEET_VIEW_NAMES[v]} 1·2·3`, vi * 3 * SHEET_FW * Z + 8, 14));
+  g.strokeStyle = 'rgba(255,220,120,0.35)'; g.lineWidth = 1;
+  for (let i = 0; i <= 9; i++) { g.beginPath(); g.moveTo(i * SHEET_FW * Z + 0.5, TOP); g.lineTo(i * SHEET_FW * Z + 0.5, TOP + S.figH * Z); g.stroke(); }
+  keys.forEach((k, r) => {
+    const y = TOP + r * SHEET_FH * Z;
+    g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(S.w * Z, y + 0.5); g.stroke();
+    g.fillStyle = '#f0d890'; g.fillText(sheetFigName(k), S.w * Z + 10, y + SHEET_FH * Z / 2);
+  });
+  g.strokeStyle = 'rgba(120,200,255,0.4)';
+  MONSTER_ART.forEach((k, i) => {
+    const cell = monCell(i), x = cell.x * Z, y = TOP + cell.y * Z;
+    g.strokeRect(x + 0.5, y + 0.5, SHEET_MC * Z - 1, SHEET_MC * Z - 1);
+    g.fillStyle = '#a0d8ff'; g.font = '11px sans-serif'; g.fillText(sheetMonName(k), x + 4, y + 9);
+  });
+  g.font = '12px sans-serif'; g.fillStyle = '#c8c0b0';
+  const notes = ['Bearbeitet wird die Datei', 'sprites.png (1:1-Pixel).', 'Figuren: 16x32, Füße unten.', 'Monster: Feld 48x48,', 'unten mittig stehen.', 'Transparenz bleibt', 'durchsichtig.', '', 'Fertig? Als sprites.png', 'neben die index.html legen', 'oder im Spiel: Menü →', 'Spritesheet → laden.'];
+  notes.forEach((t, i) => g.fillText(t, S.w * Z + 10, TOP + S.figH * Z + 20 + i * 17));
+  return c;
+}
+// ---------- Laden ----------
+function cellDiffers(a, b) {
+  const ga = a.getContext('2d', { willReadFrequently: true }), gb = b.getContext('2d', { willReadFrequently: true });
+  const da = ga.getImageData(0, 0, a.width, a.height).data, db = gb.getImageData(0, 0, b.width, b.height).data;
+  if (da.length !== db.length) return true;
+  for (let i = 0; i < da.length; i += 4) {
+    const oa = da[i + 3] >= 128, ob = db[i + 3] >= 128;
+    if (oa !== ob) return true;
+    if (oa && (Math.abs(da[i] - db[i]) > 10 || Math.abs(da[i + 1] - db[i + 1]) > 10 || Math.abs(da[i + 2] - db[i + 2]) > 10)) return true;
+  }
+  return false;
+}
+function cropCanvas(src, x, y, w, h) { const c = mkCanvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); return c; }
+function trimCanvas(c) {
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] >= 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  return cropCanvas(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+}
+function applySheetImage(img) {
+  const S = sheetSize();
+  if (img.width < S.w || img.height < S.figH) return null;
+  const src = mkCanvas(img.width, img.height); src.getContext('2d').drawImage(img, 0, 0);
+  const fig = {}, mon = {};
+  sheetFigKeys().forEach((k, r) => {
+    let changed = false; const cells = {};
+    SHEET_VIEWS.forEach((v, vi) => { cells[v] = [0, 1, 2].map(f => { const cell = cropCanvas(src, (vi * 3 + f) * SHEET_FW, r * SHEET_FH, SHEET_FW, SHEET_FH); if (!changed && cellDiffers(cell, drawFigure(sheetFigDef(k), v, f))) changed = true; return cell; }); });
+    if (changed) fig[k] = cells;
+  });
+  if (img.height >= S.h) {
+    const def = buildSheetCanvas(true);
+    MONSTER_ART.forEach((k, i) => {
+      const cell = monCell(i), mine = cropCanvas(src, cell.x, cell.y, SHEET_MC, SHEET_MC);
+      if (cellDiffers(mine, cropCanvas(def, cell.x, cell.y, SHEET_MC, SHEET_MC))) { const t = trimCanvas(mine); if (t) mon[k] = t; }
+    });
+  }
+  OVR.fig = fig; OVR.mon = mon;
+  refreshSprites();
+  return { nf: Object.keys(fig).length, nm: Object.keys(mon).length };
+}
+// bereits sichtbare Figuren neu einkleiden
+function refreshSprites() {
+  for (const k of MONSTER_ART) { const c = OVR.mon[k] || drawMonster(k); SPRITE_TEX[k] = { tex: makeTex(c, false), w: c.width, h: c.height, canvas: c }; }
+  for (const key in FIGSET_CACHE) delete FIGSET_CACHE[key];
+  for (const a of ACTORS) {
+    if (!a.sp) continue;
+    if (a.type === 'mob' && MONSTERS[a.kind]) {
+      const st = SPRITE_TEX[MONSTERS[a.kind].art || a.kind], hgt = MONSTERS[a.kind].h, wid = hgt * st.w / st.h * PIX_ASPECT * 0.85;
+      a.sp.material.map = st.tex; a.sp.scale.set(wid * Math.sign(a.sp.scale.x || 1), hgt, 1);
+    } else if (a.type === 'npc' && NPC_TYPES[a.typeKey]) a.set = makeFigureSet(NPC_TYPES[a.typeKey]);
+  }
+  if (world && G.mode !== 'title') for (const m of G.mercs) if (m.actor) placeMerc(m);
+  for (const pid in REMOTES) { const r = REMOTES[pid]; for (const m of r.mercs || []) { if (m.sp && m.sp.parent) m.sp.parent.remove(m.sp); m.sp = null; } }
+}
+function loadSheetFrom(srcUrl, quiet) {
+  const img = new Image();
+  img.onload = () => {
+    const res = applySheetImage(img);
+    if (!res) { if (!quiet) say('Das Bild passt nicht zum Spritesheet-Format. Am besten die Vorlage aus dem Spiel herunterladen und darin malen.', { title: 'Spritesheet' }); return; }
+    if (res.nf || res.nm) toast(`Eigene Sprites: ${res.nf} Figuren, ${res.nm} Monster/Tiere`, COL.cyan, 4);
+    else if (!quiet) toast('Spritesheet geladen – noch nichts verändert.', COL.grey, 3);
+  };
+  img.onerror = () => { if (!quiet) flash('Bild konnte nicht geladen werden.'); };
+  img.src = srcUrl;
+}
+function downloadCanvas(c, name) {
+  const a = document.createElement('a'); a.download = name; a.href = c.toDataURL('image/png');
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function pickSheetFile() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/*';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { const ok = store.set(SHEET_KEY, rd.result); loadSheetFrom(rd.result); if (!ok) toast('Zu groß zum Merken – gilt nur bis zum Neuladen.', COL.grey, 4); };
+    rd.readAsDataURL(f);
+  };
+  inp.click();
+}
+function sheetMenu() {
+  const own = Object.keys(OVR.fig).length + Object.keys(OVR.mon).length;
+  ask(`Alle NPCs, Söldner, Monster und Tiere als Pixelbild zum Bemalen. ${own ? `Gerade aktiv: ${own} eigene Sprites.` : 'Gerade aktiv: Original-Sprites.'}\n\nDauerhaft für alle: die Datei als »sprites.png« neben die index.html legen (z. B. im GitHub-Repo).`, [
+    { label: 'Spritesheet herunterladen (sprites.png)', fn: () => downloadCanvas(buildSheetCanvas(false), 'sprites.png') },
+    { label: 'Vorlage mit Beschriftung herunterladen', fn: () => downloadCanvas(buildTemplateCanvas(), 'sprites-vorlage.png') },
+    { label: 'Eigenes Spritesheet laden…', fn: () => pickSheetFile() },
+    { label: 'Original-Sprites wiederherstellen', fn: () => { try { localStorage.removeItem(SHEET_KEY); } catch (e) { } OVR.fig = {}; OVR.mon = {}; refreshSprites(); toast('Original-Sprites aktiv.', COL.grey, 3); } },
+    { label: 'Zurück', fn: () => openMenu() }], { title: 'Spritesheet', cancel: 4 });
+}
+// Beim Start: gemerktes Sheet oder sprites.png neben der Seite
+(async () => {
+  const saved = store.get(SHEET_KEY);
+  if (saved) { loadSheetFrom(saved, true); return; }
+  if (location.protocol === 'file:') return;
+  try { const r = await fetch('sprites.png', { cache: 'no-cache' }); if (r.ok && (r.headers.get('content-type') || '').startsWith('image')) loadSheetFrom(URL.createObjectURL(await r.blob()), true); } catch (e) { }
+})();
 
 </script>
 </body>
