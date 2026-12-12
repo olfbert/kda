@@ -942,7 +942,8 @@ const NPC_TYPES = {
   jaeger: { role: 'buerger', skin: SKIN.tan, hair: HAIR.brown, hairStyle: 'hood', hoodCol: [60, 96, 52], top: [70, 110, 60], vest: [110, 80, 50], pants: [90, 70, 46], weapon: 'spear', beard: true, beardCol: HAIR.brown },
   pfeilmacherin: { role: 'buerger', skin: SKIN.fair, hair: HAIR.ginger, hairStyle: 'braid', top: [150, 110, 70], robe: true, robeCol: [90, 70, 50], apron: [200, 180, 140], blush: true },
   hauptmann: { role: 'wache', skin: SKIN.fair, hair: HAIR.blond, hairStyle: 'horned', top: [150, 154, 160], chain: true, tabard: [150, 30, 30], tabard2: [250, 220, 80], pants: [60, 50, 44], weapon: 'axe', shield: [150, 30, 30], beard: 'long', beardCol: HAIR.blond },
-  aeltester: { role: 'greis', skin: SKIN.ruddy, hair: HAIR.white, hairStyle: 'bald', top: [120, 60, 50], robe: true, robeCol: [110, 56, 46], weapon: 'staff', beard: 'long', beardCol: HAIR.white, belt: [200, 160, 50] }
+  aeltester: { role: 'greis', skin: SKIN.ruddy, hair: HAIR.white, hairStyle: 'bald', top: [120, 60, 50], robe: true, robeCol: [110, 56, 46], weapon: 'staff', beard: 'long', beardCol: HAIR.white, belt: [200, 160, 50] },
+  wanderhaendler: { role: 'haendler', skin: SKIN.tan, hair: HAIR.brown, hairStyle: 'hood', hoodCol: [120, 70, 40], top: [150, 110, 60], robe: true, robeCol: [110, 80, 50], weapon: 'staff', beard: 'long', beardCol: HAIR.brown, belt: [90, 60, 30], basket: true },
 };
 
 // ---------- Monster ----------
@@ -1027,6 +1028,21 @@ function drawMonster(kind) {
     p.rect(12, 0, 1, 5, fd); p.rect(14, 0, 1, 5, f); p.set(14, 0, fd); p.set(12, 1, [220, 170, 160]);
     p.set(14, 6, [30, 20, 20]); p.set(16, 7, [200, 120, 120]); p.ellipse(2.5, 8, 1.6, 1.6, fl);
     p.rect(10, 12, 3, 2, fd); p.rect(4, 12, 3, 2, fd);
+  } else if (kind === 'esel') {
+    // Packesel des Wanderhändlers, Seitenansicht mit Packtaschen
+    p = new Pix(30, 24);
+    const f = [124, 116, 108], fd = [88, 82, 76], fl = [200, 194, 186], bk = [40, 34, 30];
+    p.rect(7, 15, 2, 9, fd); p.rect(19, 15, 2, 9, fd); p.rect(10, 15, 2, 8, f); p.rect(22, 15, 2, 8, f);
+    p.rect(7, 23, 2, 1, bk); p.rect(19, 23, 2, 1, bk); p.rect(10, 22, 2, 1, bk); p.rect(22, 22, 2, 1, bk);
+    p.ellipse(15, 13, 10, 4.6, f); p.ellipse(15, 16, 8, 1.8, fl);
+    p.line(24, 11, 26, 5, f); p.line(25, 11, 27, 5, f); p.line(23, 10, 25, 5, fd);
+    p.ellipse(27, 6, 2.8, 2.4, f); p.rect(27, 6, 3, 3, fl); p.set(29, 8, bk); p.set(26, 5, bk);
+    p.rect(24, 0, 1, 4, fd); p.rect(26, 0, 1, 4, f); p.set(26, 1, [220, 180, 170]);
+    p.line(5, 11, 2, 16, fd); p.set(1, 17, bk); p.set(2, 17, bk);
+    // Packtaschen, Deckenrolle, Kessel
+    p.rect(9, 7, 12, 3, [160, 50, 40]); p.rect(9, 9, 12, 1, [200, 170, 60]);
+    p.rect(8, 10, 6, 6, [150, 110, 60]); p.rect(16, 10, 6, 6, [130, 94, 52]); p.rect(10, 12, 2, 1, [90, 60, 30]); p.rect(18, 12, 2, 1, [90, 60, 30]);
+    p.ellipse(15, 5.5, 4, 1.8, [110, 120, 80]); p.ellipse(21, 5, 1.8, 1.6, [70, 70, 76]); p.set(21, 3, [70, 70, 76]);
   } else if (kind === 'fuchs') {
     p = new Pix(26, 15);
     const f = [214, 110, 40], fd = [160, 72, 24], wh = [240, 236, 226], bk = [40, 30, 26];
@@ -1103,7 +1119,7 @@ function drawMonster(kind) {
   return p.done();
 }
 for (const k in NPC_TYPES) NPC_TYPES[k].key = k;
-const MONSTER_ART = ['ratte', 'spinne', 'goblin', 'ork', 'skelett', 'waechter', 'wolf', 'troll', 'bandit', 'hase', 'fuchs', 'vogel', 'vogelf', 'rattenkoenig', 'spinnenkoenigin', 'orkhaeuptling', 'knochenfuerst', 'trollkoenig', 'geist', 'irrlicht', 'werwolf', 'baer', 'skelettkrieger', 'knochenmagier'];
+const MONSTER_ART = ['ratte', 'spinne', 'goblin', 'ork', 'skelett', 'waechter', 'wolf', 'troll', 'bandit', 'hase', 'fuchs', 'vogel', 'vogelf', 'rattenkoenig', 'spinnenkoenigin', 'orkhaeuptling', 'knochenfuerst', 'trollkoenig', 'geist', 'irrlicht', 'werwolf', 'baer', 'skelettkrieger', 'knochenmagier', 'esel'];
 
 // ---------- Porträts 32x32 ----------
 function drawPortrait(o) {
@@ -1330,6 +1346,8 @@ function initAssets() {
   MAT.deadwood = lambert(makeTex(genNoise(89, [86, 74, 62], 0.25, 16, [[56, 48, 40], 0.1])));
   MAT.obsidian = lambert(makeTex(genNoise(90, [30, 26, 36], 0.3, 32, [[60, 50, 80], 0.06])));
   MAT.portalGlow = new THREE.MeshBasicMaterial({ color: 0xb050ff, fog: false });
+  MAT.fletch = new THREE.MeshLambertMaterial({ color: 0xd04030, side: THREE.DoubleSide });
+  MAT.banner = new THREE.MeshLambertMaterial({ color: 0x2850b0, side: THREE.DoubleSide });
   MAT.field = lambert(makeTex(genGround('field'))); MAT.snowdirt = lambert(makeTex(genGround('snowdirt'))); MAT.snowgrass = lambert(makeTex(genGround('snowgrass')));
   MAT.mound = MAT.ground.map(m => lambert(m.map, { flatShading: true }));
   MAT.pineSnow = lambert(makeTex(genPineSnow()));
@@ -1456,7 +1474,22 @@ function buildHouse(B, world, b, R) {
   const gMat = MAT.facade[cfg.ground] || MAT.facade.stone;
   const uMat = MAT.facade[cfg.upper || cfg.ground] || gMat;
   let topY, jet = 0;
-  if (cfg.special === 'tower') {
+  if (cfg.special === 'keep') {
+    // Bergfried: wuchtiger Turm mit Zinnen, vier Ecktürmchen und Banner
+    const H = floors * FLOOR_H;
+    B.add(facadeGeo(w, H, d), gMat, M4(cx, H / 2, cz));
+    topY = H;
+    B.add(boxGeo(w + 0.5, 0.5, d + 0.5, 1.5, 1.5), MAT.wallStone, M4(cx, H + 0.25, cz));
+    for (let i = 0; i < Math.round(w / 1.5); i++) for (const s of [-1, 1]) B.add(boxGeo(0.7, 0.8, 0.5, 1.5, 1.5), MAT.wallStone, M4(cx - w / 2 + 0.75 + i * 1.5, H + 0.9, cz + s * (d / 2 + 0.05)));
+    for (let i = 0; i < Math.round(d / 1.5); i++) for (const s of [-1, 1]) B.add(boxGeo(0.5, 0.8, 0.7, 1.5, 1.5), MAT.wallStone, M4(cx + s * (w / 2 + 0.05), H + 0.9, cz - d / 2 + 0.75 + i * 1.5));
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const tx = cx + sx * w / 2, tz = cz + sz * d / 2;
+      B.add(scaleUV(new THREE.CylinderGeometry(1.1, 1.2, H + 3, 8), 4, 6), MAT.wallStone, M4(tx, (H + 3) / 2, tz));
+      B.add(scaleUV(new THREE.ConeGeometry(1.5, 3, 8), 3, 2), MAT.roof.slate, M4(tx, H + 4.5, tz));
+    }
+    B.add(boxGeo(0.12, 4, 0.12), MAT.darkPlanks, M4(cx, H + 2.5, cz));
+    B.add(new THREE.PlaneGeometry(1.6, 1.0).translate(0.8, 0, 0), MAT.banner || MAT.fletch, M4(cx, H + 3.8, cz));
+  } else if (cfg.special === 'tower') {
     B.add(facadeGeo(w, floors * FLOOR_H, d), gMat, M4(cx, floors * FLOOR_H / 2, cz));
     topY = floors * FLOOR_H;
     B.add(boxGeo(w + 0.4, 0.4, d + 0.4, 1.5, 1.5), MAT.wallStone, M4(cx, topY + 0.2, cz));
@@ -1568,7 +1601,7 @@ function buildOverworld(ow) {
     world.snowfall.visible = false; world.snowfall.frustumCulled = false; scene.add(world.snowfall);
   }
   world.buildingAt = (x, y) => { const i = world.bgrid[y * W + x]; return i ? ow.buildings[i - 1] : null; };
-  world.townAt = (x, y) => ow.towns.find(t => x >= t.x0 - 1 && x <= t.x1 + 1 && y >= t.y0 - 1 && y <= t.y1 + 1) || null;
+  world.townAt = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return null; const i = ow.tmap ? ow.tmap[y * W + x] : 0; return i ? ow.towns[i - 1] : null; };
   // Wasser, Umland, Himmel
   const water = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL + 400, H * CELL + 400).rotateX(-Math.PI / 2), MAT.water);
   scaleUV(water.geometry, (W * CELL + 400) / 4, (H * CELL + 400) / 4); water.position.set(W * CELL / 2, -0.55, H * CELL / 2); scene.add(water); world.water = water;
@@ -2048,53 +2081,198 @@ function townName(R, used) { let n; do { n = pick(NAME_A, R) + pick(NAME_B, R); 
 const DUNGEON_NAMES = [['Höhle', 'f'], ['Grabhügel', 'm'], ['Ruine', 'f'], ['Gruft', 'f'], ['Mine', 'f'], ['Hünengrab', 'n']];
 const DUNGEON_OWNER = ['der Wölfe', 'des Grauen Jarls', 'der Spinnen', 'am Nebelsee', 'der Vergessenen', 'des Eisriesen', 'der Orks', 'der Knochen', 'im Fels', 'des Sturmkönigs'];
 
-// ---------- Dorf ----------
+// ---------- Siedlungen: Dörfer (Palisade) und Städte (Mauer, Türme, Burg) – unregelmäßig geformt ----------
 const VILLAGE_STYLES = [{ ground: 'wood', roof: 'sod' }, { ground: 'woodB', roof: 'shingle' }, { ground: 'plaster', upper: 'fachwerk', roof: 'thatch', floors: 2 }, { ground: 'wood', roof: 'thatch' }, { ground: 'stone', upper: 'fachwerkG', roof: 'red', floors: 2 }];
-function genVillage(R, name) {
-  const w = 20 + Math.floor(R() * 5), h = 16 + Math.floor(R() * 3);
-  const g = Array.from({ length: h }, () => Array(w).fill(' '));
-  for (let x = 0; x < w; x++) { g[0][x] = '|'; g[h - 1][x] = '|'; }
-  for (let y = 0; y < h; y++) { g[y][0] = '|'; g[y][w - 1] = '|'; }
-  const cx = Math.floor(w / 2), cy = Math.floor(h / 2);
-  const gates = [{ x: cx, y: 0 }, { x: cx, y: h - 1 }];
-  if (R() < 0.6) gates.push({ x: 0, y: cy }); if (R() < 0.6) gates.push({ x: w - 1, y: cy });
-  for (const gt of gates) g[gt.y][gt.x] = 'g';
-  for (let y = 1; y < h - 1; y++) g[y][cx] = ',';
-  for (let x = 1; x < w - 1; x++) g[cy][x] = ',';
-  for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 2; x <= cx + 2; x++) g[y][x] = ':';
-  g[cy][cx] = '&';
-  const free = (x0, y0, x1, y1) => { for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) { if (y < 1 || x < 1 || y >= h - 1 || x >= w - 1) return false; if (g[y][x] !== ' ') return false; } return true; };
-  const style = pick(VILLAGE_STYLES, R);
+const CITY_STYLES = [{ ground: 'stone', upper: 'fachwerk', roof: 'red', floors: 2 }, { ground: 'plaster', upper: 'fachwerkW', roof: 'slate', floors: 2 }, { ground: 'stone', upper: 'fachwerkG', roof: 'red', floors: 3 }, { ground: 'stoneD', upper: 'fachwerk', roof: 'slate', floors: 2 }];
+function genSettlement(R, name, city) {
+  const rad = city ? 16 + R() * 6 : 8 + R() * 4.5;
+  const S = Math.ceil(rad * 2.7) + 8, c0 = Math.floor(S / 2);
+  const p1 = R() * 6.3, p2 = R() * 6.3, p3 = R() * 6.3, a1 = 0.12 + R() * 0.14, a2 = 0.08 + R() * 0.1, a3 = 0.05 + R() * 0.06;
+  const stretch = 0.85 + R() * 0.3, rot = R() * 6.3;
+  const rOf = th => rad * (1 + a1 * Math.sin(2 * th + p1) + a2 * Math.sin(3 * th + p2) + a3 * Math.sin(5 * th + p3));
+  const inside = new Uint8Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let dx = x - c0, dy = (y - c0) * stretch;
+    const th = Math.atan2(dy, dx) + rot, d = Math.hypot(dx, dy);
+    if (d < rOf(th) && x > 2 && y > 2 && x < S - 3 && y < S - 3) inside[y * S + x] = 1;
+  }
+  const IN = (x, y) => x >= 0 && y >= 0 && x < S && y < S && inside[y * S + x];
+  const g = Array.from({ length: S }, () => Array(S).fill(' '));
+  const WALL = city ? '#' : '|', ST = city ? '.' : ',';
+  const isWallCell = (x, y) => IN(x, y) && (!IN(x + 1, y) || !IN(x - 1, y) || !IN(x, y + 1) || !IN(x, y - 1));
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (IN(x, y)) g[y][x] = isWallCell(x, y) ? WALL : ' ';
+  const free = (x, y) => IN(x, y) && g[y][x] === ' ';
+  // Tore: in alle vier Richtungen, dort wo die Mauer gerade verläuft
+  const gates = [];
+  for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    if (!city && gates.length >= 2 && R() < 0.45) continue;
+    let best = null;
+    for (let off = 0; off <= 4 && !best; off++) for (const sgn of [1, -1]) {
+      const px = dy ? c0 + off * sgn : c0, py = dx ? c0 + off * sgn : c0;
+      let x = px, y = py; while (IN(x + dx, y + dy)) { x += dx; y += dy; }
+      const straight = dx ? (g[y - 1] && g[y - 1][x] === WALL && g[y + 1] && g[y + 1][x] === WALL) : (g[y][x - 1] === WALL && g[y][x + 1] === WALL);
+      if (g[y][x] === WALL && straight && !IN(x + dx, y + dy)) { best = { x, y, ox: x + dx, oy: y + dy, dx, dy }; break; }
+    }
+    if (best) { g[best.y][best.x] = 'g'; gates.push(best); }
+  }
+  // Wehrtürme an der Stadtmauer
+  if (city) {
+    let k = 0;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (g[y][x] !== '#') continue;
+      if (gates.some(gt => Math.abs(gt.x - x) + Math.abs(gt.y - y) <= 2)) continue;
+      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => g[y + b] && (g[y + b][x + a] === '#' || g[y + b][x + a] === '@')).length;
+      if (n >= 2 && ((x * 7 + y * 13) % 9 === 0) && ++k) g[y][x] = '@';
+    }
+  }
+  // Burg: eigener Mauerring mit Bergfried, auf der Seite gegenüber dem Haupttor
+  let castle = null;
   const buildings = [];
-  const types = ['taverne', 'schmiede', 'kraemer', 'tempel', R() < 0.45 ? 'magier' : 'haus', 'haus', 'haus', 'haus', 'haus', 'haus'];
-  for (let tries = 0; tries < 400 && buildings.length < types.length; tries++) {
-    const bw = 2 + Math.floor(R() * 3), bh = 2 + Math.floor(R() * 2);
-    const x0 = 2 + Math.floor(R() * (w - bw - 3)), y0 = 2 + Math.floor(R() * (h - bh - 3));
-    const x1 = x0 + bw - 1, y1 = y0 + bh - 1;
-    if (!free(x0, y0, x1, y1)) continue;
-    // Tür: Zelle am Rand, deren Nachbar draußen frei ist – bevorzugt Richtung Mitte
+  if (city) {
+    const main = gates[0] || { dx: 0, dy: 1 };
+    for (let tries = 0; tries < 40 && !castle; tries++) {
+      const cw = 11 + Math.floor(R() * 3), ch = 9 + Math.floor(R() * 2);
+      const f = 0.25 + R() * 0.3, cxx = Math.round(c0 - main.dx * rad * f + (R() - 0.5) * 4), cyy = Math.round(c0 - main.dy * rad * f / stretch + (R() - 0.5) * 4);
+      const x0 = cxx - Math.floor(cw / 2), y0 = cyy - Math.floor(ch / 2);
+      let ok = true;
+      for (let y = y0 - 2; y < y0 + ch + 2 && ok; y++) for (let x = x0 - 2; x < x0 + cw + 2; x++) if (!free(x, y)) { ok = false; break; }
+      if (!ok) continue;
+      castle = { x0, y0, x1: x0 + cw - 1, y1: y0 + ch - 1 };
+      for (let y = y0; y < y0 + ch; y++) for (let x = x0; x < x0 + cw; x++) g[y][x] = (y === y0 || y === y0 + ch - 1 || x === x0 || x === x0 + cw - 1) ? '#' : '.';
+      for (const [x, y] of [[x0, y0], [x0 + cw - 1, y0], [x0, y0 + ch - 1], [x0 + cw - 1, y0 + ch - 1]]) g[y][x] = '@';
+      // Burgtor zur Stadtmitte hin
+      const gdx = Math.sign(c0 - (x0 + cw / 2)), gdy = Math.sign(c0 - (y0 + ch / 2));
+      let gx, gy;
+      if (Math.abs(c0 - (x0 + cw / 2)) * stretch > Math.abs(c0 - (y0 + ch / 2))) { gx = gdx > 0 ? x0 + cw - 1 : x0; gy = y0 + Math.floor(ch / 2); }
+      else { gx = x0 + Math.floor(cw / 2); gy = gdy > 0 ? y0 + ch - 1 : y0; }
+      g[gy][gx] = 'g'; castle.gate = { x: gx, y: gy };
+      // Bergfried
+      const kw = 5, kh = 4, kx0 = x0 + Math.floor((cw - kw) / 2), ky0 = y0 + Math.floor((ch - kh) / 2);
+      for (let y = ky0; y < ky0 + kh; y++) for (let x = kx0; x < kx0 + kw; x++) g[y][x] = 'B';
+      const ddx = Math.sign(gx - (kx0 + kw / 2)), ddy = Math.sign(gy - (ky0 + kh / 2));
+      const door = Math.abs(gx - (kx0 + kw / 2)) > Math.abs(gy - (ky0 + kh / 2)) ? { x: ddx > 0 ? kx0 + kw - 1 : kx0, y: ky0 + Math.floor(kh / 2) } : { x: kx0 + Math.floor(kw / 2), y: ddy > 0 ? ky0 + kh - 1 : ky0 };
+      g[door.y][door.x] = 'b';
+      buildings.push({ x0: kx0, y0: ky0, x1: kx0 + kw - 1, y1: ky0 + kh - 1, door, cfg: { type: 'burg', name: `Burg ${name}`, special: 'keep', ground: 'stoneD', upper: 'stoneD', floors: 4, roof: 'slate' } });
+      // Weg vom Burgtor in den Burghof
+      let wx = gx - (gx === x0 ? -1 : gx === x0 + cw - 1 ? 1 : 0), wy = gy - (gy === y0 ? -1 : gy === y0 + ch - 1 ? 1 : 0);
+      castle.inner = { x: wx, y: wy }; castle.outer = { x: gx + (gx === x0 ? -1 : gx === x0 + cw - 1 ? 1 : 0), y: gy + (gy === y0 ? -1 : gy === y0 + ch - 1 ? 1 : 0) };
+    }
+  }
+  // Marktplatz mit Brunnen
+  let mx = -1, my = -1;
+  const areaFree = (tx, ty, ax, ay) => { for (let y = ty - ay; y <= ty + ay; y++) for (let x = tx - ax; x <= tx + ax; x++) if (!free(x, y)) return false; return true; };
+  for (let tries = 0; tries < 30 && mx < 0; tries++) {
+    const tx = c0 + Math.floor((R() - 0.5) * 6), ty = c0 + Math.floor((R() - 0.5) * 6);
+    if (areaFree(tx, ty, 3, 2)) { mx = tx; my = ty; }
+  }
+  // sonst spiralförmig vom Zentrum aus suchen – nie etwas überschreiben
+  for (const [ax, ay] of [[3, 2], [2, 1], [1, 1], [0, 0]]) for (let r = 0; r < S && mx < 0; r++) for (let dy = -r; dy <= r && mx < 0; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; if (areaFree(c0 + dx, c0 + dy, ax, ay)) { mx = c0 + dx; my = c0 + dy; break; } }
+  if (mx < 0) { mx = c0; my = c0; }
+  const mw = city ? 3 : 2, mh = city ? 2 : 1;
+  for (let y = my - mh; y <= my + mh; y++) for (let x = mx - mw; x <= mx + mw; x++) if (free(x, y)) g[y][x] = ':';
+  if (g[my][mx] === ':' || g[my][mx] === ' ') g[my][mx] = '&';
+  // Gassen: von jedem Tor gewunden zum Markt (Dijkstra mit Zufallskosten)
+  const cost = new Float32Array(S * S); for (let i = 0; i < cost.length; i++) cost[i] = 1 + R() * 2.2;
+  const carve = (sx, sy, tx, ty) => {
+    const dist = new Float64Array(S * S).fill(1e9), prev = new Int32Array(S * S).fill(-1);
+    // kleiner Binärheap
+    const hp = [], push = (p, i) => { hp.push([p, i]); let k = hp.length - 1; while (k > 0) { const pa = (k - 1) >> 1; if (hp[pa][0] <= hp[k][0]) break; [hp[pa], hp[k]] = [hp[k], hp[pa]]; k = pa; } };
+    const popH = () => { const top = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < hp.length && hp[l][0] < hp[m][0]) m = l; if (r < hp.length && hp[r][0] < hp[m][0]) m = r; if (m === k) break; [hp[m], hp[k]] = [hp[k], hp[m]]; k = m; } } return top; };
+    const q = { push: e => push(e[0], e[1]), get length() { return hp.length; }, pop: popH };
+    dist[sx + sy * S] = 0; push(0, sx + sy * S);
+    while (q.length) {
+      const [d, i] = q.pop();
+      if (d > dist[i]) continue;
+      const x = i % S, y = (i / S) | 0; if (x === tx && y === ty) break;
+      for (let k = 0; k < 4; k++) {
+        const nx = x + DX[k], ny = y + DY[k], j = nx + ny * S;
+        if (!IN(nx, ny)) continue;
+        const c = g[ny][nx]; if (!(c === ' ' || c === ST || c === ':' || c === '&' || (nx === tx && ny === ty))) continue;
+        const nd = d + (c === ST || c === ':' ? 0.4 : cost[j]);
+        if (nd < dist[j]) { dist[j] = nd; prev[j] = i; q.push([nd, j]); }
+      }
+    }
+    let i = tx + ty * S; while (i >= 0) { const x = i % S, y = (i / S) | 0; if (g[y][x] === ' ') g[y][x] = ST; i = prev[i]; }
+  };
+  for (const gt of gates) carve(gt.x - gt.dx, gt.y - gt.dy, mx, my);
+  if (castle) { g[castle.inner.y][castle.inner.x] = '.'; if (IN(castle.outer.x, castle.outer.y) && g[castle.outer.y][castle.outer.x] === ' ') g[castle.outer.y][castle.outer.x] = ST; carve(castle.outer.x, castle.outer.y, mx, my); }
+  // Ringgasse in Städten: verbindet die Viertel
+  if (city) {
+    const pts = [];
+    for (let k = 0; k < 12; k++) {
+      const th = k / 12 * Math.PI * 2, rr = rOf(th - rot) * 0.6;
+      let x = Math.round(c0 + Math.cos(th - rot) * rr), y = Math.round(c0 + Math.sin(th - rot) * rr / stretch);
+      if (!free(x, y) && g[y] && g[y][x] !== ST) continue;
+      pts.push([x, y]);
+    }
+    for (let k = 0; k < pts.length; k++) { const [ax, ay] = pts[k], [bx, by] = pts[(k + 1) % pts.length]; if (g[ay][ax] === ' ') g[ay][ax] = ST; carve(ax, ay, bx, by); }
+  }
+  // Nebengassen
+  const nSide = city ? 20 + Math.floor(R() * 8) : 4 + Math.floor(R() * 3);
+  for (let k = 0; k < nSide; k++) {
+    const cells = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (g[y][x] === ST) cells.push([x, y]);
+    if (!cells.length) break;
+    let [x, y] = pick(cells, R), d = Math.floor(R() * 4);
+    for (let st = 0; st < 5 + R() * 9; st++) {
+      if (R() < 0.25) d = (d + (R() < 0.5 ? 1 : 3)) % 4;
+      const nx = x + DX[d], ny = y + DY[d]; if (!free(nx, ny)) break;
+      x = nx; y = ny; g[y][x] = ST;
+    }
+  }
+  // Marktstände in Städten
+  // (nicht vor Toren, Gassen oder dem Burgzugang)
+  if (city) for (let k = 0, t = 0; k < 6 && t < 80; t++) {
+    const x = mx - mw + Math.floor(R() * (mw * 2 + 1)), y = my - mh + Math.floor(R() * (mh * 2 + 1));
+    if (!g[y] || g[y][x] !== ':' || Math.abs(x - mx) + Math.abs(y - my) <= 1) continue;
+    let bad = false;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = g[y + j] && g[y + j][x + i]; if (c === 'g' || c === ST || c === '.' || c === '$') bad = true; }
+    if (castle && Math.abs(castle.outer.x - x) + Math.abs(castle.outer.y - y) <= 1) bad = true;
+    if (!bad) { g[y][x] = '$'; k++; }
+  }
+  // Häuser entlang der Gassen, Tür zur Gasse
+  const style = pick(city ? CITY_STYLES : VILLAGE_STYLES, R);
+  const types = city
+    ? ['taverne', 'taverne', 'schmiede', 'schmiede', 'kraemer', 'kraemer', 'tempel', 'magier', 'herberge'].concat(Array(46).fill('haus'))
+    : ['taverne', 'schmiede', 'kraemer', 'tempel', R() < 0.45 ? 'magier' : 'haus'].concat(Array(5 + Math.floor(R() * 4)).fill('haus'));
+  const isStreet = (x, y) => g[y] && (g[y][x] === ST || g[y][x] === ':' || g[y][x] === '.');
+  const fits = (x0, y0, x1, y1) => {
+    for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const inner = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      if (inner && !free(x, y)) return false;
+      if (!inner && g[y] && (g[y][x] === 'B' || g[y][x] === 'b')) return false;
+    }
+    return true;
+  };
+  for (let tries = 0; tries < (city ? 4000 : 700) && buildings.length < types.length + (castle ? 1 : 0); tries++) {
+    const big = types[buildings.length - (castle ? 1 : 0)] !== 'haus';
+    const bw = 2 + Math.floor(R() * (big ? 3 : 2.5)), bh = 2 + Math.floor(R() * 2);
+    const x0 = 2 + Math.floor(R() * (S - bw - 4)), y0 = 2 + Math.floor(R() * (S - bh - 4)), x1 = x0 + bw - 1, y1 = y0 + bh - 1;
+    if (!fits(x0, y0, x1, y1)) continue;
     const cand = [];
-    for (let x = x0; x <= x1; x++) { cand.push({ x, y: y1, d: 2 }); cand.push({ x, y: y0, d: 0 }); }
-    for (let y = y0; y <= y1; y++) { cand.push({ x: x1, y, d: 1 }); cand.push({ x: x0, y, d: 3 }); }
-    cand.sort((a, b) => (Math.abs(a.x + DX[a.d] - cx) + Math.abs(a.y + DY[a.d] - cy)) - (Math.abs(b.x + DX[b.d] - cx) + Math.abs(b.y + DY[b.d] - cy)));
-    const door = cand[0];
+    for (let x = x0; x <= x1; x++) { if (isStreet(x, y1 + 1)) cand.push({ x, y: y1 }); if (isStreet(x, y0 - 1)) cand.push({ x, y: y0 }); }
+    for (let y = y0; y <= y1; y++) { if (isStreet(x1 + 1, y)) cand.push({ x: x1, y }); if (isStreet(x0 - 1, y)) cand.push({ x: x0, y }); }
+    if (!cand.length) continue;
+    const door = pick(cand, R);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = 'B';
     g[door.y][door.x] = 'b';
-    const type = types[buildings.length];
+    const type = types[buildings.length - (castle ? 1 : 0)];
     const cfg = Object.assign({}, style, { type, floors: type === 'tempel' ? 2 : (style.floors || 1) + (R() < 0.3 ? 1 : 0) });
     if (!cfg.upper && cfg.floors > 1) cfg.upper = cfg.ground;
-    if (type === 'tempel') { cfg.ground = 'stone'; cfg.upper = 'stone'; cfg.roof = 'slate'; cfg.sign = 'sun'; }
+    if (type === 'tempel') { cfg.ground = 'stone'; cfg.upper = 'stone'; cfg.roof = 'slate'; cfg.sign = 'sun'; if (city) cfg.belltower = true; }
     if (type === 'taverne') { cfg.sign = 'mug'; cfg.chimney = true; }
+    if (type === 'herberge') { cfg.sign = 'bed'; cfg.chimney = true; }
     if (type === 'schmiede') { cfg.sign = 'anvil'; cfg.chimney = true; cfg.smoke = true; }
     if (type === 'kraemer') cfg.sign = 'sack';
     if (type === 'magier') { cfg.ground = 'stone'; cfg.upper = 'stone'; cfg.roof = 'slate'; cfg.floors = 3; }
     if (type === 'haus' && R() < 0.4) cfg.chimney = true;
-    cfg.name = { taverne: `Taverne von ${name}`, schmiede: `Schmiede von ${name}`, kraemer: `Krämer von ${name}`, tempel: `Ahnenschrein von ${name}`, magier: `Magierturm von ${name}`, haus: 'Wohnhaus' }[type];
+    const nth = buildings.filter(b => b.cfg.type === type).length;
+    cfg.name = { taverne: nth ? `Schenke »${pick(['Zum Goldenen Eber', 'Zur Krone', 'Zum Bärenfell', 'Zum Krähennest'], R)}«` : `Taverne von ${name}`, herberge: `Herberge von ${name}`, schmiede: nth ? `Waffenschmiede von ${name}` : `Schmiede von ${name}`, kraemer: nth ? `Handelskontor von ${name}` : `Krämer von ${name}`, tempel: city ? `Tempel von ${name}` : `Ahnenschrein von ${name}`, magier: `Magierturm von ${name}`, haus: 'Wohnhaus' }[type];
     buildings.push({ x0, y0, x1, y1, door: { x: door.x, y: door.y }, cfg });
   }
-  // Bäume im Dorf
-  for (let i = 0; i < 6; i++) { const x = 1 + Math.floor(R() * (w - 2)), y = 1 + Math.floor(R() * (h - 2)); if (g[y][x] === ' ' && Math.abs(x - cx) > 1 && Math.abs(y - cy) > 1) g[y][x] = '%'; }
-  return { w, h, g, gates, buildings, name };
+  // ein paar Bäume in Gärten
+  for (let i = 0; i < (city ? 10 : 5); i++) { const x = Math.floor(R() * S), y = Math.floor(R() * S); if (free(x, y) && !isStreet(x + 1, y) && !isStreet(x - 1, y) && !isStreet(x, y + 1) && !isStreet(x, y - 1)) g[y][x] = '%'; }
+  // gefüllte Fläche ohne Gassen in Städten: Pflaster statt Wiese an Plätzen bleibt Wiese (Gärten)
+  return { w: S, h: S, g, inside, gates, buildings, name, city, castle, market: { x: mx, y: my } };
 }
 
 // ---------- Oberwelt ----------
@@ -2232,24 +2410,37 @@ function genOverworld(seed, opts = {}) {
   const hjBuild = [];
   for (const L in seenB) { const b = seenB[L]; b.cfg = Object.assign({}, BLD[L]); b.town = 0; buildings.push(b); hjBuild.push(buildings.length - 1); }
   towns.push({ id: 0, name: startTownName(tier), kind: 'hjaldorf', x0: hx, y0: hy, x1: hx + 29, y1: hy + 19, cx: hx + 14, cy: hy + 10, gate: { x: hx + 14, y: hy - 1 }, buildings: hjBuild, level: 1 });
-  // Dörfer
-  const villages = small ? 4 : 22, vGap = small ? 32 : 40;
-  for (let i = 0, tries = 0; i < villages && tries < 6000; tries++) {
-    const name = townName(R, used);
-    const v = genVillage(mulberry32(seed + 100 + tries), name);
+  // Städte (groß, mit Burg) und Dörfer – alle unregelmäßig geformt
+  const villages = small ? 4 : 22, vGap = small ? 32 : 40, nCities = small ? 0 : 3;
+  let v = null, vTries = 0, gen = 0;
+  for (let i = 0, tries = 0; i < villages && tries < 9000; tries++) {
+    const isCity = i < nCities;
+    if (!v || vTries > (isCity ? 700 : 300)) { const nm = townName(R, used); v = genSettlement(mulberry32(seed + 100 + gen++), nm, isCity && gen < 12 * (i + 1)); vTries = 0; }
+    vTries++;
+    const name = v.name;
+    // Innenfläche um 2 Felder erweitert – dort darf nichts Störendes liegen
+    if (!v.ring) { v.ring = []; for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) { let near = false; for (let j = -2; j <= 2 && !near; j++) for (let k = -2; k <= 2; k++) { const xx = x + k, yy = y + j; if (xx >= 0 && yy >= 0 && xx < v.w && yy < v.h && v.inside[yy * v.w + xx]) { near = true; break; } } if (near) v.ring.push(x, y); } }
     const x0 = 4 + Math.floor(R() * (W - v.w - 8)), y0 = 4 + Math.floor(R() * (hy - v.h - 10));
-    const cxv = x0 + v.w / 2, cyv = y0 + v.h / 2;
-    if (Math.hypot(cxv - hjc.x, cyv - hjc.y) < 38 || towns.some(t => Math.hypot(cxv - t.cx, cyv - t.cy) < vGap)) { used.delete(name); continue; }
+    const cxv = x0 + v.market.x, cyv = y0 + v.market.y;
+    if (Math.hypot(cxv - hjc.x, cyv - hjc.y) < (v.city ? 90 : 38) || towns.some(t => Math.hypot(cxv - t.cx, cyv - t.cy) < vGap + (v.city || t.kind === 'city' ? 22 : 0))) continue;
     let ok = true;
-    for (let y = y0 - 2; y < y0 + v.h + 2 && ok; y++) for (let x = x0 - 2; x < x0 + v.w + 2; x++) if (g[y][x] === '~' || zone[y * W + x]) { ok = false; break; }
-    if (!ok) { used.delete(name); continue; }
-    for (let y = y0 - 2; y < y0 + v.h + 2; y++) for (let x = x0 - 2; x < x0 + v.w + 2; x++) g[y][x] = ' ';
-    for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) { g[y0 + y][x0 + x] = v.g[y][x]; zone[(y0 + y) * W + x0 + x] = 1; }
+    for (let k = 0; k < v.ring.length && ok; k += 2) { const X = x0 + v.ring[k], Y = y0 + v.ring[k + 1]; if (g[Y][X] === '~' || zone[Y * W + X]) ok = false; }
+    if (!ok) continue;
+    used.add(name);
+    for (let k = 0; k < v.ring.length; k += 2) g[y0 + v.ring[k + 1]][x0 + v.ring[k]] = ' ';
     const tid = towns.length, bl = [];
+    let bx0 = 1e9, by0 = 1e9, bx1 = -1, by1 = -1;
+    for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) {
+      if (!v.inside[y * v.w + x]) { if (v.g[y][x] !== ' ') g[y0 + y][x0 + x] = v.g[y][x]; continue; }
+      g[y0 + y][x0 + x] = v.g[y][x];
+      if (v.inside[y * v.w + x]) { zone[(y0 + y) * W + x0 + x] = 1; bx0 = Math.min(bx0, x0 + x); by0 = Math.min(by0, y0 + y); bx1 = Math.max(bx1, x0 + x); by1 = Math.max(by1, y0 + y); }
+    }
     for (const b of v.buildings) { buildings.push({ x0: b.x0 + x0, y0: b.y0 + y0, x1: b.x1 + x0, y1: b.y1 + y0, door: { x: b.door.x + x0, y: b.door.y + y0 }, cfg: b.cfg, town: tid }); bl.push(buildings.length - 1); }
-    const gate = v.gates.map(gt => ({ x: gt.x + x0 + (gt.x === 0 ? -1 : gt.x === v.w - 1 ? 1 : 0), y: gt.y + y0 + (gt.y === 0 ? -1 : gt.y === v.h - 1 ? 1 : 0) }));
-    towns.push({ id: tid, name, kind: 'village', x0, y0, x1: x0 + v.w - 1, y1: y0 + v.h - 1, cx: Math.floor(x0 + v.w / 2), cy: Math.floor(y0 + v.h / 2), gate: gate[1] || gate[0], gates: gate, buildings: bl, level: 0 });
-    i++;
+    const gate = v.gates.map(gt => ({ x: gt.ox + x0, y: gt.oy + y0, gx: gt.x + x0, gy: gt.y + y0 }));
+    const south = gate.slice().sort((a, b) => b.y - a.y)[0];
+    towns.push({ id: tid, name, kind: v.city ? 'city' : 'village', x0: bx0, y0: by0, x1: bx1, y1: by1, cx: v.market.x + x0, cy: v.market.y + y0, gate: south || { x: x0, y: y0 }, gates: gate, buildings: bl, level: 0,
+      mask: { x0, y0, w: v.w, h: v.h, m: v.inside }, castle: v.castle ? { x0: v.castle.x0 + x0, y0: v.castle.y0 + y0, x1: v.castle.x1 + x0, y1: v.castle.y1 + y0, gate: { x: v.castle.gate.x + x0, y: v.castle.gate.y + y0 } } : null });
+    i++; v = null;
   }
   // Der Schwarze Turm: weit im Norden
   let tower = null;
@@ -2385,7 +2576,13 @@ function genOverworld(seed, opts = {}) {
   for (const t of towns) if (!reach[t.gate.x + t.gate.y * W]) { road(hjGate, t.gate); fixed = true; }
   if (tower && !reach[tower.door.x + tower.door.y * W]) { road(hjGate, tower.door); fixed = true; }
   if (fixed) reach = reachable();
-  return { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone };
+  // Zelle → Ort (für »in der Stadt?«), Hjaldorf rechteckig mit Rand, sonst die Umrissmaske
+  const tmap = new Int16Array(W * H);
+  for (const t of towns) {
+    if (t.mask) { const M = t.mask; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.m[y * M.w + x]) tmap[(M.y0 + y) * W + M.x0 + x] = t.id + 1; }
+    else for (let y = Math.max(0, t.y0 - 1); y <= Math.min(H - 1, t.y1 + 1); y++) for (let x = Math.max(0, t.x0 - 1); x <= Math.min(W - 1, t.x1 + 1); x++) tmap[y * W + x] = t.id + 1;
+  }
+  return { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
 }
 
 // ---------- Dungeon ----------
@@ -3402,6 +3599,7 @@ function talkTo(n) {
   let text;
   if (n.guard && G.pc.bounty > 0) { guardConfront(n); return; }
   if (n.qg && GIVERS[n.qg]) { SFX.blip(); questDialog(n.qg, n.title || n.name); return; }
+  if (isMerchant(n)) { SFX.blip(); merchantMenu(n); return; }
   if (n.tower) text = G.flags.quest === 0 ? '»Der Rabenturm ist versiegelt. Nur mit dem Siegel des Hetmanns kommt hier jemand durch.«' : '»Ihr habt das Siegel? Dann geht. Möge euch die Fackel nicht ausgehen.«';
   else if (n.greis) text = `»${pick(NPC_LINES.greis)}«\n\nEr senkt die Stimme: »${pick(RUMORS)}«`;
   else if (Math.random() < 0.45) text = `»${pick(RUMORS)}«`;
@@ -3436,12 +3634,21 @@ function enterBuilding(b) {
   const hr = ((G.time % 1440) + 1440) % 1440 / 60, closed = realClock() ? (hr >= 22 || hr < 6) : night;
   if (closed && ['kraemer', 'schmiede', 'hafen', 'magier'].includes(T)) { say(`Die Tür ist verschlossen. Geöffnet ab ${realClock() ? '6 Uhr' : 'Sonnenaufgang'}.`, { title: b.name }); return; }
   if (T === 'haus') { visitHouse(b); return; }
+  if (T === 'burg') { G.interior = { canvas: getInterior(T), name: b.name, type: T }; burgMenu(b); return; }
   if (T === 'magier') { G.interior = { canvas: getInterior(T), name: b.name, type: T }; mageMenu(b); return; }
   if (T === 'schwarzturm') { G.interior = { canvas: getInterior(T), name: b.name, type: T }; blackTowerMenu(b); return; }
   G.interior = { canvas: getInterior(T), name: b.name };
   ({ taverne: tavernMenu, herberge: innMenu, schmiede: smithMenu, kraemer: shopMenu, tempel: templeMenu, hetmann: hetmannMenu, hafen: harborMenu })[T](b);
 }
 function leaveBuilding() { G.interior = null; SFX.door(); }
+// ---------- Burg einer großen Stadt: der Jarl vergibt Aufträge ----------
+function burgMenu(b) {
+  const t = townOf(b), key = 'jarl' + t.id, g = GIVERS[key];
+  const ql = g ? giverMenuLabel(key) : null;
+  ask(`${g ? g.name : 'Der Jarl'} sitzt auf einem Thron aus dunklem Holz. Blaue Banner hängen von den Balken. »Ihr seid weit gereist. ${t.name} braucht Leute, die anpacken.«`, (ql ? [{ label: ql, fn: () => questDialog(key, b.name, () => burgMenu(b)) }] : []).concat([
+    { label: 'Nach Neuigkeiten fragen', fn: () => { say(`»${pick(RUMORS)}«`, { title: b.name, onClose: () => burgMenu(b) }); } },
+    { label: 'Verlassen', fn: leaveBuilding }]), { title: b.name });
+}
 // ---------- Der Schwarze Turm: fünf Edelsteine öffnen das Portal zur nächsten Welt ----------
 function blackTowerMenu(b) {
   const tier = G.flags.tier || 1, gems = heroGems(tier), n = gems.length, pc = G.pc;
@@ -3858,7 +4065,7 @@ function spawnTownNPCs(w) {
   const R = mulberry32(4242 + G.seed);
   for (const t of w.towns) {
     const free = [];
-    for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) if (w.walkable(x, y) && w.at(x, y) !== 'g' && w.at(x, y) !== '=') free.push([x, y]);
+    for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) if (w.walkable(x, y) && w.at(x, y) !== 'g' && w.at(x, y) !== '=' && (!t.mask || w.townAt(x, y) === t)) free.push([x, y]);
     const add = (typeKey, x, y, o = {}) => spawnNPC(w, typeKey, x, y, Object.assign({ town: t.id }, o));
     if (t.kind === 'hjaldorf') {
       const gx = t.x0 + 14, gy = t.y0 + 1;
@@ -3869,6 +4076,15 @@ function spawnTownNPCs(w) {
       add('wache', t.x0 + 12, t.y0 + 18, { title: 'Stadtwache' });
       add('greis', t.x0 + 13, t.y0 + 9, { stationary: true, dir: 2, title: 'Der alte Haldor', name: 'Haldor', greis: true });
       add('priester', t.x0 + 21, t.y0 + 9, { title: 'Bruder Ingolf', name: 'Ingolf' });
+    } else if (t.kind === 'city') {
+      // Torwachen an jedem Tor, Streifen in den Gassen, Wachen am Burgtor
+      for (const gt of t.gates || []) { const c = findFree(w, gt.gx - Math.sign(gt.x - gt.gx), gt.gy - Math.sign(gt.y - gt.gy)); if (c) add(R() < 0.5 ? 'wache' : 'wache2', c.x, c.y, { title: 'Stadtwache', stationary: true, dir: gt.y > gt.gy ? 2 : gt.y < gt.gy ? 0 : gt.x > gt.gx ? 1 : 3 }); }
+      if (t.castle) { const C = t.castle, cg = C.gate, o = cg.y === C.y1 ? [0, 1] : cg.y === C.y0 ? [0, -1] : cg.x === C.x1 ? [1, 0] : [-1, 0]; const c = findFree(w, cg.x + o[0] * 2 + o[1], cg.y + o[1] * 2 + o[0]); if (c) add('wache', c.x, c.y, { title: 'Burgwache', stationary: true }); }
+      for (let k = 0; k < 4; k++) { const c = free[Math.floor(R() * free.length)]; if (c) add(k % 2 ? 'wache' : 'wache2', c[0], c[1], { title: 'Stadtwache' }); }
+    } else if (t.gates && t.gates.length) {
+      const gt = t.gates[0], c = findFree(w, 2 * gt.gx - gt.x, 2 * gt.gy - gt.y);
+      if (c) add('wache', c.x, c.y, { title: 'Dorfwache' });
+      add('wache2', t.cx + 2, t.cy, { title: 'Dorfwache' });
     } else {
       add('wache', t.gate.x, t.gate.y - 2, { title: 'Dorfwache' });
       add('wache2', t.cx + 2, t.cy, { title: 'Dorfwache' });
@@ -3879,9 +4095,9 @@ function spawnTownNPCs(w) {
       const c = giverSpot(key); if (!c) continue;
       add(g.npc, c.x, c.y, { stationary: true, dir: c.dir ?? 2, title: g.name, name: g.short, qg: key });
     }
-    const types = t.kind === 'hjaldorf' ? ['buerger', 'buergerin', 'magd', 'seemann', 'krieger', 'fischer', 'buerger', 'buergerin', 'seemann', 'magd'] : ['buerger', 'buergerin', 'magd', 'krieger', 'fischer'];
+    const types = t.kind === 'hjaldorf' ? ['buerger', 'buergerin', 'magd', 'seemann', 'krieger', 'fischer', 'buerger', 'buergerin', 'seemann', 'magd'] : t.kind === 'city' ? ['buerger', 'buergerin', 'magd', 'krieger', 'buerger', 'buergerin', 'haendler', 'magd', 'buerger', 'buergerin', 'krieger', 'priester', 'buerger', 'magd'] : ['buerger', 'buergerin', 'magd', 'krieger', 'fischer'];
     for (const ty of types) { const c = free[Math.floor(R() * free.length)]; if (c) add(ty, c[0], c[1]); }
-    if (t.kind === 'hjaldorf') {
+    if (t.kind === 'hjaldorf' || t.kind === 'city') {
       for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) if (w.at(x, y) === '$') {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeFigureSet(Object.assign({}, (x + y) % 2 ? NPC_TYPES.haendler : NPC_TYPES.buergerin, { basket: false })).front[0], alphaTest: 0.5 }));
         sp.center.set(0.5, 0); sp.scale.set(0.95, 1.9, 1); sp.position.set(cellX(x), 0, cellZ(y) - 0.85);
@@ -3932,7 +4148,7 @@ function pruneWorlds(leaving) {
   }
   for (let i = DROPS.length - 1; i >= 0; i--) if (DROPS[i].wid === leaving && !Object.values(REMOTES).some(r => r.wid === leaving) && leaving !== 'over') removeDrop(DROPS[i]);
 }
-function removeActor(a) { if (a.sp && a.sp.parent) a.sp.parent.remove(a.sp); if (a.qmark && a.qmark.parent) a.qmark.parent.remove(a.qmark); const i = ACTORS.indexOf(a); if (i >= 0) ACTORS.splice(i, 1); }
+function removeActor(a) { if (a.cart && a.cart.parent) a.cart.parent.remove(a.cart); if (a.sp && a.sp.parent) a.sp.parent.remove(a.sp); if (a.qmark && a.qmark.parent) a.qmark.parent.remove(a.qmark); const i = ACTORS.indexOf(a); if (i >= 0) ACTORS.splice(i, 1); }
 
 // ---------- Söldner (lokal gesteuert) ----------
 function placeMerc(m) {
@@ -4199,6 +4415,7 @@ function updateNPC(a, w, dt) {
     if (a.flee <= 0) backToGrid(a);
     return false;
   }
+  if (a.merchant) return merchantStep(a, w, dt);
   // gemütliches Herumlaufen von Zelle zu Zelle
   const night = (w.light ?? 1) < 0.3;
   const vis = a.guard || a.greis || !night;
@@ -4540,9 +4757,23 @@ function boltFx(x1, y1, z1, x2, y2, z2) {
 function breakInvis() {
   if (ibuf('unsicht')) { G.ibuf.unsicht = 0; toast('Ihr werdet wieder sichtbar.', COL.grey, 2); }
 }
+// Pfeil als kleines 3D-Modell (Schaft, Spitze, Federn) – zeigt immer in Flugrichtung
+let ARROW_GEO = null;
+function makeArrowMesh() {
+  if (!ARROW_GEO) {
+    const B = new Batcher();
+    B.add(new THREE.BoxGeometry(0.06, 0.06, 1.0), MAT.logs, M4(0, 0, 0));
+    B.add(new THREE.ConeGeometry(0.08, 0.2, 4).rotateX(Math.PI / 2), MAT.iron, M4(0, 0, 0.6));
+    const fl = new THREE.PlaneGeometry(0.24, 0.12);
+    B.add(fl.clone().rotateY(Math.PI / 2), MAT.fletch, M4(0, 0, -0.4));
+    B.add(fl.clone().rotateY(Math.PI / 2).rotateZ(Math.PI / 2), MAT.fletch, M4(0, 0, -0.4));
+    const g = new THREE.Group(); B.build(g); ARROW_GEO = g;
+  }
+  return ARROW_GEO.clone();
+}
 function shoot(type, target, payload, from) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: type === 'arrow' ? TEX.arrow : type === 'ice' ? TEX.orbIce : type === 'dark' ? TEX.orbDark : TEX.fire, fog: false }));
-  const s = type === 'arrow' ? 0.45 : 0.55; sp.scale.set(s, s, 1);
+  const sp = type === 'arrow' ? makeArrowMesh() : new THREE.Sprite(new THREE.SpriteMaterial({ map: type === 'ice' ? TEX.orbIce : type === 'dark' ? TEX.orbDark : TEX.fire, fog: false }));
+  if (type !== 'arrow') sp.scale.set(0.55, 0.55, 1);
   const start = from ? new THREE.Vector3(from.x, 1.5, from.z) : new THREE.Vector3(P.x, EYE + P.jy - 0.25, P.z);
   let dir;
   if (target) dir = new THREE.Vector3(target.x, (target.h || 1.6) * 0.55, target.z).sub(start).normalize();
@@ -4550,6 +4781,7 @@ function shoot(type, target, payload, from) {
   if (payload && payload.yaw) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), payload.yaw);
   if (!from) { const [fx, fz] = fwdVec(); start.x += fx * 0.4; start.z += fz * 0.4; }
   sp.position.copy(start); world.scene.add(sp);
+  if (type === 'arrow') sp.lookAt(start.x + dir.x, start.y + dir.y, start.z + dir.z);
   const visual = !!(payload && payload.visual);
   if (!visual) { const t = start.clone().addScaledVector(dir, target ? start.distanceTo(new THREE.Vector3(target.x, start.y, target.z)) : 20); NET.fx({ k: 'shot', type, sx: +start.x.toFixed(2), sz: +start.z.toFixed(2), tx: +t.x.toFixed(2), ty: +t.y.toFixed(2), tz: +t.z.toFixed(2) }); }
   SHOTS.push({ type, sp, vel: dir.multiplyScalar(type === 'arrow' ? 24 : 15), life: 1.6, payload: payload || {}, wid: world.id, owner: from ? from.owner : 'pc', visual });
@@ -4599,9 +4831,12 @@ function updateShotsStep(dt) {
   }
 }
 // Geschosse prallen nur an der tatsächlichen Form ab (dünne Mauern, Stämme …)
+// Höhe der Hindernisse: über Büsche, Geröll, Stämme, Wegweiser fliegt ein Pfeil hinweg
+const SHOT_H = { o: 1.1, k: 0.7, l: 0.7, p: 0, h: 1.8, n: 1.2, m: 2.4, r: 1.4, y: 0 };
 function shotBlocked(w, p) {
   const gx = Math.round(p.x / CELL), gy = Math.round(p.z / CELL), sh = w.shape(gx, gy);
   if (!sh) return false;
+  if (w.kind === 'over') { const hh = SHOT_H[w.at(gx, gy)]; if (hh !== undefined && p.y > hh) return false; }
   const bx = cellX(gx), bz = cellZ(gy);
   if (sh.t === 'b') return Math.abs(p.x - bx) < sh.hx && Math.abs(p.z - bz) < sh.hz;
   return sh.t !== 'c' || Math.hypot(p.x - bx, p.z - bz) < sh.r;
@@ -4802,6 +5037,7 @@ function wildDirector(dt) {
   for (const pid in REMOTES) if (REMOTES[pid].wid === 'over') players.push(REMOTES[pid]);
   const all = ACTORS.filter(a => a.type === 'mob' && a.wid === 'over');
   for (const a of all) if (!a.aggro && players.every(p => Math.hypot(p.x - a.x, p.z - a.z) > (a.passive ? 80 : 95))) removeActor(a);
+  merchantDirector(w, players);
   const mobs = all.filter(a => !a.passive);
   const hjc = OW.towns[0];
   for (const p of players) {
@@ -4899,6 +5135,7 @@ function renderActors(dt) {
     else if (a.slowT > 0 || a.stunT > 0) sp.material.color.setRGB(0.55 * tint, 0.8 * tint, 1.1 * tint);
     else sp.material.color.setRGB(tint, tint, tint);
     if (a.type === 'npc') updateFigure(a, a.set, a.heading ?? headingOf(a.dir || 0), a.walking, a.phase || 0);
+    if (a.type === 'npc' && isMerchant(a)) renderCart(a, dt);
     if (a.proxy && a.flash > 0) a.flash -= dt;
     if (a.proxy && a.lunge > 0) a.lunge = Math.max(0, a.lunge - dt * 3.2);
   }
@@ -5357,6 +5594,7 @@ const KEEPERS = {
   wirtin: NPC_TYPES.magd, schmied: { skin: SKIN.tan, hair: HAIR.black, hairStyle: 'short', top: [120, 90, 60], apron: [60, 44, 30], pants: [60, 50, 40], beard: 'long', beardCol: HAIR.black },
   kraemerin: Object.assign({}, NPC_TYPES.buergerin, { basket: false, hairStyle: 'scarf', scarfCol: [60, 110, 140] }),
   priester: NPC_TYPES.priester,
+  jarl: { skin: SKIN.fair, hair: HAIR.blond, hairStyle: 'long', beard: 'long', beardCol: HAIR.blond, top: [40, 70, 150], vest: [200, 170, 60], pants: [60, 50, 44], weapon: 'sword', crown: true },
   magier: { skin: SKIN.fair, hair: HAIR.white || HAIR.grey, hairStyle: 'hood', hoodCol: [60, 50, 130], top: [60, 50, 130], robe: true, robeCol: [52, 42, 120], beard: 'long', beardCol: HAIR.grey, weapon: 'staff' },
   hafenmeisterin: { skin: SKIN.tan, hair: HAIR.blond, hairStyle: 'braid', top: [40, 60, 100], pants: [50, 50, 60], vest: [90, 70, 50], blush: true }
 };
@@ -5374,6 +5612,7 @@ function paintInterior(type) {
     haus: { wall: [176, 156, 124], kind: 'plaster', floor: [104, 74, 48], keeper: 'kraeuterfrau' },
     turm: { wall: [72, 68, 64], kind: 'stone', floor: [52, 48, 46], keeper: null },
     magier: { wall: [70, 64, 96], kind: 'stone', floor: [60, 52, 70], keeper: 'magier' },
+    burg: { wall: [96, 92, 88], kind: 'stone', floor: [70, 60, 50], keeper: 'jarl' },
     schwarzturm: { wall: [34, 30, 42], kind: 'stone', floor: [26, 22, 32], keeper: null }
   }[type];
   const p = new Pix(208, 128);
@@ -5464,6 +5703,13 @@ function paintInterior(type) {
     p.ellipse(104, 30, 16, 16, [24, 20, 50]); for (let i = 0; i < 26; i++) p.set(92 + R() * 24, 18 + R() * 24, [240, 240, 255]);
     p.rect(92, 96, 24, 18, [80, 56, 40]); p.ellipse(104, 92, 7, 7, [140, 180, 255]); p.ellipse(102, 90, 3, 3, [230, 240, 255]);
     for (const x of [86, 120]) candle(x, 90);
+  } else if (type === 'burg') {
+    // Thronsaal: blaue Banner, Thron, Kronleuchter
+    for (const x of [44, 70, 138, 164]) { p.rect(x - 6, 12, 12, 42, [40, 70, 150]); p.rect(x - 2, 24, 4, 6, [220, 190, 60]); p.set(x - 6, 54, [40, 70, 150]); p.set(x + 5, 54, [40, 70, 150]); }
+    p.rect(86, 44, 36, 42, [120, 30, 30]); p.rect(90, 30, 28, 18, [150, 110, 40]); p.rect(92, 32, 24, 14, [130, 40, 40]);
+    for (let x = 30; x < 180; x += 3) p.set(x, 104 + Math.round(Math.sin(x * 0.1)), [140, 30, 30]);
+    p.rect(26, 100, 156, 10, [130, 34, 34]);
+    p.ellipse(104, 8, 14, 3, [80, 60, 40]); for (const x of [92, 100, 108, 116]) candle(x, 2);
   } else if (type === 'schwarzturm') {
     // Portal mit fünf Edelstein-Fassungen
     for (let r = 40; r > 26; r--) for (let a = 0; a <= 64; a++) { const t = Math.PI + a / 64 * Math.PI, x = 104 + Math.cos(t) * r * 0.8, y = 84 + Math.sin(t) * r * 1.3; p.set(x, y, r > 36 ? [50, 44, 60] : [36, 32, 44]); }
@@ -5786,6 +6032,16 @@ function buildQuestDefs(ow) {
     const foe = L >= 4 ? 'ork' : L >= 2 ? 'bandit' : 'wolf', kn = foe === 'ork' ? 4 : 5;
     add(key + 'b', { giver: key, req: key + 'a', lvl: L + 1, title: `Gefahr vor ${t.name}`, text: `»${MONSTERS[foe].name === 'Wolf' ? 'Wölfe' : MONSTERS[foe].name + (foe === 'ork' ? 's' : '')} bedrohen unsere Leute. Erschlagt ${kn} von ihnen!«`, obj: [{ t: 'kill', mob: foe, n: kn }], reward: { money: 150 + L * 60, ap: 120 + L * 50, choice: ['waffe', 'handschuhe', 'helm'], rarity: 1 }, thanks: '»Endlich können die Kinder wieder vor die Palisade.«' });
     const e = ow.entrances.filter(x => !used.has(x.id)).sort((a, b) => Math.hypot(a.x - t.cx, a.y - t.cy) - Math.hypot(b.x - t.cx, b.y - t.cy))[0];
+    // große Städte: der Jarl in seiner Burg hat eigene Aufträge
+    if (t.kind === 'city') {
+      const jarl = pickR(R, ['Hakon', 'Eyvind', 'Sigvald', 'Thorgrim', 'Ingrid', 'Gudrun']);
+      GIVERS['jarl' + t.id] = { building: 'burg', town: t.id, name: `Jarl ${jarl}`, short: jarl };
+      GIVER_IDLE['jarl' + t.id] = pickR(R, ['»Sprecht, Fremder. Ich höre.«', `»${t.name} steht seit dreihundert Wintern. Es wird nicht unter mir fallen.«`, '»Meine Garde ist stark, aber das Land ist groß.«']);
+      const big = L >= 5 ? 'troll' : 'ork', bn = big === 'troll' ? 3 : 6;
+      add('jarl' + t.id + 'a', { giver: 'jarl' + t.id, lvl: L + 1, title: `Die Plage von ${t.name}`, text: `»${big === 'troll' ? 'Trolle' : 'Orks'} plündern die Höfe rund um ${t.name}. Bringt mir ${bn} ihrer Köpfe – ich zahle in Gold.«`, obj: [{ t: 'kill', mob: big, n: bn }], reward: { money: 400 + L * 80, ap: 260 + L * 60, choice: ['waffe', 'ruestung', 'umhang'], rarity: 2 }, thanks: '»Gut gemacht. Die Krone vergisst nicht.«' });
+      add('jarl' + t.id + 'b', { giver: 'jarl' + t.id, req: 'jarl' + t.id + 'a', lvl: L + 1, title: 'Erz für die Waffenkammer', text: '»Meine Schmiede brauchen Erz, um die Garde auszurüsten: zwölf Eisenerz und sechs Silbererz. Erzadern findet ihr an den Felsen im Gebirge.«', obj: [{ t: 'collect', item: 'eisenerz', n: 12 }, { t: 'collect', item: 'silbererz', n: 6 }], reward: { money: 700 + L * 60, ap: 300 + L * 40, choice: ['schild', 'helm', 'handschuhe'], rarity: 2 }, thanks: '»Feines Erz! Nehmt etwas aus der Waffenkammer.«' });
+      add('jarl' + t.id + 'n', { giver: 'jarl' + t.id, lvl: L + 2, night: true, title: 'Die Nachtwache', text: `»Nachts streifen Werwölfe um die Mauern von ${t.name}. Erlegt zwei von ihnen, bevor sie die Wachen zerreißen.«`, obj: [{ t: 'kill', mob: 'werwolf', n: 2 }], reward: { money: 900 + L * 90, ap: 500 + L * 60, choice: ['waffe', 'amulett', 'ring'], rarity: 2 }, thanks: '»Die Wachen schlafen wieder – abwechselnd, versteht sich.«' });
+    }
     if (i % 2 === 0) add(key + 'n', { giver: key, lvl: L + 1, night: true, title: `Spuk in ${t.name}`, text: `»Nachts schleichen Geister um ${t.name}. Niemand wagt sich mehr hinaus. Vertreibt vier von ihnen!«`, obj: [{ t: 'kill', mob: 'geist', n: 4 }], reward: { money: 120 + L * 50, ap: 110 + L * 40, items: { heiltrank: 2 } }, thanks: '»Heute Nacht schlafen wir ruhig.«' });
     if (e) { used.add(e.id); add(key + 'c', { giver: key, req: key + 'b', lvl: e.tier * 2, title: `Der Fluch von ${e.name}`, text: `»Seit Generationen meiden wir ${e.name}. Etwas lebt dort unten. Befreit uns davon – ganz ${t.name} wird es euch danken.«`, obj: [{ t: 'boss', dun: 'd' + e.id, n: 1, label: `Herr von ${e.name}` }], reward: { money: 300 + e.tier * 150, ap: 200 + e.tier * 120, choice: ['waffe', 'ruestung', 'amulett'], rarity: 2 }, thanks: '»Ein Fest! Ein Fest für die Heldin, für den Helden!«' }); }
   });
@@ -6983,6 +7239,7 @@ function drawMap() {
     }
     if (OW.tower) { const tx = toX(OW.tower.x), ty = toY(OW.tower.y); fillR(tx - 4, ty - 4, 9, 9, '#000'); fillR(tx - 2, ty - 2, 5, 5, Math.floor(TIME * 2) % 2 ? '#b050ff' : '#602090'); }
     for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === w.id) fillR(toX(r.x / CELL) - 1, toY(r.z / CELL) - 1, 3, 3, '#10a010'); }
+    for (const a of ACTORS) if (isMerchant(a) && a.wid === w.id && !a.dead) { fillR(toX(a.x / CELL) - 2, toY(a.z / CELL) - 2, 5, 5, '#000'); fillR(toX(a.x / CELL) - 1, toY(a.z / CELL) - 1, 3, 3, '#ff9020'); }
     for (const q of questTargets()) drawText(q.ch, Math.round(toX(q.x / CELL) - 3), Math.round(toY(q.z / CELL) - 8), q.col === COL.gold ? '#c08000' : q.col === COL.orange ? '#c04000' : '#707070', null);
     const o = objective(); if (o && Math.floor(TIME * 3) % 2) drawText('▼', Math.round(toX(o.x / CELL) - 3), Math.round(toY(o.z / CELL) - 8), '#ff2010', null);
     drawArrow(toX(P.x / CELL), toY(P.z / CELL), 4);
@@ -6994,15 +7251,15 @@ function drawMap() {
     button(lx + 26, 24, 24, 12, '−', () => { G.mapZoom = Math.max(0, zi - 1); });
     button(lx + 52, 24, 66, 12, G.mapFollow ? 'folgt dir' : 'Zu mir', () => { G.mapFollow = true; });
     drawText('Legende', lx, 42, INKR, null);
-    [['#a01010', 'Verlies'], ['#d02040', 'Edelstein ◆'], ['#7030b0', 'Schwarzer Turm'], ['#e8c050', 'Tür'], ['#10a010', 'Mitspieler']].forEach(([c, t], i) => { fillR(lx, 54 + i * 10, 7, 7, c); drawText(t, lx + 11, 54 + i * 10, INK, null); });
-    drawText('! ?', lx - 1, 106, '#c08000', null); drawText('Quests  ▼ Ziel', lx + 22, 106, INK, null);
+    [['#a01010', 'Verlies'], ['#d02040', 'Edelstein ◆'], ['#7030b0', 'Schwarzer Turm'], ['#e8c050', 'Tür'], ['#10a010', 'Mitspieler'], ['#ff9020', 'Wanderhändler']].forEach(([c, t], i) => { fillR(lx, 54 + i * 10, 7, 7, c); drawText(t, lx + 11, 54 + i * 10, INK, null); });
+    drawText('! ?', lx - 1, 115, '#c08000', null); drawText('Quests  ▼ Ziel', lx + 22, 115, INK, null);
     const found = OW.entrances.filter(e => ex[e.y * w.w + e.x]).length;
-    drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 120, INK, null);
-    drawText(`Edelsteine: ${heroGems().length}/5`, lx, 130, INK, null);
-    drawText(`Weltstufe ${G.flags.tier || 1}`, lx, 140, INKR, null);
-    drawText(tierName(G.flags.tier || 1), lx, 150, INK, null);
+    drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 127, INK, null);
+    drawText(`Edelsteine: ${heroGems().length}/5`, lx, 136, INK, null);
+    drawText(`Weltstufe ${G.flags.tier || 1}`, lx, 145, INKR, null);
+    drawText(tierName(G.flags.tier || 1), lx, 154, INK, null);
     const exn = (() => { let n = 0; for (let i = 0; i < ex.length; i += 16) n += ex[i]; return Math.round(n * 1600 / ex.length); })();
-    drawText(`Erkundet: ${exn}%`, lx, 164, INKL, null);
+    drawText(`Erkundet: ${exn}%`, lx, 166, INKL, null);
     drawText('Karte antippen', lx, 178, INKL, null); drawText('= dorthin schauen', lx, 187, INKL, null);
   } else {
     const cs = w.w > 25 ? 4.6 : 8, ox = 12, oy = 26;
@@ -7590,8 +7847,9 @@ window.__dbgClog = () => CLOG.map(l => l.t);
 window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, getWorld, draw, update, newGame, startNewGame, startCreation, joinGame, partyAttack, useHotbar, interact, lookTarget, hireMerc, mercOffers, rollItem, receiveItem, equipItem, makePC, QDEFS: () => QDEFS, QORDER: () => QORDER, GIVERS: () => GIVERS, NODES: () => NODES, giverSpot, questDialog, acceptQuest, addMat, questComplete, nodeTarget, startGather, buildSheetCanvas, buildTemplateCanvas, applySheetImage, OVR, SPRITE_TEX, ffTargets, crossTarget, meleeHit, showRemoteFx, recalc, spawnGroup, spawnDrop, crossTarget, openMenu, saveGame, loadGame,
   __c: 0,
   createHero, createWorld, enterHeroWorld, heroList, worldList, openWorlds, openHeroes, loadHero, saveHero,
-  blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
-  makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
+  spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
+  syncCamera, sheetSize, MONSTER_ART, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -7606,20 +7864,24 @@ const SHEET_VIEWS = ['front', 'side', 'back'], SHEET_VIEW_NAMES = { front: 'vorn
 const SHEET_FW = 16, SHEET_FH = 32, SHEET_MC = 48, SHEET_KEY = 'kda.sprites';
 const SHEET_FIG_NAMES = {
   wache: 'Wache (Speer)', wache2: 'Wache (Axt)', buerger: 'Bürger', buergerin: 'Bürgerin', magd: 'Magd', seemann: 'Seemann', haendler: 'Händler',
-  priester: 'Priester', greis: 'Greis (Haldor)', krieger: 'Krieger', fischer: 'Fischer', jaeger: 'Jäger Ulfried', pfeilmacherin: 'Pfeilmacherin', hauptmann: 'Hauptmann', aeltester: 'Dorfälteste'
+  priester: 'Priester', wanderhaendler: 'Wanderhändler', greis: 'Greis (Haldor)', krieger: 'Krieger', fischer: 'Fischer', jaeger: 'Jäger Ulfried', pfeilmacherin: 'Pfeilmacherin', hauptmann: 'Hauptmann', aeltester: 'Dorfälteste'
 };
-function sheetFigKeys() { return Object.keys(NPC_TYPES).concat(Object.keys(MERC_CLASSES).map(k => 'merc:' + k)); }
+// Seit v9 neu: Wanderhändler und Packesel. Ältere Bögen (ohne diese Zeilen) werden weiter erkannt.
+const SHEET_NEW_FIGS = ['wanderhaendler'], SHEET_NEW_MONS = ['esel'];
+function sheetFigKeys(legacy) { return Object.keys(NPC_TYPES).filter(k => !legacy || !SHEET_NEW_FIGS.includes(k)).concat(Object.keys(MERC_CLASSES).map(k => 'merc:' + k)); }
+function sheetMonKeys(legacy) { return MONSTER_ART.filter(k => !legacy || !SHEET_NEW_MONS.includes(k)); }
 function sheetFigDef(key) {
   if (key.startsWith('merc:')) { const m = MERC_CLASSES[key.slice(5)]; return lookToFigure(m.look, m.w); }
   return NPC_TYPES[key];
 }
 function sheetFigName(key) { return key.startsWith('merc:') ? `Söldner: ${key.slice(5)}` : SHEET_FIG_NAMES[key] || key; }
-function sheetMonName(k) { return k === 'vogelf' ? 'Rotkehlchen (fliegt)' : MONSTERS[k] ? MONSTERS[k].name : k; }
+function sheetMonName(k) { return k === 'vogelf' ? 'Rotkehlchen (fliegt)' : k === 'esel' ? 'Packesel (Wanderhändler)' : k === 'skelettkrieger' ? 'Skelettkrieger (beschworen)' : k === 'knochenmagier' ? 'Knochenmagier (beschworen)' : MONSTERS[k] ? MONSTERS[k].name : k; }
 // aktuelle (evtl. eigene) Bilder
 function sheetFigCanvas(key, v, f) { const o = OVR.fig[key]; return o ? o[v][f] : drawFigure(sheetFigDef(key), v, f); }
 function sheetMonCanvas(k) { return OVR.mon[k] || SPRITE_TEX[k].canvas || drawMonster(k); }
-function sheetSize() { const keys = sheetFigKeys(); return { w: 9 * SHEET_FW, figH: keys.length * SHEET_FH, h: keys.length * SHEET_FH + Math.ceil(MONSTER_ART.length / 3) * SHEET_MC }; }
-function monCell(i) { const S = sheetSize(); return { x: (i % 3) * SHEET_MC, y: S.figH + Math.floor(i / 3) * SHEET_MC }; }
+function sheetSize(legacy) { const keys = sheetFigKeys(legacy); return { w: 9 * SHEET_FW, figH: keys.length * SHEET_FH, h: keys.length * SHEET_FH + Math.ceil(sheetMonKeys(legacy).length / 3) * SHEET_MC }; }
+function monCell(i, legacy) { const S = sheetSize(legacy); return { x: (i % 3) * SHEET_MC, y: S.figH + Math.floor(i / 3) * SHEET_MC }; }
+function monDefaultCell(k) { const m = drawMonster(k), c = mkCanvas(SHEET_MC, SHEET_MC); c.getContext('2d').drawImage(m, Math.floor((SHEET_MC - Math.min(SHEET_MC, m.width)) / 2), SHEET_MC - Math.min(SHEET_MC, m.height), Math.min(SHEET_MC, m.width), Math.min(SHEET_MC, m.height)); return c; }
 function buildSheetCanvas(defaults) {
   const keys = sheetFigKeys(), S = sheetSize(), c = mkCanvas(S.w, S.h), g = c.getContext('2d');
   keys.forEach((k, r) => SHEET_VIEWS.forEach((v, vi) => [0, 1, 2].forEach(f => g.drawImage(defaults ? drawFigure(sheetFigDef(k), v, f) : sheetFigCanvas(k, v, f), (vi * 3 + f) * SHEET_FW, r * SHEET_FH))));
@@ -7678,20 +7940,21 @@ function trimCanvas(c) {
   return cropCanvas(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
 }
 function applySheetImage(img) {
-  const S = sheetSize();
+  const cur = sheetSize(false), old = sheetSize(true);
+  const legacy = img.height < cur.h && img.height >= old.h && img.height < old.h + SHEET_FH;
+  const S = legacy ? old : cur;
   if (img.width < S.w || img.height < S.figH) return null;
   const src = mkCanvas(img.width, img.height); src.getContext('2d').drawImage(img, 0, 0);
   const fig = {}, mon = {};
-  sheetFigKeys().forEach((k, r) => {
+  sheetFigKeys(legacy).forEach((k, r) => {
     let changed = false; const cells = {};
     SHEET_VIEWS.forEach((v, vi) => { cells[v] = [0, 1, 2].map(f => { const cell = cropCanvas(src, (vi * 3 + f) * SHEET_FW, r * SHEET_FH, SHEET_FW, SHEET_FH); if (!changed && cellDiffers(cell, drawFigure(sheetFigDef(k), v, f))) changed = true; return cell; }); });
     if (changed) fig[k] = cells;
   });
   if (img.height >= S.h) {
-    const def = buildSheetCanvas(true);
-    MONSTER_ART.forEach((k, i) => {
-      const cell = monCell(i), mine = cropCanvas(src, cell.x, cell.y, SHEET_MC, SHEET_MC);
-      if (cellDiffers(mine, cropCanvas(def, cell.x, cell.y, SHEET_MC, SHEET_MC))) { const t = trimCanvas(mine); if (t) mon[k] = t; }
+    sheetMonKeys(legacy).forEach((k, i) => {
+      const cell = monCell(i, legacy), mine = cropCanvas(src, cell.x, cell.y, SHEET_MC, SHEET_MC);
+      if (cellDiffers(mine, monDefaultCell(k))) { const t = trimCanvas(mine); if (t) mon[k] = t; }
     });
   }
   OVR.fig = fig; OVR.mon = mon;
@@ -7708,6 +7971,7 @@ function refreshSprites() {
       const st = SPRITE_TEX[MONSTERS[a.kind].art || a.kind], hgt = MONSTERS[a.kind].h, wid = hgt * st.w / st.h * PIX_ASPECT * 0.85;
       a.sp.material.map = st.tex; a.sp.scale.set(wid * Math.sign(a.sp.scale.x || 1), hgt, 1);
     } else if (a.type === 'npc' && NPC_TYPES[a.typeKey]) a.set = makeFigureSet(NPC_TYPES[a.typeKey]);
+    if (a.cart) a.cart.material.map = SPRITE_TEX.esel.tex;
   }
   if (world && G.mode !== 'title') for (const m of G.mercs) if (m.actor) placeMerc(m);
   for (const pid in REMOTES) { const r = REMOTES[pid]; for (const m of r.mercs || []) { if (m.sp && m.sp.parent) m.sp.parent.remove(m.sp); m.sp = null; } }
@@ -8085,6 +8349,205 @@ function mageMenu(b) {
   BAR_ICONS.heilkreis = mk(p => { p.ellipse(6, 6, 5.5, 5.5, Gn); p.ellipse(6, 6, 3.8, 3.8, [0, 0, 0, 0]); p.rect(5, 3, 2, 6, Wt); p.rect(3, 5, 6, 2, Wt); });
   BAR_ICONS.meteor = mk(p => { p.ellipse(8, 8, 3.5, 3.5, Rd); p.ellipse(8, 8, 2.2, 2.2, O); p.ellipse(8.5, 7.5, 1, 1, Y); p.line(0, 0, 6, 6, O); p.line(1, 0, 6, 5, Y); p.line(0, 1, 5, 6, Rd); });
   BAR_ICONS.eissturm = mk(p => { for (const [x, y] of [[2, 1], [6, 2], [10, 1], [4, 5], [8, 6], [2, 8], [6, 9], [10, 8]]) { p.rect(x, y, 1, 3, BlL); p.set(x, y + 2, Wt); } p.rect(0, 11, 12, 1, Bl); });
+}
+
+// ============================================================
+//  Wanderhändler: ziehen mit ihrem Packesel über die Straßen,
+//  führen seltene Waren und Zauberrollen, kaufen Rohstoffe
+//  und verkaufen Gerüchte, die Orte auf der Karte eintragen.
+// ============================================================
+const MERCHANT_MAX = 3;
+const MERCHANT_GREET = ['Seltene Waren aus fernen Ländern!', 'He, Wanderer! Schaut euch das an!', 'Gute Ware, faire Preise!', 'Zauberrollen! Klingen! Ringe!'];
+const MERCHANT_FROM = ['aus dem fernen Süden', 'von den Inseln im Westen', 'aus den Zwergenhallen', 'von jenseits der Berge', 'aus den Handelsstädten am Fluss'];
+const ROAD_CELLS = { ',': 3, '=': 3, '.': 2.5, ':': 2, 'g': 2 };
+
+function isMerchant(a) { return !!(a && (a.merchant || a.typeKey === 'wanderhaendler')); }
+
+// ---------- Steuerung (nur der Host) ----------
+function merchantDirector(w, players) {
+  w.merchT = (w.merchT ?? 20) - 6;
+  const all = ACTORS.filter(a => a.merchant && a.wid === 'over');
+  // zu weit weg: der Händler zieht weiter
+  for (const a of all) if (!a.hostile && players.every(p => Math.hypot(p.x - a.x, p.z - a.z) > 160)) removeActor(a);
+  if (w.merchT > 0 || !players.length) return;
+  const alive = all.filter(a => !a.dead && ACTORS.includes(a));
+  if (alive.length >= MERCHANT_MAX) return;
+  const p = players[Math.floor(Math.random() * players.length)];
+  if (alive.some(a => Math.hypot(p.x - a.x, p.z - a.z) < 120)) return;
+  for (let tries = 0; tries < 60; tries++) {
+    const ang = Math.random() * Math.PI * 2, r = 26 + Math.random() * 26;
+    const cx = Math.round((p.x + Math.cos(ang) * r) / CELL), cy = Math.round((p.z + Math.sin(ang) * r) / CELL);
+    if (w.at(cx, cy) !== ',' || w.townAt(cx, cy)) continue;
+    spawnMerchant(w, cx, cy);
+    w.merchT = 70 + Math.random() * 80;
+    return;
+  }
+  w.merchT = 12;
+}
+function spawnMerchant(w, x, y) {
+  const a = spawnNPC(w, 'wanderhaendler', x, y, { merchant: true, title: 'Wanderhändler', from: pick(MERCHANT_FROM) });
+  a.homeTownId = undefined; a.speed = 2.6;
+  return a;
+}
+
+// gemächlich die Straße entlang, möglichst nicht zurück
+function merchantStep(a, w, dt) {
+  a.sp.visible = !a.corpse;
+  const near = merchantPlayerNear(a, 3.4);
+  if (!a.walking) {
+    a.timer -= dt;
+    if (near) {
+      a.timer = Math.max(a.timer, 0.6);
+      if (!a.greetT || TIME - a.greetT > 40) { a.greetT = TIME; wfloat(a.x, 2.3, a.z, pick(MERCHANT_GREET), COL.gold); }
+      a.heading = Math.atan2(near.x - a.x, near.z - a.z);
+      return false;
+    }
+    if (a.timer <= 0) {
+      const opts = [];
+      for (let d = 0; d < 4; d++) {
+        const nx = a.cx + DX[d], ny = a.cy + DY[d];
+        if (!w.walkable(nx, ny)) continue;
+        if (ACTORS.some(o => o !== a && o.type === 'npc' && !o.dead && ((o.cx === nx && o.cy === ny) || (o.tx === nx && o.ty === ny)))) continue;
+        let s = (ROAD_CELLS[w.at(nx, ny)] || 0) + Math.random() * 1.2;
+        if (d === a.dir) s += 1.5;
+        if (nx === a.pcx && ny === a.pcy) s -= 5;
+        opts.push([s, d]);
+      }
+      if (opts.length) {
+        opts.sort((p, q) => q[0] - p[0]);
+        const d = opts[0][1];
+        a.pcx = a.cx; a.pcy = a.cy; a.dir = d; a.tx = a.cx + DX[d]; a.ty = a.cy + DY[d]; a.prog = 0; a.walking = true;
+      } else a.timer = 1 + Math.random();
+    }
+  } else {
+    if (!near) a.prog += dt * 0.6;
+    if (a.prog >= 1) {
+      a.prog = 1; a.cx = a.tx; a.cy = a.ty; a.walking = false;
+      // ab und zu eine Rast am Wegesrand
+      a.timer = Math.random() < 0.03 ? 5 + Math.random() * 8 : 0.02;
+    }
+    a.x = lerp(cellX(a.cx), cellX(a.tx), a.prog); a.z = lerp(cellZ(a.cy), cellZ(a.ty), a.prog);
+    a.phase = a.prog;
+    a.heading = headingOf(a.dir);
+  }
+  return false;
+}
+function merchantPlayerNear(a, r) {
+  if (world && world.id === a.wid && G.mode !== 'title' && Math.hypot(P.x - a.x, P.z - a.z) < r) return { x: P.x, z: P.z };
+  for (const pid in REMOTES) { const o = REMOTES[pid]; if (o.wid === a.wid && Math.hypot(o.x - a.x, o.z - a.z) < r) return o; }
+  return null;
+}
+
+// ---------- Packesel (bei allen Mitspielern gezeichnet) ----------
+function renderCart(a, dt) {
+  if (!a.cart) {
+    const st = SPRITE_TEX.esel, h = 1.3;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: st.tex, alphaTest: 0.5 }));
+    sp.scale.set(h * st.w / st.h * PIX_ASPECT * 0.85, h, 1); sp.center.set(0.5, 0);
+    a.cart = sp; a.trail = [[a.x, a.z]];
+    const hd = a.heading ?? 0; a.cartX = a.x - Math.sin(hd) * 1.7; a.cartZ = a.z - Math.cos(hd) * 1.7;
+  }
+  if (a.cart.parent !== world.scene) world.scene.add(a.cart);
+  a.cart.visible = a.sp.visible;
+  const tr = a.trail, last = tr[tr.length - 1];
+  if (Math.hypot(a.x - last[0], a.z - last[1]) > 0.25) { tr.push([a.x, a.z]); if (tr.length > 40) tr.shift(); }
+  // Zielpunkt 1,7 m hinter dem Händler entlang seiner Spur
+  let need = 1.7, px = a.x, pz = a.z, tx = a.cartX, tz = a.cartZ;
+  for (let i = tr.length - 1; i >= 0; i--) {
+    const qx = tr[i][0], qz = tr[i][1], d = Math.hypot(qx - px, qz - pz);
+    if (d >= need) { tx = px + (qx - px) * need / d; tz = pz + (qz - pz) * need / d; need = 0; break; }
+    need -= d; px = qx; pz = qz;
+  }
+  if (need > 0 && Math.hypot(a.cartX - a.x, a.cartZ - a.z) < 1.2) { tx = a.cartX; tz = a.cartZ; }
+  const ox = a.cartX, oz = a.cartZ;
+  a.cartX = lerp(a.cartX, tx, Math.min(1, dt * 5)); a.cartZ = lerp(a.cartZ, tz, Math.min(1, dt * 5));
+  const mvx = a.cartX - ox, mvz = a.cartZ - oz, moving = Math.hypot(mvx, mvz) > 0.004;
+  a.cart.position.set(a.cartX, moving ? Math.abs(Math.sin(TIME * 8 + a.id)) * 0.05 : 0, a.cartZ);
+  // Seitenansicht: in Laufrichtung (oder zum Händler) schauen
+  const hd = moving ? Math.atan2(mvx, mvz) : Math.atan2(a.x - a.cartX, a.z - a.cartZ);
+  const s = Math.sin(hd - P.yaw) < 0 ? -1 : 1;
+  if (Math.sign(a.cart.scale.x) !== s) a.cart.scale.x = -a.cart.scale.x;
+  const tint = world.spriteTint || 1;
+  if (a.flash > 0) a.cart.material.color.setRGB(1, 0.6, 0.55); else a.cart.material.color.setRGB(tint, tint, tint);
+}
+
+// ---------- Handel ----------
+function merchantDay() { return Math.floor(G.time / 1440); }
+function merchantStock(n) {
+  const k = 'wh:' + n.id + ':' + merchantDay();
+  if (G.vendors[k]) return G.vendors[k];
+  const R = mulberry32((G.seed || 1) + n.id * 977 + merchantDay() * 7);
+  const lvl = Math.max(G.pc.level, 2) + tierBonus() + 1, out = [];
+  for (let i = 0; i < 12; i++) {
+    const slot = pick(['waffe', 'waffe', 'waffe', 'ruestung', 'helm', 'schild', 'handschuhe', 'stiefel', 'ring', 'amulett', 'umhang', 'umhang'], R);
+    const r = R(), rarity = r < 0.08 ? 3 : r < 0.5 ? 2 : 1;
+    out.push(rollItem(lvl + Math.floor(R() * 3), { slot, R, rarity, fit: R() < 0.55 && G.st ? G.st.wtype : null }));
+  }
+  return (G.vendors[k] = out);
+}
+function merchantScrolls(n) {
+  const R = mulberry32((G.seed || 1) + n.id * 131 + merchantDay() * 3), tier = (G.flags && G.flags.tier) || 1, out = [];
+  for (let i = 0; i < 6 && out.length < 2; i++) { const k = scrollFor(tier, R); if (!out.includes(k)) out.push(k); }
+  return out;
+}
+const scrollPrice = k => Math.round(spellPrice(k) * 0.85 * (1 - (G.st ? G.st.rabatt : 0) / 100));
+function merchantMenu(n) {
+  const day = merchantDay(), sold = G.flags.whSold || (G.flags.whSold = {});
+  for (const k in sold) if (!k.includes(':' + day + ':')) delete sold[k];
+  const scrolls = merchantScrolls(n).filter(k => !sold[n.id + ':' + day + ':' + k]);
+  const mats = Math.round(matSaleValue() * 0.75) + Math.round(matSaleValue(true) * 0.75);
+  const opts = [{ label: 'Seltene Waren ansehen', fn: () => openTrade(`${n.name}, Wanderhändler`, merchantStock(n), 'Seltene Waren') }];
+  for (const k of scrolls) {
+    const sp = SPELLS[k], r = G.pc.spells[k] || 0;
+    opts.push({ label: `Zauberrolle: ${sp.name}${r ? ` (Rang ${r})` : ''} – ${fmtMoney(scrollPrice(k))}`, fn: () => {
+      if (!pay(scrollPrice(k))) return;
+      sold[n.id + ':' + day + ':' + k] = 1;
+      readScroll(k);
+    } });
+  }
+  opts.push({ label: `Ein Gerücht kaufen (${fmtMoney(rumorPrice())})`, fn: () => buyRumor(n) });
+  opts.push({ label: `Rohstoffe verkaufen (${fmtMoney(mats)})`, fn: () => {
+    // sellMats zahlt den vollen Preis – der Händler zieht ein Viertel ab
+    const full = sellMats() + sellMats(true), v = Math.round(full * 0.75); G.money -= full - v;
+    say(v ? `${n.name} verstaut alles auf dem Esel und zählt ${fmtMoney(v)} ab. »Ein Viertel für den Weg, versteht sich.«` : '»Ihr habt nichts, was ich gebrauchen könnte – oder eure Aufträge brauchen es noch.«', { title: n.title || n.name, onClose: () => merchantMenu(n) });
+    if (v) SFX.coin();
+  } });
+  opts.push({ label: 'Lebt wohl', fn: () => { } });
+  ask(`${n.name} klopft seinem Esel auf den Hals. »Ich komme ${n.from || pick(MERCHANT_FROM)} und ziehe weiter, sobald die Sonne wandert. Was ihr heute nicht kauft, seht ihr vielleicht nie wieder.«\nIhr habt ${fmtMoney(G.money)}.`, opts, { title: `${n.name}, Wanderhändler` });
+}
+
+// ---------- Gerüchte: tragen Orte auf der Karte ein ----------
+const rumorPrice = () => 40 + ((G.flags && G.flags.tier) || 1) * 40;
+function overExplored() { if (!G.explored.over) G.explored.over = new Uint8Array(OW.W * OW.H); return G.explored.over; }
+function compassWord(dx, dy) {
+  const a = Math.atan2(dx, -dy) * 180 / Math.PI, i = Math.round(((a + 360) % 360) / 45) % 8;
+  return ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich'][i];
+}
+function rumorTarget() {
+  const ex = overExplored(), seen = (x, y) => ex[y * OW.W + x];
+  const gems = heroGems(), here = { x: G.px, y: G.py }, by = (a, b) => Math.hypot(a.x - here.x, a.y - here.y) - Math.hypot(b.x - here.x, b.y - here.y);
+  // zuerst große Städte, dann Verliese (mit Edelstein oder ohne), dann Dörfer und der Schwarze Turm
+  const tw = OW.towns.filter(t => !seen(t.cx, t.cy)).sort((a, b) => by({ x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }));
+  const city = tw.find(t => t.kind === 'city');
+  if (city) return { x: city.cx, y: city.cy, text: `»Kennt ihr ${city.name}? Eine große Stadt mit Burg und Mauern. Der Jarl dort zahlt gut für tapfere Leute.«` };
+  const en = OW.entrances.filter(e => !seen(e.x, e.y) && (e.gem === undefined || !gems.includes(GEMS[e.gem].k))).sort(by);
+  if (en.length) { const e = en[0]; return { x: e.x, y: e.y, text: e.gem !== undefined ? `»Man erzählt sich von ${e.gen === 'f' ? 'der' : 'dem'} ${e.name}. Dort soll ein ${GEMS[e.gem].name} liegen, bewacht von etwas Großem.«` : `»Nicht weit von hier liegt ${e.gen === 'f' ? 'die' : e.gen === 'm' ? 'der' : 'das'} ${e.name}. Ich würde da nicht allein hineingehen.«` }; }
+  if (tw.length) return { x: tw[0].cx, y: tw[0].cy, text: `»Kennt ihr ${tw[0].name}? Ein kleines Dorf, aber die Leute dort brauchen Hilfe.«` };
+  if (OW.tower && !seen(OW.tower.x, OW.tower.y)) return { x: OW.tower.x, y: OW.tower.y, text: '»Der Schwarze Turm … wer alle fünf Edelsteine trägt, soll dort ein Tor in eine andere Welt öffnen können.«' };
+  return null;
+}
+function buyRumor(n) {
+  const t = rumorTarget();
+  if (!t) { say('»Ihr kennt diese Welt besser als ich, Freund. Ich habe nichts Neues für euch.«', { title: n.title || n.name, onClose: () => merchantMenu(n) }); return; }
+  if (!pay(rumorPrice())) return;
+  const ex = overExplored(), r = 5;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = t.x + dx, y = t.y + dy; if (x < 0 || y < 0 || x >= OW.W || y >= OW.H || dx * dx + dy * dy > r * r + 1) continue;
+    ex[y * OW.W + x] = 1;
+  }
+  const dist = Math.round(Math.hypot(t.x - G.px, t.y - G.py) * CELL / 10) * 10;
+  say(`${t.text}\n\nEs liegt ${compassWord(t.x - G.px, t.y - G.py)} von hier, etwa ${dist} Schritt weit. (Auf der Karte eingetragen.)`, { title: n.title || n.name, onClose: () => merchantMenu(n) });
+  SFX.blip();
 }
 
 </script>

@@ -7,9 +7,10 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Echte 3D-Welt mit Pixel-Look (VGA-Auflösung, Dithering), Figuren als Sprites
 - Steuerung wie in Skyrim/Counter-Strike: WASD, Maus, Echtzeitkampf – auf dem Handy mit Stick und Knöpfen
 - Helden und Welten werden getrennt gespeichert: Held erschaffen, dann eine neue Welt erzeugen oder eine alte weiterspielen – auch als Gast behält der Held Ausrüstung, Gold und Werte
-- Große offene Welt (ca. 450×420 Felder) mit 23 Orten, 44 Verliesen, Flüssen und Brücken; Landschaften: Wiese, Blumenwiese, Heide, Steppe, Schneefeld, Wald, Herbstwald, Moor, Gebirge
+- Große offene Welt (ca. 450×420 Felder) mit Hafenstadt, drei großen ummauerten Städten mit Burg und Jarl, unregelmäßigen Dörfern, 44 Verliesen, Flüssen und Brücken; Landschaften: Wiese, Blumenwiese, Heide, Steppe, Schneefeld, Wald, Herbstwald, Moor, Gebirge
 - Echte Uhrzeit mit Tag und Nacht nach Jahreszeit (oder schnell); nachts Geister, Irrlichter, Werwölfe, Mondblumen und Nachtquests
 - Erze abbauen (Kupfer bis Mithril), Bäume fällen, beim Schmied bzw. Krämer verkaufen
+- Wanderhändler ziehen mit Packesel über die Straßen: seltene Waren, Zauberrollen, Gerüchte, die Orte auf der Karte eintragen
 - Fünf Edelsteine in fünf Verliesen öffnen im Schwarzen Turm das Portal zur nächsten, gefährlicheren und wertvolleren Weltstufe
 - 21 Zauber in Schulen (Feuer, Eis, Luft, Heilung, Schutz, Bann, Natur, Nekromantie) – Zauberrollen und Magiertürme, begrenzte Zauberplätze; Feuerwand, Wirbelsturm, Meteor, Skelette beschwören …
 - Beute wie in Diablo: 30 Waffen- und 40 Ausrüstungstypen in 9 Materialstufen, zufällige Präfixe und Suffixe (»Präzises Stahlschwert des Affen«), 9 Ausrüstungsplätze, 36 Klassen-Unikate mit eigenen Zaubern (z. B. ein Tarnmantel, der unsichtbar macht)
@@ -19,6 +20,6 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 
 ## Eigene Sprites
 
-`sprites.png` enthält alle NPCs, Söldner, Monster und Tiere (Figuren 16×32 Pixel: vorne, Seite, hinten je 3 Laufphasen; Monster in Feldern zu 48×48). Datei bemalen, hier wieder hochladen – das Spiel lädt sie beim Start und übernimmt nur die veränderten Figuren. `sprites-vorlage.png` zeigt, wo welche Figur liegt.
+`sprites.png` enthält alle NPCs, Söldner, Monster und Tiere (seit v9 auch Wanderhändler und Packesel; ältere Bögen werden weiter erkannt) (Figuren 16×32 Pixel: vorne, Seite, hinten je 3 Laufphasen; Monster in Feldern zu 48×48). Datei bemalen, hier wieder hochladen – das Spiel lädt sie beim Start und übernimmt nur die veränderten Figuren. `sprites-vorlage.png` zeigt, wo welche Figur liegt.
 
 Eine einzelne HTML-Datei, Three.js und PeerJS kommen per CDN.
