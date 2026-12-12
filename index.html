@@ -3375,6 +3375,8 @@ const ITEMS = {
   heiltrank: { name: 'Heiltrank', price: 120, desc: 'Heilt 2W6+6 LE' },
   zaubertrank: { name: 'Zaubertrank', price: 180, desc: 'Gibt 2W6+8 AE zurück' },
   proviant: { name: 'Proviant', price: 20, desc: 'Nötig zum Rasten in der Wildnis' },
+  holzfaelleraxt: { name: 'Holzfälleraxt', price: 90, desc: 'Zum Bäume fällen', tool: 'axt' },
+  spitzhacke: { name: 'Spitzhacke', price: 120, desc: 'Zum Erz abbauen', tool: 'hacke' },
   schluessel: { name: 'Rostiger Schlüssel', price: 0, desc: 'Passt in ein altes Gitterschloss' },
   siegel: { name: 'Siegel des Hetmanns', price: 0, desc: 'Erlaubnis, den Rabenturm zu betreten' }
 };
@@ -3739,7 +3741,7 @@ function cellTarget(nx, ny, d) {
     if (c === '&') return { kind: 'well', verb: 'Trinken', label: 'Brunnen' };
     if (c === '^') return { kind: 'water', verb: 'Ansehen', label: 'Ein Drachenboot' };
     if (c === 'E') { const e = world.entrances.find(e => e.x === nx && e.y === ny); return { kind: 'entrance', e, verb: 'Hinabsteigen', label: `${e.name} (Stufe ${e.tier + tierBonus()})` }; }
-    if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, verb: 'Holz fällen', label: 'Baum' };
+    if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
     if (WALK_OW.has(c) || c === '~') return { kind: 'free' };
     return { kind: 'wall' };
   } else {
@@ -3965,12 +3967,20 @@ function getStock(b, kind) {
   if (!G.vendors[k]) G.vendors[k] = vendorStock(kind, Math.max(G.pc.level, (townOf(b).level || 1) + tierBonus()), G.seed + OW.buildings.indexOf(b) * 131 + Math.floor(G.time / 1440) * 7);
   return G.vendors[k];
 }
+// Werkzeug zum Holzfällen und Erzabbau
+function toolOptions(back) {
+  return ['holzfaelleraxt', 'spitzhacke'].filter(k => !(G.items[k] > 0)).map(k => ({
+    label: `${ITEMS[k].name} kaufen (${fmtMoney(rabattPrice(ITEMS[k].price))}) – ${ITEMS[k].desc.toLowerCase()}`,
+    fn: () => { if (pay(rabattPrice(ITEMS[k].price))) { addItem(k); SFX.coin(); flash(`${ITEMS[k].name} gekauft.`); } back(); }
+  }));
+}
 function smithMenu(b) {
   const ores = matSaleValue(true);
   ask('Der Schmied wischt sich den Ruß von der Stirn: »Waffen, Rüstungen – oder habt ihr Erz und Holz? Dann schmiede ich euch etwas Eigenes.«', [
     { label: 'Waffen und Rüstungen ansehen', fn: () => { G.interior = null; openTrade(b.name, getStock(b, 'schmiede'), 'Waffen und Rüstungen'); } },
     { label: 'Schmieden lassen (aus Erz und Holz)', fn: () => forgeMenu(b) },
-    { label: `Erze verkaufen (${fmtMoney(ores)})`, fn: () => { const v = sellMats(true); say(v ? `Der Schmied wiegt das Erz und zahlt ${fmtMoney(v)}.` : 'Ihr habt kein Erz dabei. (Erzadern findet ihr an Felsen, im Gebirge besonders viele.)', { title: b.name }); if (v) SFX.coin(); smithMenu(b); } },
+    ...toolOptions(() => smithMenu(b)),
+    { label: `Erze verkaufen (${fmtMoney(ores)})`, fn: () => { const v = sellMats(true); say(v ? `Der Schmied wiegt das Erz und zahlt ${fmtMoney(v)}.` : 'Ihr habt kein Erz dabei. (Erzadern findet ihr an Felsen, im Gebirge besonders viele – mit einer Spitzhacke.)', { title: b.name }); if (v) SFX.coin(); smithMenu(b); } },
     { label: 'Verlassen', fn: leaveBuilding }], { title: b.name });
 }
 // Charisma senkt die Preise
@@ -3980,6 +3990,7 @@ function shopMenu(b) {
   ask(`»Tränke, Kräuter, Proviant – und Schmuck!« Ihr habt ${fmtMoney(G.money)}.`, goods.map(k => ({
     label: `${ITEMS[k].name} (${fmtMoney(rabattPrice(ITEMS[k].price))}) – habt ${G.items[k] || 0}`,
     fn: () => { if (pay(rabattPrice(ITEMS[k].price))) { addItem(k); flash(`${ITEMS[k].name} gekauft.`); } shopMenu(b); } }))
+    .concat(toolOptions(() => shopMenu(b)))
     .concat([{ label: 'Schmuck und Umhänge ansehen', fn: () => { G.interior = null; openTrade(b.name, getStock(b, 'kraemer'), 'Schmuck, Umhänge'); } },
       { label: `Felle, Kräuter, Holz verkaufen (${fmtMoney(matSaleValue())})`, fn: () => { const v = sellMats(); say(v ? `Der Krämer zählt die Münzen ab: ${fmtMoney(v)}. (Was eure Quests noch brauchen, behaltet ihr.)` : 'Ihr habt nichts, was der Krämer kaufen würde – oder eure Quests brauchen es noch.', { title: b.name }); if (v) SFX.coin(); shopMenu(b); } },
       { label: 'Verlassen', fn: leaveBuilding }]), { title: b.name });
@@ -6177,7 +6188,7 @@ function nodeTarget() {
     const ang = Math.abs(angDiff(bearingTo(n.wx, n.wz), vb)); if (ang > 0.5 + 0.4 / Math.max(d, 0.6)) continue;
     const sc = ang * 2 + d * 0.3; if (sc < bs) { bs = sc; best = n; }
   }
-  return best ? { kind: 'node', node: best, verb: NODE_TYPES[best.type].verb || 'Sammeln', label: NODE_TYPES[best.type].name, col: COL.green } : null;
+  return best ? { kind: 'node', node: best, verb: (NODE_TYPES[best.type].verb || 'Sammeln') + (NODE_TYPES[best.type].ore && !hasTool('hacke') ? ' (Spitzhacke fehlt)' : ''), label: NODE_TYPES[best.type].name, col: COL.green } : null;
 }
 // Falls das Fadenkreuz knapp danebenliegt: nächstes Gegenüber in Reichweite
 function nearbyTarget() {
@@ -6192,14 +6203,36 @@ function nearbyTarget() {
   }
   return best;
 }
+// Werkzeug: Bäume fällen geht nur mit einer Axt (Holzfälleraxt oder Beil/Streitaxt/Doppelaxt), Erz nur mit Spitzhacke
+const AXE_BASES = ['beil', 'streitaxt', 'doppelaxt'];
+function hasTool(k) {
+  if (!G.pc) return false;
+  if (Object.keys(ITEMS).some(i => ITEMS[i].tool === k && (G.items[i] || 0) > 0)) return true;
+  if (k === 'axt') { const ax = it => it && AXE_BASES.includes(it.base); return ax(G.pc.equip.waffe) || G.pc.inv.some(ax); }
+  return false;
+}
+function noTool(k) {
+  const it = k === 'axt' ? 'Holzfälleraxt' : 'Spitzhacke';
+  flash(k === 'axt' ? `Ohne Axt geht das nicht. Eine ${it} gibt es beim Schmied oder Krämer – ein Beil tut es auch.` : `Ohne ${it} geht das nicht. Spitzhacken verkaufen Schmied und Krämer.`);
+  SFX.bump();
+}
+// Erfahrung fürs Sammeln: wächst mit der Stufe des Helden (wie bei Gegnern) und der Weltstufe
+const GATHER_AP = { nest: 3, wirsel: 3, einbeere: 3, pilz: 2, mondblume: 8, erz_kupfer: 6, erz_eisen: 9, erz_silber: 14, erz_gold: 20, erz_mithril: 30 };
+const WOOD_AP = { kiefernholz: 5, birkenholz: 5, eichenholz: 7, eibenholz: 10 };
+function gatherAP(base) {
+  const ap = Math.max(1, Math.round(base * 0.8 * (1 + 0.35 * (G.pc.level - 1)) * tierMul()));
+  gainAP(ap); toast(`+${ap} AP`, COL.gold, 2);
+}
 function startGather(n) {
   if (G.gather || !nodeReady(n)) return;
   const T = NODE_TYPES[n.type];
+  if (T.ore && !hasTool('hacke')) { noTool('hacke'); return; }
   G.gather = { node: n, t: 0, dur: T.time || 1.1, x: P.x, z: P.z, label: T.verb === 'Abbauen' ? 'Abbauen…' : 'Sammeln…', ore: !!T.ore }; SFX.blip();
 }
 // Bäume fällen: echte Bäume der Landschaft, sie wachsen nach einer Weile nach
 function startChop(t) {
   if (G.gather) return;
+  if (!hasTool('axt')) { noTool('axt'); return; }
   G.gather = { tree: t, t: 0, dur: 3.2, x: P.x, z: P.z, label: 'Holz fällen…', chop: true }; SFX.blip();
 }
 function woodFor(x, y) {
@@ -6227,6 +6260,7 @@ function updateGather(dt) {
     if (NET.role === 'client') NET.request('fell', { x, y, until }); else NET.broadcast({ t: 'fell', x, y, until });
     fellTree(x, y, until);
     const m = woodFor(x, y); addMat(m, 2 + Math.floor(Math.random() * 3)); SFX.select();
+    gatherAP(WOOD_AP[m] || 5);
     return;
   }
   const n = g.node, T = NODE_TYPES[n.type];
@@ -6236,6 +6270,7 @@ function updateGather(dt) {
   addMat(T.mat, k);
   if (T.extra && Math.random() < T.extra[1]) addMat(T.extra[0], 1);
   SFX.select();
+  gatherAP(GATHER_AP[n.type] || 3);
   NODE_T = 0;
 }
 function drawGather() {
@@ -6324,7 +6359,7 @@ function buildQuestDefs(ow) {
       GIVER_IDLE['jarl' + t.id] = pickR(R, ['»Sprecht, Fremder. Ich höre.«', `»${t.name} steht seit dreihundert Wintern. Es wird nicht unter mir fallen.«`, '»Meine Garde ist stark, aber das Land ist groß.«']);
       const big = L >= 5 ? 'troll' : 'ork', bn = big === 'troll' ? 3 : 6;
       add('jarl' + t.id + 'a', { giver: 'jarl' + t.id, lvl: L + 1, title: `Die Plage von ${t.name}`, text: `»${big === 'troll' ? 'Trolle' : 'Orks'} plündern die Höfe rund um ${t.name}. Bringt mir ${bn} ihrer Köpfe – ich zahle in Gold.«`, obj: [{ t: 'kill', mob: big, n: bn }], reward: { money: 400 + L * 80, ap: 260 + L * 60, choice: ['waffe', 'ruestung', 'umhang'], rarity: 2 }, thanks: '»Gut gemacht. Die Krone vergisst nicht.«' });
-      add('jarl' + t.id + 'b', { giver: 'jarl' + t.id, req: 'jarl' + t.id + 'a', lvl: L + 1, title: 'Erz für die Waffenkammer', text: '»Meine Schmiede brauchen Erz, um die Garde auszurüsten: zwölf Eisenerz und sechs Silbererz. Erzadern findet ihr an den Felsen im Gebirge.«', obj: [{ t: 'collect', item: 'eisenerz', n: 12 }, { t: 'collect', item: 'silbererz', n: 6 }], reward: { money: 700 + L * 60, ap: 300 + L * 40, choice: ['schild', 'helm', 'handschuhe'], rarity: 2 }, thanks: '»Feines Erz! Nehmt etwas aus der Waffenkammer.«' });
+      add('jarl' + t.id + 'b', { giver: 'jarl' + t.id, req: 'jarl' + t.id + 'a', lvl: L + 1, title: 'Erz für die Waffenkammer', text: '»Meine Schmiede brauchen Erz, um die Garde auszurüsten: zwölf Eisenerz und sechs Silbererz. Erzadern findet ihr an den Felsen im Gebirge – nehmt eine Spitzhacke mit.«', obj: [{ t: 'collect', item: 'eisenerz', n: 12 }, { t: 'collect', item: 'silbererz', n: 6 }], reward: { money: 700 + L * 60, ap: 300 + L * 40, choice: ['schild', 'helm', 'handschuhe'], rarity: 2 }, thanks: '»Feines Erz! Nehmt etwas aus der Waffenkammer.«' });
       add('jarl' + t.id + 'n', { giver: 'jarl' + t.id, lvl: L + 2, night: true, title: 'Die Nachtwache', text: `»Nachts streifen Werwölfe um die Mauern von ${t.name}. Erlegt zwei von ihnen, bevor sie die Wachen zerreißen.«`, obj: [{ t: 'kill', mob: 'werwolf', n: 2 }], reward: { money: 900 + L * 90, ap: 500 + L * 60, choice: ['waffe', 'amulett', 'ring'], rarity: 2 }, thanks: '»Die Wachen schlafen wieder – abwechselnd, versteht sich.«' });
     }
     if (i % 2 === 0) add(key + 'n', { giver: key, lvl: L + 1, night: true, title: `Spuk in ${t.name}`, text: `»Nachts schleichen Geister um ${t.name}. Niemand wagt sich mehr hinaus. Vertreibt vier von ihnen!«`, obj: [{ t: 'kill', mob: 'geist', n: 4 }], reward: { money: 120 + L * 50, ap: 110 + L * 40, items: { heiltrank: 2 } }, thanks: '»Heute Nacht schlafen wir ruhig.«' });
@@ -7471,7 +7506,10 @@ function drawInventory() {
     const mats = Object.keys(G.pc.mats || {}).filter(k => G.pc.mats[k] > 0);
     drawText('Beutel (Felle, Kräuter, Federn …)', 10, 132, COL.gold);
     if (!mats.length) drawText('leer – Tiere jagen, Nester und Kräuter sammeln', 10, 142, COL.dgrey);
-    wrapText(mats.map(k => `${matName(k, G.pc.mats[k])} ${G.pc.mats[k]}`).join(', '), 48).slice(0, 5).forEach((l, i) => drawText(l, 10, 142 + i * 9, COL.text));
+    wrapText(mats.map(k => `${matName(k, G.pc.mats[k])} ${G.pc.mats[k]}`).join(', '), 48).slice(0, 4).forEach((l, i) => drawText(l, 10, 142 + i * 9, COL.text));
+    // Werkzeug
+    const tools = [hasTool('axt') ? (G.items.holzfaelleraxt ? 'Holzfälleraxt' : 'Axt (Waffe)') : null, hasTool('hacke') ? 'Spitzhacke' : null].filter(Boolean);
+    drawText(`Werkzeug: ${tools.length ? tools.join(', ') : 'keins (Axt, Spitzhacke beim Schmied)'}`, 10, 180, tools.length ? COL.cyan : COL.dgrey);
   } else if (!show) drawText('Fahre über einen Gegenstand oder tippe ihn an.', 10, 132, COL.dgrey);
   if (sel && sel.it) {
     const it = sel.it, bx = 222; let by = 132;
@@ -8148,7 +8186,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   createHero, createWorld, enterHeroWorld, heroList, worldList, openWorlds, openHeroes, loadHero, saveHero,
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
-  syncCamera, townPath, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  syncCamera, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -8884,6 +8922,7 @@ function merchantMenu(n) {
       readScroll(k);
     } });
   }
+  opts.push(...toolOptions(() => merchantMenu(n)));
   opts.push({ label: `Ein Gerücht kaufen (${fmtMoney(rumorPrice())})`, fn: () => buyRumor(n) });
   opts.push({ label: `Rohstoffe verkaufen (${fmtMoney(mats)})`, fn: () => {
     // sellMats zahlt den vollen Preis – der Händler zieht ein Viertel ab
@@ -9045,7 +9084,7 @@ function forgeMatMenu(b, c, bk) {
   const opts = rcs.map(rc => {
     const miss = forgeMissing(rc), fee = forgeFee(bk, rc);
     return { label: `${miss.length ? '' : '✓ '}${rc.label}: ${needText(rc)} – ${fmtMoney(fee)}`, fn: () => {
-      if (miss.length) { say(`Dafür fehlt euch noch: ${miss.join(', ')}.\n\n(Erzadern findet ihr an Felsen – im Gebirge besonders viele. Holz bekommt ihr, wenn ihr Bäume fällt.)`, { title: BASES[bk].name, onClose: () => forgeMatMenu(b, c, bk) }); return; }
+      if (miss.length) { say(`Dafür fehlt euch noch: ${miss.join(', ')}.\n\n(Erzadern findet ihr an Felsen – im Gebirge besonders viele; ihr braucht eine Spitzhacke. Holz bekommt ihr, wenn ihr mit einer Axt Bäume fällt.)`, { title: BASES[bk].name, onClose: () => forgeMatMenu(b, c, bk) }); return; }
       if (G.pc.inv.length >= INV_MAX) { say('Euer Gepäck ist voll. Macht erst Platz.', { title: BASES[bk].name, onClose: () => forgeMatMenu(b, c, bk) }); return; }
       if (!pay(fee)) { forgeMatMenu(b, c, bk); return; }
       doForge(b, bk, rc);
