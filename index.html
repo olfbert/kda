@@ -31,6 +31,12 @@
     border-radius: 50%; display: flex; align-items: center; justify-content: center;
   }
   .tbtn.on { background: rgba(160, 110, 40, 0.9); color: #fff; }
+  .ovl { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+  .ovl .box { background: #2a2018; border: 3px solid #c89a40; padding: 18px; width: min(86vw, 420px); color: #fce8b0; font: 16px "Courier New", monospace; text-align: center; box-shadow: 0 0 0 3px #000; }
+  .ovl .box p { margin: 0 0 14px; line-height: 1.35; }
+  .ovl .ob { display: block; margin: 10px auto 0; padding: 14px 10px; background: #5a3e1e; border: 2px solid #e0b860; color: #fff3c8; font: bold 17px "Courier New", monospace; text-decoration: none; cursor: pointer; position: relative; overflow: hidden; }
+  .ovl .ob.sec { background: #3a3028; border-color: #8a7050; color: #d8c8a0; font-weight: normal; }
+  .ovl .ob input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 100px; }
   .tbtn.big { width: 84px; height: 84px; right: calc(14px + env(safe-area-inset-right)); bottom: calc(var(--bar, 80px) + 14px); font-size: 14px; }
   .tbtn.mid { width: 60px; height: 60px; }
   #b-block { right: calc(108px + env(safe-area-inset-right)); bottom: calc(var(--bar, 80px) + 8px); }
@@ -7936,7 +7942,7 @@ const joyEl = document.getElementById('joy'), knobEl = document.getElementById('
 document.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') return;
   LAST_TOUCH = performance.now();
-  if (e.target.closest && e.target.closest('.tbtn')) return;
+  if (e.target.closest && e.target.closest('.tbtn, .ovl')) return;
   e.preventDefault(); audioInit();
   const p = toScreen(e);
   MOUSE.x = p.x; MOUSE.y = p.y;
@@ -8024,7 +8030,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   createHero, createWorld, enterHeroWorld, heroList, worldList, openWorlds, openHeroes, loadHero, saveHero,
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
-  syncCamera, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  syncCamera, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -8169,30 +8175,91 @@ function refreshSprites() {
   if (world && G.mode !== 'title') for (const m of G.mercs) if (m.actor) placeMerc(m);
   for (const pid in REMOTES) { const r = REMOTES[pid]; for (const m of r.mercs || []) { if (m.sp && m.sp.parent) m.sp.parent.remove(m.sp); m.sp = null; } }
 }
+// Bild in einen 1:1-Bogen umwandeln: vergrößerte Bögen (2×, 3×, …) verkleinern, Vorlage und JPG erkennen
+function normalizeSheetImage(img) {
+  const W = 9 * SHEET_FW, w = img.width, h = img.height;
+  if (w === W) return { c: img };
+  if (w % W === 0 && w / W <= 16 && h % (w / W) === 0) {
+    const k = w / W, c = mkCanvas(W, h / k), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, W, h / k); return { c, k };
+  }
+  // die beschriftete Vorlage (3-fach, mit Rand für Namen) ist nur zum Nachschauen
+  if ([190, 210].includes(w - W * 3)) return { err: 'vorlage' };
+  return { err: 'groesse' };
+}
+function hasTransparency(c) {
+  const d = c.getContext ? c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, Math.min(c.height, 64)).data : null;
+  if (!d) return true;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 128) return true;
+  return false;
+}
 function loadSheetFrom(srcUrl, quiet) {
   const img = new Image();
   img.onload = () => {
-    const res = applySheetImage(img);
-    if (!res) { if (!quiet) say('Das Bild passt nicht zum Spritesheet-Format. Am besten die Vorlage aus dem Spiel herunterladen und darin malen.', { title: 'Spritesheet' }); return; }
-    if (res.nf || res.nm) toast(`Eigene Sprites: ${res.nf} Figuren, ${res.nm} Monster/Tiere`, COL.cyan, 4);
+    const S = sheetSize(), n = normalizeSheetImage(img);
+    let res = null, why = n.err;
+    if (!why) {
+      const src = n.c.getContext ? n.c : (() => { const c = mkCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0); return c; })();
+      if (!hasTransparency(src)) why = 'jpg'; else { res = applySheetImage(src); if (!res) why = 'groesse'; }
+    }
+    if (!res) {
+      if (quiet) return;
+      const msg = {
+        vorlage: 'Das ist die Vorlage mit Beschriftung – die dient nur zum Nachschauen (Namen, Raster, Hinweise).\n\nGemalt wird in »sprites.png«: Menü → Spritesheet → »Spritesheet herunterladen«. Diese Datei bemalen und laden.',
+        jpg: 'Das Bild hat keinen durchsichtigen Hintergrund – vermutlich wurde es als JPG gespeichert (z. B. über die Fotos-App).\n\nBitte als PNG mit Transparenz speichern, z. B. in der Dateien-App oder direkt aus dem Malprogramm exportieren.',
+        groesse: `Das Bild ist ${img.width}×${img.height} Pixel groß, das Spritesheet hat ${S.w}×${S.h} (oder ein ganzzahliges Vielfaches davon, z. B. ${S.w * 4}×${S.h * 4}).\n\nAm besten »Spritesheet herunterladen« und genau diese Datei bemalen.`
+      }[why];
+      say(msg, { title: 'Spritesheet' }); return;
+    }
+    if (res.nf || res.nm) toast(`Eigene Sprites: ${res.nf} Figuren, ${res.nm} Monster/Tiere${n.k ? ` (${n.k}× verkleinert)` : ''}`, COL.cyan, 4);
     else if (!quiet) toast('Spritesheet geladen – noch nichts verändert.', COL.grey, 3);
   };
-  img.onerror = () => { if (!quiet) flash('Bild konnte nicht geladen werden.'); };
+  img.onerror = () => { if (!quiet) say('Das Bild konnte nicht gelesen werden. Bitte eine PNG-Datei wählen.', { title: 'Spritesheet' }); };
   img.src = srcUrl;
 }
+function sheetFileChosen(f) {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { const ok = store.set(SHEET_KEY, rd.result); loadSheetFrom(rd.result); if (!ok) toast('Zu groß zum Merken – gilt nur bis zum Neuladen.', COL.grey, 4); };
+  rd.onerror = () => say('Die Datei konnte nicht gelesen werden.', { title: 'Spritesheet' });
+  rd.readAsDataURL(f);
+}
+// Auf iPhone/iPad öffnet Safari Dateiauswahl und Downloads nur bei einem direkten Fingertipp auf ein echtes
+// Bedienelement. Deshalb erscheint bei Touch ein kleines Fenster mit echten Knöpfen.
+const isTouchUI = () => LAST_TOUCH > 0 && performance.now() - LAST_TOUCH < 4000;
+function closeSheetOverlay() { const o = document.getElementById('sheetOvl'); if (o) o.remove(); }
+function sheetOverlay(text, makeButton) {
+  closeSheetOverlay();
+  const o = document.createElement('div'); o.className = 'ovl'; o.id = 'sheetOvl';
+  const box = document.createElement('div'); box.className = 'box';
+  const p = document.createElement('p'); p.textContent = text; box.appendChild(p);
+  box.appendChild(makeButton());
+  const no = document.createElement('div'); no.className = 'ob sec'; no.textContent = 'Abbrechen'; no.onclick = closeSheetOverlay; box.appendChild(no);
+  // der Klick desselben Fingertipps, der das Fenster geöffnet hat, darf es nicht gleich wieder schließen
+  const t0 = performance.now();
+  o.appendChild(box); o.addEventListener('click', e => { if (e.target === o && performance.now() - t0 > 600) closeSheetOverlay(); });
+  document.body.appendChild(o);
+  if (document.pointerLockElement) document.exitPointerLock();
+}
 function downloadCanvas(c, name) {
-  const a = document.createElement('a'); a.download = name; a.href = c.toDataURL('image/png');
-  document.body.appendChild(a); a.click(); a.remove();
+  c.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    if (isTouchUI()) {
+      sheetOverlay(`»${name}« ist bereit.`, () => { const a = document.createElement('a'); a.className = 'ob'; a.href = url; a.download = name; a.textContent = 'Herunterladen'; a.onclick = () => setTimeout(closeSheetOverlay, 300); return a; });
+      return;
+    }
+    const a = document.createElement('a'); a.download = name; a.href = url;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }, 'image/png');
 }
 function pickSheetFile() {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/*';
-  inp.onchange = () => {
-    const f = inp.files && inp.files[0]; if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => { const ok = store.set(SHEET_KEY, rd.result); loadSheetFrom(rd.result); if (!ok) toast('Zu groß zum Merken – gilt nur bis zum Neuladen.', COL.grey, 4); };
-    rd.readAsDataURL(f);
-  };
-  inp.click();
+  const mkInput = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/*'; inp.onchange = () => { const f = inp.files && inp.files[0]; closeSheetOverlay(); sheetFileChosen(f); }; return inp; };
+  if (isTouchUI()) {
+    sheetOverlay('Bemalte »sprites.png« auswählen (PNG mit durchsichtigem Hintergrund).', () => { const l = document.createElement('label'); l.className = 'ob'; l.textContent = 'Bild auswählen…'; l.appendChild(mkInput()); return l; });
+    return;
+  }
+  const inp = mkInput(); inp.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(inp);
+  inp.addEventListener('change', () => inp.remove()); inp.click();
 }
 function sheetMenu() {
   const own = Object.keys(OVR.fig).length + Object.keys(OVR.mon).length;
