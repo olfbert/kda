@@ -111,7 +111,7 @@ const COL = {
 };
 
 // ---------- Bitmap-Schrift 5x7 (+Unterlänge) ----------
-const FONT_DATA = {"A":"ehhvhhh0","B":"uhhuhhu0","C":"ehggghe0","D":"uhhhhhu0","E":"vgguggv0","F":"vgguggg0","G":"ehgnhhf0","H":"hhhvhhh0","I":"e44444e0","J":"72222ic0","K":"hikokih0","L":"ggggggv0","M":"hrllhhh0","N":"hhpljhh0","O":"ehhhhhe0","P":"uhhuggg0","Q":"ehhhlid0","R":"uhhukih0","S":"fgge11u0","T":"v4444440","U":"hhhhhhe0","V":"hhhhha40","W":"hhhllla0","X":"hha4ahh0","Y":"hhha4440","Z":"v1248gv0","Ä":"hehhvhh0","Ö":"hehhhhe0","Ü":"h0hhhhe0","a":"00e1fhf0","b":"gguhhhu0","c":"00egghe0","d":"11fhhhf0","e":"00ehvge0","f":"698s8880","g":"00fhhf1e","h":"ggmphhh0","i":"40c444e0","j":"206222ic","k":"ggikoki0","l":"c44444e0","m":"00qllhh0","n":"00mphhh0","o":"00ehhhe0","p":"00uhhugg","q":"00fhhf11","r":"00mpggg0","s":"00fge1u0","t":"88s88960","u":"00hhhjd0","v":"00hhha40","w":"00hhlla0","x":"00ha4ah0","y":"00hhhf1e","z":"00v248v0","ä":"a0e1fhf0","ö":"a0ehhhe0","ü":"a0hhhjd0","ß":"ciikihm0","0":"ehjlphe0","1":"4c4444e0","2":"eh1248v0","3":"v2421he0","4":"26aiv220","5":"vgu11he0","6":"68guhhe0","7":"v1248880","8":"ehhehhe0","9":"ehhf12c0"," ":"00000000",".":"00000cc0",",":"00000c48",":":"0cc0cc00",";":"0cc0c480","!":"44444040","?":"eh124040","-":"000e0000","–":"000v0000","+":"044v4400","/":"01248g00","(":"24888420",")":"84222480","'":"44800000","\"":"aaa00000","»":"0ka5ak00","«":"05aka500","%":"op248j30","*":"04lel400","=":"00v0v000","<":"248g8420",">":"84212480","[":"e88888e0","]":"e22222e0","#":"aavavaa0","&":"cik8lid0","_":"0000000v","↑":"4el44440","↓":"4444le40","←":"048v8400","→":"042v2400","▼":"00ve4000","►":"gosusog0","◄":"137f7310","•":"00eee000","…":"000000l0","♥":"0avve400","°":"cic00000","≤":"248420f0","≥":"842480u0","·":"00040000","~":"00di0000","◆":"04eve400","◇":"04aha400","☾":"6coooc60","▲":"004ev000","−":"000e0000","✓":"013ms800"};
+const FONT_DATA = {"A":"ehhvhhh0","B":"uhhuhhu0","C":"ehggghe0","D":"uhhhhhu0","E":"vgguggv0","F":"vgguggg0","G":"ehgnhhf0","H":"hhhvhhh0","I":"e44444e0","J":"72222ic0","K":"hikokih0","L":"ggggggv0","M":"hrllhhh0","N":"hhpljhh0","O":"ehhhhhe0","P":"uhhuggg0","Q":"ehhhlid0","R":"uhhukih0","S":"fgge11u0","T":"v4444440","U":"hhhhhhe0","V":"hhhhha40","W":"hhhllla0","X":"hha4ahh0","Y":"hhha4440","Z":"v1248gv0","Ä":"hehhvhh0","Ö":"hehhhhe0","Ü":"h0hhhhe0","a":"00e1fhf0","b":"gguhhhu0","c":"00egghe0","d":"11fhhhf0","e":"00ehvge0","f":"698s8880","g":"00fhhf1e","h":"ggmphhh0","i":"40c444e0","j":"206222ic","k":"ggikoki0","l":"c44444e0","m":"00qllhh0","n":"00mphhh0","o":"00ehhhe0","p":"00uhhugg","q":"00fhhf11","r":"00mpggg0","s":"00fge1u0","t":"88s88960","u":"00hhhjd0","v":"00hhha40","w":"00hhlla0","x":"00ha4ah0","y":"00hhhf1e","z":"00v248v0","ä":"a0e1fhf0","ö":"a0ehhhe0","ü":"a0hhhjd0","ß":"ciikihm0","0":"ehjlphe0","1":"4c4444e0","2":"eh1248v0","3":"v2421he0","4":"26aiv220","5":"vgu11he0","6":"68guhhe0","7":"v1248880","8":"ehhehhe0","9":"ehhf12c0"," ":"00000000",".":"00000cc0",",":"00000c48",":":"0cc0cc00",";":"0cc0c480","!":"44444040","?":"eh124040","-":"000e0000","–":"000v0000","+":"044v4400","/":"01248g00","(":"24888420",")":"84222480","'":"44800000","\"":"aaa00000","»":"0ka5ak00","«":"05aka500","%":"op248j30","*":"04lel400","=":"00v0v000","<":"248g8420",">":"84212480","[":"e88888e0","]":"e22222e0","#":"aavavaa0","&":"cik8lid0","_":"0000000v","↑":"4el44440","↓":"4444le40","←":"048v8400","→":"042v2400","▼":"00ve4000","►":"gosusog0","◄":"137f7310","•":"00eee000","…":"000000l0","♥":"0avve400","°":"cic00000","≤":"248420f0","≥":"842480u0","·":"00040000","~":"00di0000","◆":"04eve400","◇":"04aha400","☾":"6coooc60","▲":"004ev000","−":"000e0000","✓":"013ms800","★":"44veah00"};
 const B32 = '0123456789abcdefghijklmnopqrstuv';
 const GLYPHS = Object.keys(FONT_DATA);
 const GLYPH_INDEX = {};
@@ -3479,6 +3479,7 @@ function setupWorld(rec) {
   G.explored = {};
   for (const k in rec.explored || {}) try { G.explored[k] = unpackBits(rec.explored[k].d, rec.explored[k].n); } catch (e) { }
   G.nodes = rec.nodes || {}; G.nodesSeed = rec.nodesSeed ?? rec.seed; G.felled = rec.felled || {};
+  G.post = rec.post || {}; G.known = rec.known || {};
   G.vendors = {}; G.dlg = []; G.interior = null; G.gather = null; G.fight = false; G.toasts = [];
   G.buffRS = 0; G.ibuf = {}; G.icd = {};
 }
@@ -4209,7 +4210,7 @@ function worldRecord() {
   const list = loadList(WORLD_KEY), rec = list.find(w => w.id === G.worldId);
   if (!rec) return null;
   const ex = {}; for (const k in G.explored) ex[k] = { n: G.explored[k].length, d: packBits(G.explored[k]) };
-  Object.assign(rec, { played: Date.now(), flags: G.flags, explored: ex, nodes: G.nodes, nodesSeed: G.nodesSeed, felled: G.felled || {}, time: G.time });
+  Object.assign(rec, { played: Date.now(), flags: G.flags, explored: ex, nodes: G.nodes, nodesSeed: G.nodesSeed, felled: G.felled || {}, time: G.time, post: G.post || {}, known: G.known || {} });
   rec.pos = rec.pos || {};
   if (G.heroId && world) rec.pos[G.heroId] = { loc: G.loc, px: G.px, py: G.py, dir: G.dir, x: P.x, z: P.z, yaw: P.yaw };
   return list;
@@ -4872,7 +4873,7 @@ function killActor(a, pid, prefix) {
   G.kills++;
   if (a.wid === world.id) clog(`${prefix}${a.name} fällt!`, COL.green);
   // Abenteuerpunkte (und Questfortschritt) für alle Spieler in der Nähe
-  shareKill(a.wid, a.x, a.z, a.ap, a.kind, !!a.boss);
+  shareKill(a.wid, a.x, a.z, a.ap, a.kind, !!a.boss, pid);
   // Beute
   dropLoot(a);
   const rest = ACTORS.filter(o => o.type === 'mob' && o.group === a.group && o.wid === a.wid && !o.dead);
@@ -4884,19 +4885,22 @@ function killActor(a, pid, prefix) {
   // Edelstein-Verlies: der Herr des Verlieses trägt einen der fünf Steine
   if (a.boss && /^d\d+$/.test(a.wid)) {
     const e = OW.entrances[+a.wid.slice(1)];
-    if (e && e.gem !== undefined) { later(1.0, () => shareGem(a.wid, a.x, a.z, e.gem)); }
+    if (e && e.gem !== undefined) { later(1.0, () => shareGem(a.wid, a.x, a.z, e.gem, pid)); }
   }
   // Der Grabwächter beendet das Kapitel – egal, ob seine Skelette noch stehen
   if (a.kind === 'waechter') { later(1.4, () => onBossRabe()); NET.broadcast({ t: 'rabe' }); }
 }
-function shareKill(wid, x, z, ap, kind, boss) {
-  if (world.id === wid && Math.hypot(P.x - x, P.z - z) < 60) { gainAP(ap); toast(`+${ap} AP`, COL.gold, 2); questOnKill(kind, wid, boss); }
-  for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === wid && Math.hypot(r.x - x, r.z - z) < 60) NET.sendTo(pid, { t: 'kill', ap, kind, wid, boss }); }
+function shareKill(wid, x, z, ap, kind, boss, pid) {
+  // nur wer zugeschlagen hat und seine Gruppe
+  const who = pid ? shareWith(pid) : null, gets = p => !who || who.includes(p);
+  if (gets('L') && world.id === wid && Math.hypot(P.x - x, P.z - z) < 60) { gainAP(ap); toast(`+${ap} AP`, COL.gold, 2); questOnKill(kind, wid, boss); }
+  for (const rp in REMOTES) { const r = REMOTES[rp]; if (gets(rp) && r.wid === wid && Math.hypot(r.x - x, r.z - z) < 60) NET.sendTo(rp, { t: 'kill', ap, kind, wid, boss }); }
 }
 // Jeder Held in der Nähe bekommt den Stein für sich (die Steine gehören dem Helden)
-function shareGem(wid, x, z, gem) {
-  if (world.id === wid && Math.hypot(P.x - x, P.z - z) < 70) awardGem(gem);
-  for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === wid && Math.hypot(r.x - x, r.z - z) < 70) NET.sendTo(pid, { t: 'gem', gem, tier: G.flags.tier || 1 }); }
+function shareGem(wid, x, z, gem, by) {
+  const who = by ? shareWith(by) : null, gets = p => !who || who.includes(p);
+  if (gets('L') && world.id === wid && Math.hypot(P.x - x, P.z - z) < 70) awardGem(gem);
+  for (const pid in REMOTES) { const r = REMOTES[pid]; if (gets(pid) && r.wid === wid && Math.hypot(r.x - x, r.z - z) < 70) NET.sendTo(pid, { t: 'gem', gem, tier: G.flags.tier || 1 }); }
 }
 function heroGems(tier = G.flags.tier || 1) { const pc = G.pc; pc.gems = pc.gems || {}; return (pc.gems[tier] = pc.gems[tier] || []); }
 function awardGem(gem, tier = G.flags.tier || 1) {
@@ -5586,6 +5590,7 @@ const NET = {
     this.peer = null; this.bc = null; this.conns = {}; this.hostConn = null; this.role = 'solo'; this.pid = 'L'; this.status = '';
     for (const pid in REMOTES) { dropRemoteSprites(REMOTES[pid]); delete REMOTES[pid]; }
     for (let i = ACTORS.length - 1; i >= 0; i--) if (ACTORS[i].proxy) removeActor(ACTORS[i]);
+    PGROUPS = {}; this.known = {}; if (TRADE) closePlayerTrade();
   },
   // --- pro Bild ---
   tick(dt) {
@@ -5603,7 +5608,7 @@ function loadPeerJS() {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = PEERJS_URL; s.onload = () => res(); s.onerror = () => rej(new Error('PeerJS nicht ladbar')); document.head.appendChild(s); });
 }
 function wtypeOf() { const w = G.pc.equip.waffe; return w ? BASES[w.base].w : 'faust'; }
-function helloData() { return { name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), level: G.pc.level }; }
+function helloData() { return { name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), level: G.pc.level, heroId: G.heroId }; }
 function myState() {
   const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0,
     mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })).concat(minionStates()) };
@@ -5614,9 +5619,12 @@ function myState() {
 // ---------- Host ----------
 function hostOnMessage(pid, msg) {
   if (msg.t === 'hello') {
+    // Raum voll? (Höchstzahl legt der Host fest)
+    if (roomFull()) { NET.sendTo(pid, { t: 'full', max: NET.maxPlayers }); setTimeout(() => { const c = NET.conns[pid]; try { if (c) c.close(); } catch (e) { } delete NET.conns[pid]; }, 800); return; }
     REMOTES[pid] = Object.assign({ pid, wid: 'over', x: P.x, z: P.z, nx: P.x, nz: P.z, yaw: 0, le: 1, leMax: 1, down: false, mercs: [] }, msg.hello);
     BOUNTY[pid] = 0;
     hostWelcome(pid);
+    hostOnHello(pid, msg.hello);
     toast(`${msg.hello.name} ist beigetreten.`, COL.cyan, 4);
     return;
   }
@@ -5629,6 +5637,7 @@ function hostOnMessage(pid, msg) {
     if (r.x === undefined || s.wid !== r.wid) { r.x = s.x; r.z = s.z; }
     syncRemoteMercs(r, s.mercs || []);
   } else if (msg.t === 'req') hostRequest(pid, msg.type, msg.data || {});
+  else if (msg.t === 'soc') hostSocial(pid, msg);
   else if (msg.t === 'fx') { msg.pid = pid; showRemoteFx(pid, msg); for (const op in REMOTES) if (op !== pid) NET.sendTo(op, msg); }
 }
 function hostWelcome(pid) {
@@ -5639,6 +5648,8 @@ function hostWelcome(pid) {
 function hostLostClient(pid) {
   const r = REMOTES[pid]; if (!r) return;
   dropRemoteSprites(r); delete REMOTES[pid]; delete NET.conns[pid];
+  hostGroupOp(pid, { op: 'leave' });
+  if (G.known && r.heroId) G.known[r.heroId] = { name: r.name, last: Date.now() };
   toast(`${r.name || 'Ein Mitspieler'} hat das Spiel verlassen.`, COL.grey, 4);
 }
 function hostRequest(pid, type, d) {
@@ -5669,6 +5680,8 @@ function hostRequest(pid, type, d) {
   else if (type === 'dropItem') spawnDrop(d.wid, d.x, d.z, d.item);
   else if (type === 'fell') { fellTree(d.x, d.y, d.until); NET.broadcast({ t: 'fell', x: d.x, y: d.y, until: d.until }); }
   else if (type === 'pvp') { if (G.flags.ff === false) return; const atk = Object.assign({}, d.atk, { name: (REMOTES[pid] && REMOTES[pid].name) || d.atk.name }); if (d.to === 'L') receiveAttack(atk, d.mid); else NET.sendTo(d.to, { t: 'atk', atk, mid: d.mid }); }
+  else if (type === 'grp') hostGroupOp(pid, d);
+  else if (type === 'mail') hostDeliverMail(pid, d.key, d.mail);
   else if (type === 'quest') { G.flags.quest = Math.max(G.flags.quest || 0, d.q); NET.broadcast({ t: 'quest', q: G.flags.quest }); }
 }
 function applyFlagLocal(name, wid, key) {
@@ -5689,9 +5702,9 @@ function snapshotFor(pid) {
     if (a.type === 'npc' && !a.sp.visible) continue;
     acts.push({ i: a.id, y: a.type === 'mob' ? 'm' : 'n', k: a.type === 'mob' ? a.kind : a.typeKey, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +(a.heading || 0).toFixed(2), f, l: a.le, m: a.leMax, n: a.name, t: a.title || '', p: a.pa, r: a.rs || 0, u: (a.undead ? 1 : 0) | (a.boss ? 2 : 0), g: a.guard ? 1 : 0, a: a.alt ? +a.alt.toFixed(2) : 0, q: a.qg || 0 });
   }
-  const players = [{ pid: 'L', name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0,
+  const players = [{ pid: 'L', hid: G.heroId, name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0,
     mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })).concat(minionStates()) }];
-  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, iv: o.iv || 0, stl: o.stl || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, sk: m.sk, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
+  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, hid: o.heroId, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, iv: o.iv || 0, stl: o.stl || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, sk: m.sk, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
   return { t: 'snap', time: G.time, players, actors: acts, quest: G.flags.quest, ff: G.flags.ff !== false };
 }
 
@@ -5725,7 +5738,7 @@ function clientOnMessage(msg) {
         let r = REMOTES[p.pid];
         if (!r) r = REMOTES[p.pid] = Object.assign({ x: p.x, z: p.z, mercs: [] }, p);
         if (p.wid !== r.wid || JSON.stringify(p.look) !== JSON.stringify(r.look) || p.wtype !== r.wtype) dropRemoteSprites(r);
-        Object.assign(r, { name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0, iv: p.iv || 0, stl: p.stl || 0 });
+        Object.assign(r, { heroId: p.hid, name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0, iv: p.iv || 0, stl: p.stl || 0 });
         syncRemoteMercs(r, p.mercs || []);
       }
       for (const pid in REMOTES) if (!seen.has(pid)) { dropRemoteSprites(REMOTES[pid]); delete REMOTES[pid]; }
@@ -5757,6 +5770,10 @@ function clientOnMessage(msg) {
     case 'bounty': G.pc.bounty = msg.v; if (msg.v) toast(`Kopfgeld: ${fmtMoney(msg.v)}`, COL.red); break;
     case 'confront': guardConfront({ title: msg.name }); break;
     case 'fx': if (msg.pid !== NET.pid) showRemoteFx(msg.pid, msg); break;
+    case 'soc': onSocial(msg.from, msg); break;
+    case 'groups': PGROUPS = msg.g || {}; break;
+    case 'known': NET.known = msg.known || {}; break;
+    case 'full': NET.leave(); G.mode = 'title'; say(`Der Raum ist voll (höchstens ${msg.max} Spieler).`, { title: 'Mehrspieler' }); break;
   }
 }
 function clientLostHost() {
@@ -6773,9 +6790,10 @@ function drawPartyHUD() {
     if (over(x - 1, y - 1, S + bw + 6, S + 2) && !pc) G.tip = `${h.name}, ${h.cls} (Stufe ${h.level})`;
     y += S + 5 + (pc && G.bufRow ? 15 : 0);
   });
-  // Mitspieler (Koop)
+  // Gruppenmitglieder (nur wer in der Gruppe ist)
   for (const pid in REMOTES) {
     const r = REMOTES[pid]; if (y + 20 > maxY) break;
+    if (!inMyGroup(pid)) continue;
     const key = pid + JSON.stringify(r.look || {});
     if (!REMOTE_PORTRAITS[key] && r.look) REMOTE_PORTRAITS[key] = drawPortrait(lookToPortrait(r.look, 3));
     fillR(x - 1, y - 1, 22, 22, r.wid === world.id ? COL.green : COL.dgrey);
@@ -7079,6 +7097,7 @@ function drawHUD() {
   if (G.gemFlash > 0) { G.gemFlash -= 1 / 60; for (let i = 0; i < 40; i++) fillR(VIEW.x + Math.random() * VIEW.w, VIEW.y + Math.random() * VIEW.h, 2, 2, pick(['#ff4060', '#4080ff', '#40e080', '#ffd040', '#c060ff'])); }
   // Unsichtbar: bläulicher Schleier am Rand
   if (ibuf('unsicht') > 0) { ctx.fillStyle = 'rgba(60,80,160,0.18)'; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); }
+
   if (G.breathFlash > 0) { ctx.fillStyle = `rgba(120,60,200,${G.breathFlash * 0.45})`; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); }
   drawWeapons();
   const play = canControl();
@@ -7106,7 +7125,8 @@ function drawHUD() {
     const r = REMOTES[pid]; if (r.wid !== world.id) continue;
     if (Math.hypot(r.x - P.x, r.z - P.z) > 35) continue;
     const p = project(r.x, 2.25, r.z); if (!p) continue;
-    drawTextC(`${r.name} ${r.down ? '(K.O.)' : ''}`, Math.round(p.x), Math.round(p.y), COL.green, COL.black);
+    const grp = inMyGroup(pid);
+    drawTextC(`${r.name} ${r.down ? '(K.O.)' : ''}`, Math.round(p.x), Math.round(p.y), grp ? COL.green : COL.text, COL.black);
     fillR(Math.round(p.x - 10), Math.round(p.y + 9), 20, 2, '#300'); fillR(Math.round(p.x - 10), Math.round(p.y + 9), Math.round(20 * clamp(r.le / (r.leMax || 1), 0, 1)), 2, COL.green);
   }
   for (const f of WORLD_FLOATS) {
@@ -7214,9 +7234,11 @@ function openMenu() {
   const mp = NET.role === 'solo' ? { label: 'Mehrspieler: Spiel öffnen', fn: () => mpHostMenu() }
     : NET.role === 'host' ? { label: `Raum ${NET.room} (${n} Gäste) schließen`, fn: () => { NET.leave(); flash('Mehrspieler beendet.'); } }
       : { label: 'Verbindung trennen', fn: () => { NET.leave(); G.mode = 'title'; } };
+  const nm = G.pc ? unreadMail() : 0;
   ask('Das Spiel ist pausiert.', [
     { label: 'Weiterspielen', fn: () => { } },
     mp,
+    NET.role === 'solo' ? { label: `Briefkasten${nm ? ` (${nm} neu)` : ''}`, fn: () => openMailbox() } : { label: `Spieler, Gruppe, Handel, Briefe (P)${nm ? ` – ${nm} neu` : ''}`, fn: () => openPlayers() },
     { label: 'Rasten (Proviant)', fn: () => restMenu() },
     { label: `Friendly Fire: ${G.flags.ff !== false ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.ff = G.flags.ff === false; flash(`Friendly Fire ${G.flags.ff ? 'an' : 'aus'}: Mitspieler ${G.flags.ff ? 'können' : 'können nicht'} getroffen werden.`, 3); } openMenu(); } },
     { label: 'Spiel speichern', fn: () => { saveGame(); } },
@@ -7232,9 +7254,12 @@ function openMenu() {
 }
 function mpHostMenu() {
   ask('Mitspieler treten über einen Raum-Code bei. Sie bringen ihren eigenen Helden mit; die Welt läuft bei dir.', [
-    { label: 'Online öffnen (Internet)', fn: () => startHosting(false) },
-    { label: 'Lokal öffnen (2 Tabs, Test)', fn: () => startHosting(true) },
+    { label: 'Online öffnen (Internet)', fn: () => askMaxPlayers(false) },
+    { label: 'Lokal öffnen (2 Tabs, Test)', fn: () => askMaxPlayers(true) },
     { label: 'Abbrechen', fn: () => { } }], { title: 'Mehrspieler', cancel: 2 });
+}
+function askMaxPlayers(local) {
+  ask('Wie viele Spieler dürfen höchstens in diesen Raum? (Später im Spieler-Menü änderbar.)', MAX_CHOICES.map(n => ({ label: maxLabel(n), fn: () => { NET.maxPlayers = n; startHosting(local); } })), { title: 'Mehrspieler' });
 }
 async function startHosting(local) {
   const code = genRoomCode();
@@ -7242,7 +7267,8 @@ async function startHosting(local) {
   let ok = false;
   try { ok = await NET.host(code, local); } catch (e) { ok = false; }
   if (!ok) { NET.leave(); say('Der Raum konnte nicht geöffnet werden. Ist eine Internetverbindung da? (PeerJS-Server nicht erreichbar)', { title: 'Mehrspieler' }); return; }
-  say(`Raum ist offen!\n\nCode: ${local ? 'L-' : ''}${code}\n\nMitspieler wählen im Titelbild »Mitspielen« und geben den Code ein.${local ? '\n\n(Lokal: in einem zweiten Tab dieses Browsers)' : ''}`, { title: 'Mehrspieler' });
+  G.known = G.known || {}; if (G.heroId) G.known[G.heroId] = { name: G.pc.name, last: Date.now() };
+  say(`Raum ist offen (${maxLabel(NET.maxPlayers || 0)})!\n\nCode: ${local ? 'L-' : ''}${code}\n\nMitspieler wählen im Titelbild »Mitspielen« und geben den Code ein. Eine Gruppe bildet ihr danach über Menü → Spieler (P): einladen, annehmen.${local ? '\n\n(Lokal: in einem zweiten Tab dieses Browsers)' : ''}`, { title: 'Mehrspieler' });
 }
 const CONTROLS_TEXT = 'Maus: umsehen   WASD: gehen\nShift: sprinten   Leertaste: springen\nE: reden, Türen, Truhen, aufheben\nLinksklick: Angriff  Rechtsklick/Q: Block\n1-9: Zauber und Tränke\nI: Inventar  K: Fertigkeiten  C: Held\nL: Questlog  M: Karte  R: rasten  Esc: Menü\n\nRoter Pfeil im Kompass: euer Ziel.\nWer Bürger angreift, bekommt es mit den Wachen zu tun.';
 const CONTROLS_TOUCH = 'Linker Daumen: Stick zum Gehen\nRechts wischen: umsehen\nKnöpfe rechts: Angriff, Block, E, Sprung\nLeiste unten: Zauber, Tränke, Inventar,\nHeld, Quests, Karte, Menü\n\nRoter Pfeil im Kompass: euer Ziel.';
@@ -7575,7 +7601,7 @@ function drawMap() {
       else if (ex[e.y * w.w + e.x]) fillR(toX(e.x) - 2, toY(e.y) - 2, 4, 4, '#a01010');
     }
     if (OW.tower) { const tx = toX(OW.tower.x), ty = toY(OW.tower.y); fillR(tx - 4, ty - 4, 9, 9, '#000'); fillR(tx - 2, ty - 2, 5, 5, Math.floor(TIME * 2) % 2 ? '#b050ff' : '#602090'); }
-    for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === w.id) fillR(toX(r.x / CELL) - 1, toY(r.z / CELL) - 1, 3, 3, '#10a010'); }
+    for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === w.id) fillR(toX(r.x / CELL) - 1, toY(r.z / CELL) - 1, 3, 3, inMyGroup(pid) ? '#10a010' : '#9090a0'); }
     for (const a of ACTORS) if (isMerchant(a) && a.wid === w.id && !a.dead) { fillR(toX(a.x / CELL) - 2, toY(a.z / CELL) - 2, 5, 5, '#000'); fillR(toX(a.x / CELL) - 1, toY(a.z / CELL) - 1, 3, 3, '#ff9020'); }
     for (const q of questTargets()) drawText(q.ch, Math.round(toX(q.x / CELL) - 3), Math.round(toY(q.z / CELL) - 8), q.col === COL.gold ? '#c08000' : q.col === COL.orange ? '#c04000' : '#707070', null);
     const o = objective(); if (o && Math.floor(TIME * 3) % 2) drawText('▼', Math.round(toX(o.x / CELL) - 3), Math.round(toY(o.z / CELL) - 8), '#ff2010', null);
@@ -7588,7 +7614,7 @@ function drawMap() {
     button(lx + 26, 24, 24, 12, '−', () => { G.mapZoom = Math.max(0, zi - 1); });
     button(lx + 52, 24, 66, 12, G.mapFollow ? 'folgt dir' : 'Zu mir', () => { G.mapFollow = true; });
     drawText('Legende', lx, 42, INKR, null);
-    [['#a01010', 'Verlies'], ['#d02040', 'Edelstein ◆'], ['#7030b0', 'Schwarzer Turm'], ['#e8c050', 'Tür'], ['#10a010', 'Mitspieler'], ['#ff9020', 'Wanderhändler']].forEach(([c, t], i) => { fillR(lx, 54 + i * 10, 7, 7, c); drawText(t, lx + 11, 54 + i * 10, INK, null); });
+    [['#a01010', 'Verlies'], ['#d02040', 'Edelstein ◆'], ['#7030b0', 'Schwarzer Turm'], ['#e8c050', 'Tür'], ['#10a010', 'Gruppe/Spieler'], ['#ff9020', 'Wanderhändler']].forEach(([c, t], i) => { fillR(lx, 54 + i * 10, 7, 7, c); drawText(t, lx + 11, 54 + i * 10, INK, null); });
     drawText('! ?', lx - 1, 115, '#c08000', null); drawText('Quests  ▼ Ziel', lx + 22, 115, INK, null);
     const found = OW.entrances.filter(e => ex[e.y * w.w + e.x]).length;
     drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 127, INK, null);
@@ -7895,6 +7921,9 @@ function draw() {
   if (G.mode === 'inv') { inPanel(drawInventory); return; }
   if (G.mode === 'map') { inPanel(drawMap); return; }
   if (G.mode === 'quests') { inPanel(drawQuests); return; }
+  if (G.mode === 'players') { inPanel(drawPlayers); return; }
+  if (G.mode === 'mail') { inPanel(drawMailbox); return; }
+  if (G.mode === 'ptrade') { inPanel(drawPlayerTrade); return; }
   if (G.interior) {
     // Innenraumbild (208x128) so groß wie möglich ins 3D-Feld
     brickFill(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.55);
@@ -8017,6 +8046,11 @@ function keyDown(code, repeat = false) {
   if (G.mode === 'create' || G.mode === 'connecting') return;
   if (G.mode === 'victory') { if (enter || esc) closeScreen(); return; }
   if (G.mode === 'dead') { if (enter) respawnPC(); return; }
+  if (['players', 'mail', 'ptrade'].includes(G.mode)) {
+    if (document.getElementById('sheetOvl')) return;
+    if (esc || (code === 'KeyP' && G.mode !== 'ptrade')) { if (G.mode === 'ptrade' && TRADE) social(TRADE.with, { k: 'tcancel' }); if (G.mode === 'ptrade') closePlayerTrade(); else closeScreen(); }
+    return;
+  }
   if (['sheet', 'skills', 'inv', 'map', 'quests'].includes(G.mode)) {
     const map = { KeyC: 'sheet', KeyI: 'inv', Tab: 'inv', KeyK: 'skills', KeyM: 'map', KeyL: 'quests', KeyJ: 'quests' };
     if (esc || map[code] === G.mode) { closeScreen(); return; }
@@ -8041,6 +8075,7 @@ function keyDown(code, repeat = false) {
   if (repeat) return;
   if (code === 'KeyE' || code === 'KeyF' || code === 'Enter') { interact(lookTarget() || nearbyTarget()); return; }
   if (code === 'KeyL' || code === 'KeyJ') { openScreen('quests'); return; }
+  if (code === 'KeyP') { openPlayers(); return; }
   if (code === 'Space') { jump(); return; }
   if (n >= 0 && n < 9) { useHotbar(n); return; }
   if (code === 'KeyM') { openScreen('map'); return; }
@@ -8051,7 +8086,7 @@ function keyDown(code, repeat = false) {
   if (esc) { openMenu(); return; }
 }
 window.addEventListener('keydown', e => {
-  if (G.mode === 'create' && e.target && e.target.tagName === 'INPUT') return;
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Tab'].includes(e.code)) e.preventDefault();
   keyDown(e.code, e.repeat);
 });
@@ -8186,7 +8221,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   createHero, createWorld, enterHeroWorld, heroList, worldList, openWorlds, openHeroes, loadHero, saveHero,
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
-  syncCamera, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  syncCamera, applyHit, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -9491,6 +9526,354 @@ function updateAmbient(dt) {
       o.sp.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(o.t * 1.7 + o.col * 3));
     }
   }
+}
+
+// ============================================================
+//  Miteinander: Gruppen (Einladung nötig), Handel zwischen Spielern,
+//  Briefkasten mit Anhängen, maximale Spielerzahl des Raums.
+//  Spieler-IDs: 'L' = Host, sonst die Peer-ID des Gastes (überall gleich).
+//  Briefe sind an den Helden gebunden (Helden-ID), damit sie später
+//  auch über einen Server laufen können.
+// ============================================================
+let PGROUPS = {};            // gid -> { leader, members: [pid] }  (vom Host verteilt)
+let TRADE = null;            // laufender Handel
+let GROUP_SEQ = 1;
+const myPid = () => NET.pid;
+function playerName(pid) { if (pid === myPid()) return G.pc ? G.pc.name : 'Ich'; const r = REMOTES[pid]; return r ? r.name || '?' : '?'; }
+function allPlayers() {
+  const L = [{ pid: myPid(), name: G.pc.name, level: G.pc.level, wid: world ? world.id : 'over', me: true }];
+  for (const pid in REMOTES) { const r = REMOTES[pid]; L.push({ pid, name: r.name || '?', level: r.level || 1, wid: r.wid }); }
+  return L;
+}
+function groupOf(pid) { for (const gid in PGROUPS) if (PGROUPS[gid].members.includes(pid)) return Object.assign({ gid }, PGROUPS[gid]); return null; }
+const myGroup = () => groupOf(myPid());
+const inMyGroup = pid => { const g = myGroup(); return !!(g && g.members.includes(pid)); };
+// Empfänger für Beute, Abenteuerpunkte, Questfortschritt und Edelsteine: wer zuschlug und seine Gruppe
+function shareWith(pid) { const g = groupOf(pid); return g ? g.members.slice() : [pid]; }
+
+// ---------- Nachrichten an einzelne Spieler (über den Host) ----------
+function social(to, msg) {
+  msg = Object.assign({}, msg);
+  if (NET.role === 'host') { if (to === 'L') onSocial('L', msg); else NET.sendTo(to, Object.assign({ t: 'soc', from: 'L' }, msg)); }
+  else if (NET.role === 'client') NET.toHost(Object.assign({ t: 'soc', to }, msg));
+}
+// Host: Weiterleitung
+function hostSocial(pid, msg) {
+  if (msg.to === 'L') onSocial(pid, msg);
+  else if (REMOTES[msg.to]) NET.sendTo(msg.to, Object.assign({}, msg, { t: 'soc', from: pid }));
+}
+// Dialoge erscheinen nur im Spiel – aus Menübildschirmen dorthin wechseln
+function toDialog() { if (['players', 'mail', 'inv', 'sheet', 'skills', 'quests', 'map'].includes(G.mode)) { G.mode = 'game'; G.trade = null; } }
+function onSocial(from, msg) {
+  const name = msg.name || playerName(from);
+  if (msg.k === 'inv' || msg.k === 'treq') toDialog();
+  switch (msg.k) {
+    case 'inv':
+      ask(`${name} lädt euch in die Gruppe ein.\n\nIn einer Gruppe teilt ihr Abenteuerpunkte, Questfortschritt und Edelsteine, seht euch auf der Karte und habt die Lebensenergie der anderen im Blick.`, [
+        { label: 'Annehmen', fn: () => NET.request('grp', { op: 'join', leader: from }) },
+        { label: 'Ablehnen', fn: () => social(from, { k: 'note', text: `${G.pc.name} hat eure Einladung abgelehnt.` }) }], { title: 'Einladung', cancel: 1 });
+      SFX.select(); break;
+    case 'note': toast(msg.text, COL.cyan, 4); break;
+    case 'treq':
+      if (TRADE) { social(from, { k: 'note', text: `${G.pc.name} handelt gerade schon.` }); break; }
+      ask(`${name} möchte mit euch handeln.`, [
+        { label: 'Handeln', fn: () => { social(from, { k: 'tyes', name: G.pc.name }); openPlayerTrade(from, name); } },
+        { label: 'Ablehnen', fn: () => social(from, { k: 'note', text: `${G.pc.name} möchte gerade nicht handeln.` }) }], { title: 'Handel', cancel: 1 });
+      SFX.select(); break;
+    case 'tyes': if (!TRADE) openPlayerTrade(from, name); break;
+    case 'toffer': if (TRADE && TRADE.with === from) { TRADE.theirs = { items: msg.items || [], gold: msg.gold || 0, mats: msg.mats || {} }; TRADE.myAcc = false; TRADE.theirAcc = false; TRADE.theirHash = null; } break;
+    case 'tacc': if (TRADE && TRADE.with === from) { TRADE.theirAcc = true; TRADE.theirHash = msg.hash; tryCommitTrade(); } break;
+    case 'tcancel': if (TRADE && TRADE.with === from) { closePlayerTrade(); toast(`${name} hat den Handel abgebrochen.`, COL.grey, 4); } break;
+    case 'mail': receiveMail(msg.mail); break;
+  }
+}
+
+// ---------- Gruppen (Host verwaltet) ----------
+function hostGroupOp(pid, d) {
+  const leave = p => {
+    for (const gid in PGROUPS) {
+      const g = PGROUPS[gid], i = g.members.indexOf(p); if (i < 0) continue;
+      g.members.splice(i, 1);
+      if (g.members.length < 2) delete PGROUPS[gid]; else if (g.leader === p) g.leader = g.members[0];
+    }
+  };
+  if (d.op === 'join') {
+    const L = d.leader; if (L !== 'L' && !REMOTES[L]) return;
+    leave(pid);
+    let g = groupOf(L);
+    if (!g) { const gid = 'g' + (GROUP_SEQ++); PGROUPS[gid] = { leader: L, members: [L] }; g = { gid }; }
+    PGROUPS[g.gid].members.push(pid);
+    social(L, { k: 'note', text: `${playerName(pid)} ist eurer Gruppe beigetreten.` });
+  } else if (d.op === 'leave') leave(pid);
+  else if (d.op === 'kick') { const g = groupOf(pid); if (g && g.leader === pid && d.who !== pid) { leave(d.who); social(d.who, { k: 'note', text: 'Ihr wurdet aus der Gruppe entfernt.' }); } }
+  broadcastGroups();
+}
+function broadcastGroups() { NET.broadcast({ t: 'groups', g: PGROUPS }); }
+function inviteToGroup(pid) {
+  if (inMyGroup(pid)) { toast(`${playerName(pid)} ist schon in eurer Gruppe.`, COL.grey); return; }
+  social(pid, { k: 'inv', name: G.pc.name }); toast(`Einladung an ${playerName(pid)} gesendet.`, COL.cyan);
+}
+
+// ---------- Spielerzahl ----------
+const MAX_CHOICES = [2, 4, 8, 16, 32, 0];   // 0 = unbegrenzt
+const maxLabel = n => n ? `${n} Spieler` : 'unbegrenzt';
+function roomFull() { const n = NET.maxPlayers || 0; return n > 0 && Object.keys(REMOTES).length + 1 >= n; }
+
+// ---------- Handel ----------
+function startTradeWith(pid) {
+  if (TRADE) return;
+  social(pid, { k: 'treq', name: G.pc.name }); toast(`Handelsanfrage an ${playerName(pid)} gesendet.`, COL.cyan);
+}
+function openPlayerTrade(pid, name) {
+  TRADE = { with: pid, name, mine: { items: [], gold: 0, mats: {} }, theirs: { items: [], gold: 0, mats: {} }, myAcc: false, theirAcc: false, theirHash: null };
+  G.dlg.length = 0; G.mode = 'ptrade'; G.sel = null; releasePointer(); SFX.select();
+}
+function closePlayerTrade() { TRADE = null; if (G.mode === 'ptrade') { G.mode = 'game'; lockPointer(); } }
+function offerSig(o) { return JSON.stringify([o.items.map(i => i.uid).sort(), o.gold, Object.keys(o.mats).sort().map(k => k + o.mats[k])]); }
+const tradeHash = () => [offerSig(TRADE.mine), offerSig(TRADE.theirs)].sort().join('|');
+function sendOffer() {
+  TRADE.myAcc = false; TRADE.theirAcc = false; TRADE.theirHash = null;
+  social(TRADE.with, { k: 'toffer', items: TRADE.mine.items, gold: TRADE.mine.gold, mats: TRADE.mine.mats });
+}
+function acceptTrade() {
+  const free = INV_MAX - G.pc.inv.length + TRADE.mine.items.length;
+  if (TRADE.theirs.items.length > free) { toast('Zu wenig Platz im Gepäck.', COL.red); return; }
+  TRADE.myAcc = true; social(TRADE.with, { k: 'tacc', hash: tradeHash() }); tryCommitTrade();
+}
+function tryCommitTrade() {
+  const T = TRADE; if (!T || !T.myAcc || !T.theirAcc || T.theirHash !== tradeHash()) return;
+  // eigene Seite abgeben, fremde Seite bekommen
+  for (const it of T.mine.items) { const i = G.pc.inv.findIndex(x => x.uid === it.uid); if (i >= 0) G.pc.inv.splice(i, 1); }
+  G.money -= T.mine.gold;
+  for (const k in T.mine.mats) G.pc.mats[k] = Math.max(0, (G.pc.mats[k] || 0) - T.mine.mats[k]);
+  for (const it of T.theirs.items) G.pc.inv.push(JSON.parse(JSON.stringify(it)));
+  G.money += T.theirs.gold;
+  for (const k in T.theirs.mats) G.pc.mats[k] = (G.pc.mats[k] || 0) + T.theirs.mats[k];
+  const got = T.theirs.items.length + (T.theirs.gold ? 1 : 0) + Object.keys(T.theirs.mats).length;
+  toast(got ? `Handel mit ${T.name} abgeschlossen.` : `Ihr habt ${T.name} etwas geschenkt.`, COL.green, 4); SFX.coin();
+  closePlayerTrade(); saveHero();
+}
+function toggleOfferItem(it) {
+  const o = TRADE.mine, i = o.items.findIndex(x => x.uid === it.uid);
+  if (i >= 0) o.items.splice(i, 1); else if (o.items.length < 8) o.items.push(it); else { toast('Höchstens 8 Gegenstände.', COL.grey); return; }
+  sendOffer(); SFX.blip();
+}
+function addOfferGold(v) { const o = TRADE.mine; o.gold = clamp(o.gold + v, 0, G.money); sendOffer(); SFX.blip(); }
+function offerMatsMenu() {
+  const have = Object.keys(G.pc.mats).filter(k => G.pc.mats[k] > 0);
+  G.mode = 'game';
+  const back = () => { G.mode = TRADE ? 'ptrade' : 'game'; };
+  if (!have.length) { say('Euer Beutel ist leer.', { title: 'Beutel', onClose: back }); return; }
+  ask('Was aus dem Beutel wollt ihr anbieten?', have.map(k => ({ label: `${MATS[k].name} (habt ${G.pc.mats[k]}, angeboten ${TRADE.mine.mats[k] || 0})`, fn: () => {
+    const n = G.pc.mats[k];
+    ask(`${MATS[k].name}: wie viel?`, [1, 5, 10, n].filter((v, i, a) => v <= n && a.indexOf(v) === i).map(v => ({ label: v === n ? `alle (${n})` : String(v), fn: () => { if (!TRADE) return; TRADE.mine.mats[k] = v; sendOffer(); back(); } }))
+      .concat([{ label: 'Nichts davon', fn: () => { if (!TRADE) return; delete TRADE.mine.mats[k]; sendOffer(); back(); } }]), { title: 'Beutel', onClose: back });
+  } })).concat([{ label: 'Zurück', fn: back }]), { title: 'Beutel', cancel: have.length, onClose: back });
+}
+function matsLine(m) { const k = Object.keys(m); return k.length ? k.map(x => `${m[x]} ${MATS[x].ab}`).join(', ') : ''; }
+function drawPlayerTrade() {
+  const T = TRADE; if (!T) { G.mode = 'game'; return; }
+  if (T.with !== 'L' && !REMOTES[T.with]) { closePlayerTrade(); toast('Der Handelspartner ist nicht mehr da.', COL.grey); return; }
+  ctx.drawImage(FRAME, 0, 0); fillR(6, 6, 308, 190, '#1c140e'); bevel(6, 6, 308, 190, true);
+  drawText(`Handel mit ${T.name}`.slice(0, 34), 10, 9, COL.gold);
+  button(256, 7, 58, 12, 'Abbrechen', () => { social(T.with, { k: 'tcancel' }); closePlayerTrade(); });
+  let hovered = null, hx = 0, hy = 0;
+  const hov = it => (x, y) => { hovered = it; hx = x; hy = y; };
+  // eigenes Angebot
+  drawText('Euer Angebot', 10, 22, T.myAcc ? COL.green : COL.text);
+  for (let i = 0; i < 8; i++) { const it = T.mine.items[i], x = 10 + (i % 4) * 22, y = 31 + Math.floor(i / 4) * 22; slotBox(x, y, it || null, false, () => { if (it) toggleOfferItem(it); }, it ? hov(it) : null); }
+  drawMoney(10, 78, T.mine.gold);
+  const ml = matsLine(T.mine.mats); if (ml) drawText(ml.slice(0, 24), 10, 87, COL.grey);
+  [['+1S', 10], ['+1G', 100], ['+10G', 1000]].forEach(([l, v], i) => button(10 + i * 28, 96, 26, 11, l, () => addOfferGold(v)));
+  button(94, 96, 20, 11, '0', () => { T.mine.gold = 0; sendOffer(); });
+  button(10, 109, 50, 11, 'Beutel…', () => offerMatsMenu());
+  // Angebot des anderen
+  drawText(`${T.name.slice(0, 14)} bietet`, 124, 22, T.theirAcc ? COL.green : COL.text);
+  for (let i = 0; i < 8; i++) { const it = T.theirs.items[i], x = 124 + (i % 4) * 22, y = 31 + Math.floor(i / 4) * 22; slotBox(x, y, it || null, false, () => { }, it ? hov(it) : null); }
+  drawMoney(124, 78, T.theirs.gold);
+  const tl = matsLine(T.theirs.mats); if (tl) drawText(tl.slice(0, 24), 124, 87, COL.grey);
+  if (!T.theirs.items.length && !T.theirs.gold && !tl) drawText('(nichts – ein Geschenk?)', 124, 96, COL.dgrey);
+  fillR(118, 22, 1, 100, COL.frame);
+  // Status und Annehmen
+  drawText(T.myAcc && T.theirAcc ? 'Tausch läuft…' : T.myAcc ? `Warte auf ${T.name}…` : T.theirAcc ? `${T.name} hat angenommen.` : 'Beide müssen annehmen.', 222, 31, T.theirAcc ? COL.green : COL.grey);
+  button(222, 44, 88, 16, T.myAcc ? 'Angenommen ✓' : 'Annehmen', () => { if (!T.myAcc) acceptTrade(); }, { active: T.myAcc });
+  drawText('Ändert jemand etwas,', 222, 66, COL.dgrey); drawText('muss neu angenommen', 222, 75, COL.dgrey); drawText('werden.', 222, 84, COL.dgrey);
+  // eigenes Gepäck
+  fillR(8, 124, 304, 1, COL.frame);
+  drawText('Gepäck – antippen zum Anbieten', 10, 127, COL.grey);
+  G.pc.inv.slice(0, 26).forEach((it, i) => {
+    const x = 10 + (i % 13) * 23, y = 137 + Math.floor(i / 13) * 23, on = T.mine.items.some(o => o.uid === it.uid);
+    slotBox(x, y, it, on, () => toggleOfferItem(it), hov(it));
+  });
+  if (hovered) drawItemTip(hovered, hx, hy, 1);
+}
+
+// ---------- Briefkasten ----------
+function myMail() { G.pc.mail = G.pc.mail || []; return G.pc.mail; }
+function receiveMail(m) {
+  if (!G.pc) return;
+  if (myMail().some(x => x.id === m.id)) return;
+  m.read = false; myMail().unshift(m);
+  if (myMail().length > 60) myMail().length = 60;
+  toast(`Neuer Brief von ${m.from}!`, COL.gold, 5); SFX.select();
+  saveHero();
+}
+const unreadMail = () => G.pc ? myMail().filter(m => !m.read).length : 0;
+// Empfänger: alle, die jetzt da sind, und (beim Host) alle, die schon einmal in dieser Welt waren
+function mailRecipients() {
+  const L = [];
+  for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.heroId) L.push({ key: r.heroId, name: r.name || '?', on: true }); }
+  const known = (NET.role === 'client' ? NET.known : G.known) || {};
+  for (const k in known) if (k !== G.heroId && !L.some(x => x.key === k)) L.push({ key: k, name: known[k].name, on: false });
+  return L;
+}
+function sendMail(rcp, text, gold, item) {
+  const m = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), from: G.pc.name, fromKey: G.heroId, to: rcp.name, text: text.slice(0, 600), gold: gold || 0, item: item || null, at: Date.now() };
+  if (gold) G.money -= gold;
+  if (item) { const i = G.pc.inv.findIndex(x => x.uid === item.uid); if (i >= 0) G.pc.inv.splice(i, 1); }
+  if (NET.role === 'client') NET.request('mail', { key: rcp.key, mail: m });
+  else hostDeliverMail('L', rcp.key, m);
+  saveHero(); toast(`Brief an ${rcp.name} ${rcp.on ? 'gesendet' : 'hinterlegt – er bekommt ihn, wenn er wiederkommt'}.`, COL.cyan, 4);
+}
+// Host: zustellen oder für später aufheben
+function hostDeliverMail(fromPid, key, m) {
+  if (key === G.heroId) { receiveMail(m); return; }
+  for (const pid in REMOTES) if (REMOTES[pid].heroId === key) { NET.sendTo(pid, { t: 'soc', from: fromPid, k: 'mail', mail: m }); return; }
+  G.post = G.post || {}; (G.post[key] = G.post[key] || []).push(m);
+  try { saveWorld(); } catch (e) { }
+}
+function hostOnHello(pid, hello) {
+  G.known = G.known || {};
+  if (hello.heroId) {
+    G.known[hello.heroId] = { name: hello.name, last: Date.now() };
+    const post = G.post && G.post[hello.heroId];
+    if (post && post.length) { for (const m of post) NET.sendTo(pid, { t: 'soc', from: 'L', k: 'mail', mail: m }); delete G.post[hello.heroId]; }
+  }
+  NET.sendTo(pid, { t: 'known', known: G.known, host: G.heroId });
+  NET.sendTo(pid, { t: 'groups', g: PGROUPS });
+  try { saveWorld(); } catch (e) { }
+}
+// Brief schreiben (HTML-Fenster, damit auch das Handy eine Tastatur zeigt)
+function writeMailOverlay(pre) {
+  const rcps = mailRecipients();
+  if (!rcps.length) { G.mode = 'game'; say(NET.role === 'solo' ? 'Briefe gehen an andere Spieler. Öffne ein Spiel für Mitspieler oder tritt einem bei – wer einmal da war, bekommt auch später noch Post.' : 'Noch niemand da, dem ihr schreiben könnt.', { title: 'Briefkasten', onClose: () => { G.mode = 'mail'; } }); return; }
+  closeSheetOverlay();
+  const o = document.createElement('div'); o.className = 'ovl'; o.id = 'sheetOvl';
+  const box = document.createElement('div'); box.className = 'box'; box.style.textAlign = 'left';
+  const st = 'width:100%;box-sizing:border-box;margin:4px 0 10px;padding:8px;background:#1a120c;color:#fce8b0;border:2px solid #8a7050;font:16px "Courier New",monospace;';
+  box.innerHTML = `<p style="text-align:center;margin-bottom:8px"><b>Brief schreiben</b></p>
+    <label>An:</label><select id="mTo" style="${st}">${rcps.map((r, i) => `<option value="${i}">${r.name.replace(/</g, '')}${r.on ? '' : ' (nicht da)'}</option>`).join('')}</select>
+    <label>Nachricht:</label><textarea id="mText" rows="5" maxlength="600" style="${st}resize:vertical"></textarea>
+    <label>Anhang Geld (Kupfer, 100 = 1 Gold):</label><input id="mGold" type="number" min="0" max="${G.money}" value="0" style="${st}">
+    <label>Anhang Gegenstand:</label><select id="mItem" style="${st}"><option value="">– keiner –</option>${G.pc.inv.map((it, i) => `<option value="${i}">${it.name.replace(/</g, '')}</option>`).join('')}</select>`;
+  const send = document.createElement('div'); send.className = 'ob'; send.textContent = 'Absenden';
+  const no = document.createElement('div'); no.className = 'ob sec'; no.textContent = 'Abbrechen';
+  box.appendChild(send); box.appendChild(no); o.appendChild(box); document.body.appendChild(o);
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (pre) { const i = rcps.findIndex(r => r.key === pre); if (i >= 0) box.querySelector('#mTo').value = String(i); }
+  no.onclick = () => closeSheetOverlay();
+  send.onclick = () => {
+    const r = rcps[+box.querySelector('#mTo').value], text = box.querySelector('#mText').value.trim();
+    const gold = clamp(Math.floor(+box.querySelector('#mGold').value || 0), 0, G.money), ii = box.querySelector('#mItem').value, item = ii === '' ? null : G.pc.inv[+ii];
+    if (!text && !gold && !item) { box.querySelector('#mText').focus(); return; }
+    closeSheetOverlay(); sendMail(r, text, gold, item);
+  };
+  // Tasten im Textfeld nicht ans Spiel weitergeben
+  o.addEventListener('keydown', e => e.stopPropagation(), true);
+  setTimeout(() => { const t = box.querySelector('#mText'); if (t && !IS_TOUCH) t.focus(); }, 50);
+}
+function drawMailbox() {
+  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190);
+  drawText('Briefkasten', 10, 9, INKR);
+  button(194, 7, 72, 12, 'Neuer Brief', () => writeMailOverlay());
+  button(270, 7, 44, 12, 'Zurück', () => { G.mode = NET.role === 'solo' ? 'game' : 'players'; if (G.mode === 'game') lockPointer(); });
+  const M = myMail();
+  if (!M.length) { drawText('Keine Briefe.', 10, 30, INKL); for (const [i, l] of wrapText('Andere Spieler können euch schreiben – auch wenn ihr nicht da seid. Der Brief wartet dann beim Host, bis ihr wieder beitretet. Briefe können Geld und einen Gegenstand enthalten.', 48).entries()) drawText(l, 10, 46 + i * 9, INK); return; }
+  if (!G.msel || !M.some(m => m.id === G.msel)) G.msel = M[0].id;
+  M.slice(0, 15).forEach((m, i) => {
+    const y = 24 + i * 11, sel = G.msel === m.id;
+    if (sel || over(9, y - 1, 112, 11)) fillR(9, y - 1, 112, 11, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
+    drawText(`${m.read ? ' ' : '•'}${m.from}`.slice(0, 14), 11, y, m.read ? INKL : INKR, null);
+    if (m.gold || m.item) drawText('◇', 113, y, '#8a6a10', null);
+    hit(9, y - 1, 112, 11, () => { G.msel = m.id; if (!m.read) { m.read = true; saveHero(); } SFX.blip(); });
+  });
+  fillR(123, 22, 1, 170, INKL);
+  const m = M.find(x => x.id === G.msel); if (!m) return;
+  if (!m.read) { m.read = true; saveHero(); }
+  let y = 24;
+  drawText(`Von ${m.from}`.slice(0, 30), 128, y, INKR, null); y += 9;
+  drawText(new Date(m.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), 128, y, INKL, null); y += 12;
+  for (const l of wrapText(m.text || '(ohne Text)', 30).slice(0, 12)) { drawText(l, 128, y, INK, null); y += 9; }
+  if (m.gold || m.item) {
+    y = Math.max(y + 4, 150);
+    drawText(`Anhang: ${m.gold ? fmtMoney(m.gold) : ''}${m.gold && m.item ? ', ' : ''}${m.item ? m.item.name : ''}`.slice(0, 31), 128, y, '#6a4a10', null);
+    button(128, 168, 90, 12, 'Anhang nehmen', () => {
+      if (m.item && G.pc.inv.length >= INV_MAX) { toast('Das Gepäck ist voll.', COL.red); return; }
+      if (m.item) G.pc.inv.push(m.item); G.money += m.gold || 0; m.item = null; m.gold = 0; SFX.coin(); saveHero();
+    });
+  }
+  button(198, 182, 62, 12, 'Antworten', () => writeMailOverlay(m.fromKey));
+  button(262, 182, 50, 12, 'Löschen', () => {
+    if (m.gold || m.item) { toast('Erst den Anhang nehmen.', COL.red); return; }
+    G.pc.mail = M.filter(x => x !== m); saveHero(); SFX.blip();
+  });
+}
+
+// ---------- Spieler-Bildschirm ----------
+function openPlayers() { if (NET.role === 'solo') { openMailbox(); return; } G.mode = 'players'; G.sel = null; releasePointer(); SFX.blip(); }
+function openMailbox() { G.mode = 'mail'; releasePointer(); SFX.blip(); }
+const WORLD_LABEL = wid => wid === 'over' ? 'Oberwelt' : /^d\d+$/.test(wid) ? ((OW.entrances[+wid.slice(1)] || {}).name || 'Verlies') : wid;
+function drawPlayers() {
+  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190);
+  drawText(`Spieler (${allPlayers().length}${NET.maxPlayers ? '/' + NET.maxPlayers : ''})`, 10, 9, INKR);
+  const nm = unreadMail();
+  button(168, 7, 98, 12, nm ? `Briefkasten (${nm})` : 'Briefkasten', () => openMailbox(), { color: nm ? COL.gold : null });
+  button(270, 7, 44, 12, 'Zurück', () => closeScreen());
+  const L = allPlayers(), g = myGroup();
+  if (!G.psel || !L.some(p => p.pid === G.psel)) G.psel = (L[1] || L[0]).pid;
+  L.slice(0, 14).forEach((p, i) => {
+    const y = 24 + i * 11, sel = G.psel === p.pid, grp = g && g.members.includes(p.pid);
+    if (sel || over(9, y - 1, 150, 11)) fillR(9, y - 1, 150, 11, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
+    drawText(grp ? (g.leader === p.pid ? '★' : '•') : ' ', 11, y, '#206020', null);
+    drawText(`${p.name}${p.me ? ' (ihr)' : ''}`.slice(0, 15), 19, y, p.me ? INKR : INK, null);
+    drawText(`St.${p.level}`, 112, y, INKL, null);
+    drawText(p.pid === 'L' ? 'Host' : '', 140, y, INKL, null);
+    hit(9, y - 1, 150, 11, () => { G.psel = p.pid; SFX.blip(); });
+  });
+  fillR(162, 22, 1, 140, INKL);
+  // Aktionen für den gewählten Spieler
+  const p = L.find(x => x.pid === G.psel), x0 = 168; let y = 24;
+  drawText(p.name.slice(0, 22), x0, y, INKR, null); y += 9;
+  drawText(`Stufe ${p.level} · ${WORLD_LABEL(p.wid)}`.slice(0, 24), x0, y, INKL, null); y += 14;
+  const B = (label, fn, o) => { button(x0, y, 140, 13, label, fn, o); y += 16; };
+  if (p.me) {
+    if (g) B('Gruppe verlassen', () => { NET.request('grp', { op: 'leave' }); toast('Ihr habt die Gruppe verlassen.', COL.grey); });
+    else drawText('Wählt links einen Spieler.', x0, y, INKL, null);
+  } else {
+    if (!(g && g.members.includes(p.pid))) B('In Gruppe einladen', () => inviteToGroup(p.pid));
+    else if (g.leader === myPid()) B('Aus Gruppe entfernen', () => NET.request('grp', { op: 'kick', who: p.pid }));
+    B('Handeln', () => startTradeWith(p.pid), { disabled: !!TRADE });
+    B('Brief schreiben', () => writeMailOverlay(REMOTES[p.pid] && REMOTES[p.pid].heroId));
+  }
+  // Gruppe
+  fillR(9, 168, 302, 1, INKL);
+  drawText(g ? `Gruppe: ${g.members.map(m => playerName(m) + (m === g.leader ? '★' : '')).join(', ')}`.slice(0, 50) : 'Keine Gruppe – ladet jemanden ein. In der Gruppe teilt ihr AP, Quests und Edelsteine.', 10, 172, g ? '#206020' : INKL, null);
+  if (NET.role === 'host') button(10, 182, 156, 12, `Max. Spieler: ${maxLabel(NET.maxPlayers || 0)}`, () => { const i = MAX_CHOICES.indexOf(NET.maxPlayers || 0); NET.maxPlayers = MAX_CHOICES[(i + 1) % MAX_CHOICES.length]; SFX.blip(); });
+  else drawText(`Raum ${NET.room || ''}`, 10, 184, INKL, null);
+}
+// Gruppenmitglieder unter den Porträts (Name und Lebensenergie)
+function drawGroupHUD() {
+  const g = myGroup(); if (!g) return;
+  const others = g.members.filter(m => m !== myPid()); if (!others.length) return;
+  const base = partyPos(partyList().length), x = base.x;
+  others.slice(0, 6).forEach((m, i) => {
+    const r = REMOTES[m]; if (!r) return;
+    const y = base.y + i * 12;
+    fillR(x, y, 60, 11, 'rgba(10,8,6,0.6)');
+    drawText(playerName(m).slice(0, 9), x + 2, y + 1, r.down ? COL.red : COL.green);
+    const p = r.leMax ? clamp(r.le / r.leMax, 0, 1) : 0;
+    fillR(x + 2, y + 8, 56, 2, '#300'); fillR(x + 2, y + 8, Math.round(56 * p), 2, leP(p));
+  });
 }
 
 </script>

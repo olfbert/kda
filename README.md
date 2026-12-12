@@ -9,6 +9,9 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Helden und Welten werden getrennt gespeichert: Held erschaffen, dann eine neue Welt erzeugen oder eine alte weiterspielen – auch als Gast behält der Held Ausrüstung, Gold und Werte
 - Große offene Welt (ca. 450×420 Felder) mit Hafenstadt, drei großen ummauerten Städten mit Burg und Jarl, unregelmäßigen Dörfern, 44 Verliesen, Flüssen und Brücken; Landschaften: Wiese, Blumenwiese, Heide, Steppe, Schneefeld, Wald, Herbstwald, Moor, Gebirge
 - Echte Uhrzeit mit Tag und Nacht nach Jahreszeit (oder schnell); nachts Geister, Irrlichter, Werwölfe, Mondblumen und Nachtquests
+- Mehrspieler: Raum-Code teilen, Höchstzahl der Spieler wählbar (2 bis unbegrenzt); Gruppen nur per Einladung (Menü → Spieler, Taste P) – in der Gruppe teilt ihr AP, Questfortschritt und Edelsteine
+- Handel zwischen Spielern: Gegenstand gegen Gegenstand, Gold oder Beutel-Inhalt – oder einfach verschenken; beide müssen annehmen
+- Briefkasten: Briefe mit Geld oder Gegenstand an andere Spieler, auch wenn sie gerade nicht da sind (der Host bewahrt sie auf)
 - Erze abbauen (mit Spitzhacke, Kupfer bis Mithril), Bäume fällen (mit Axt), Kräuter und Nester sammeln – alles bringt Erfahrung; beim Schmied bzw. Krämer verkaufen
 - Schmieden: aus eigenem Erz und Holz Waffen, Rüstungen, Bögen, Stäbe und Schmuck fertigen lassen (Kupfer bis Endurium, Kiefer bis Eibe)
 - Bürger mit Tagesablauf: morgens zur Arbeit, mittags auf den Markt, abends in die Schenke, nachts nach Hause
