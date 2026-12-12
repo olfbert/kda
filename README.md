@@ -10,6 +10,10 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Große offene Welt (ca. 450×420 Felder) mit Hafenstadt, drei großen ummauerten Städten mit Burg und Jarl, unregelmäßigen Dörfern, 44 Verliesen, Flüssen und Brücken; Landschaften: Wiese, Blumenwiese, Heide, Steppe, Schneefeld, Wald, Herbstwald, Moor, Gebirge
 - Echte Uhrzeit mit Tag und Nacht nach Jahreszeit (oder schnell); nachts Geister, Irrlichter, Werwölfe, Mondblumen und Nachtquests
 - Erze abbauen (Kupfer bis Mithril), Bäume fällen, beim Schmied bzw. Krämer verkaufen
+- Schmieden: aus eigenem Erz und Holz Waffen, Rüstungen, Bögen, Stäbe und Schmuck fertigen lassen (Kupfer bis Endurium, Kiefer bis Eibe)
+- Bürger mit Tagesablauf: morgens zur Arbeit, mittags auf den Markt, abends in die Schenke, nachts nach Hause
+- Fehden: Orks bekriegen Goblins, Banditen, Untote und Trolle, Wölfe jagen Hasen und Rehe; Stadtwachen verteidigen ihre Stadt gegen Monster
+- Dichtere Natur: Sträucher, Beeren, Pilze, Wildblumen, Rehe, Schmetterlinge am Tag, Glühwürmchen in der Nacht
 - Wanderhändler ziehen mit Packesel über die Straßen: seltene Waren, Zauberrollen, Gerüchte, die Orte auf der Karte eintragen
 - Fünf Edelsteine in fünf Verliesen öffnen im Schwarzen Turm das Portal zur nächsten, gefährlicheren und wertvolleren Weltstufe
 - 21 Zauber in Schulen (Feuer, Eis, Luft, Heilung, Schutz, Bann, Natur, Nekromantie) – Zauberrollen und Magiertürme, begrenzte Zauberplätze; Feuerwand, Wirbelsturm, Meteor, Skelette beschwören …
