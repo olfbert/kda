@@ -3550,7 +3550,7 @@ function collideCircle(w, x, z, r) {
 }
 function collideEntities(x, z, r, self) {
   for (const a of ACTORS) {
-    if (a === self || a.dead || a.wid !== world.id || a.ghost) continue;
+    if (a === self || a.dead || a.wid !== world.id || a.ghost || absent(a)) continue;
     const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz), R = r + (a.rad || 0.4);
     if (d < R && d > 1e-6) { x = a.x + dx / d * R; z = a.z + dz / d * R; }
   }
@@ -3634,7 +3634,7 @@ function lookTarget() {
   if (dr) return { kind: 'drop', drop: dr, verb: dr.item.scroll ? 'Lesen' : 'Aufheben', label: dr.item.gold ? fmtMoney(dr.item.gold) : dr.item.potion ? ITEMS[dr.item.potion].name : dr.item.name, col: dr.item.gold || dr.item.potion ? COL.gold : RARITY_COL[dr.item.rarity] };
   let best = null, bd = 99;
   for (const a of ACTORS) {
-    if (a.wid !== world.id || a.dead || a.type !== 'npc' || a.hostile) continue;
+    if (a.wid !== world.id || a.dead || a.type !== 'npc' || a.hostile || absent(a)) continue;
     const d = Math.hypot(a.x - P.x, a.z - P.z); if (d > 3.2) continue;
     const ang = Math.abs(angDiff(bearingTo(a.x, a.z), vb));
     if (ang < 0.3 + 0.35 / Math.max(d, 0.5) && d < bd) { best = a; bd = d; }
@@ -4400,11 +4400,13 @@ function pvpAttack(t, dmg, crit, how) {
   wfloat(t.x, 2.0, t.z, String(dmg), COL.orange);
   clog(`${how || ''}Ihr trefft ${t.name}! (${dmg} SP)`, COL.orange);
 }
+// Bürger, die nachts im Haus sind (unsichtbar), kann man weder anvisieren noch treffen noch anrempeln
+const absent = a => a.type === 'npc' && a.sp && !a.sp.visible;
 function crossTarget(maxD, cone) {
   const vb = viewBearing(); let best = null, bs = 1e9;
   for (const a of ACTORS.concat(ffTargets())) {
     const ff = a.type === 'player' || a.type === 'rmerc';
-    if (a.dead || (!ff && (a.wid !== world.id || (a.type !== 'mob' && a.type !== 'npc')))) continue;
+    if (a.dead || absent(a) || (!ff && (a.wid !== world.id || (a.type !== 'mob' && a.type !== 'npc')))) continue;
     const d = Math.hypot(a.x - P.x, a.z - P.z); if (d > maxD) continue;
     if ((a.alt || 0) > 1.6 && maxD < 5) continue;
     const ang = Math.abs(angDiff(bearingTo(a.x, a.z), vb));
@@ -4594,9 +4596,10 @@ function updateNPC(a, w, dt) {
   if (a.merchant) return merchantStep(a, w, dt);
   // gemütliches Herumlaufen von Zelle zu Zelle
   const night = (w.light ?? 1) < 0.3;
-  const vis = a.guard || a.greis || !night;
+  // nachts sind nur Wachen, Haldor und Auftraggeber draußen (die haben auch Nachtaufträge)
+  const vis = a.guard || a.greis || a.qg || !night;
   a.sp.visible = vis && !a.corpse;
-  if (!vis || a.stationary) { a.walking = false; return false; }
+  if (!vis || a.stationary || (night && a.qg)) { a.walking = false; return false; }
   if (!a.walking) {
     a.timer -= dt;
     if (a.timer <= 0) {
@@ -4976,7 +4979,7 @@ function updateShotsStep(dt) {
     if (s.type !== 'arrow' && Math.random() < 0.6 * Math.min(1, dt * 60)) addFx(TEX.spark, p.x, p.y, p.z, 0.18, 0.35, 0.8, s.type === 'ice' ? [0.6, 0.9, 1] : s.type === 'dark' ? [0.7, 0.3, 1] : null);
     let hitA = null;
     if (!s.visual) for (const a of ACTORS) {
-      if (a.dead || a.wid !== s.wid || (a.type !== 'mob' && a.type !== 'npc')) continue;
+      if (a.dead || a.wid !== s.wid || (a.type !== 'mob' && a.type !== 'npc') || absent(a)) continue;
       if (s.payload.onlyHostile && a.type === 'npc' && !a.hostile) continue;
       if (Math.hypot(a.x - p.x, a.z - p.z) < 0.55 + (a.rad || 0.4) * 0.3 && p.y > -0.1 && p.y < a.h + 0.2) { hitA = a; break; }
     }
