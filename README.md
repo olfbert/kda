@@ -8,7 +8,10 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Steuerung wie in Skyrim/Counter-Strike: WASD, Maus, Echtzeitkampf – auf dem Handy mit Stick und Knöpfen
 - Freie Heldenerschaffung, Stufensystem, Söldner zum Anheuern
 - Offene Welt mit generierten Dörfern und Dungeons, Startstadt Hjaldorf
-- Beute wie in Diablo, Questlog mit Belohnungen, Wildtiere, Kräuter und Nester zum Sammeln
+- Beute wie in Diablo: 30 Waffen- und 40 Ausrüstungstypen in 9 Materialstufen (Holz, Kupfer, Bronze, Eisen, Stahl, Zwergenstahl, Mondsilber …), zufällige Präfixe und Suffixe (»Präzises Stahlschwert des Affen«), 9 Ausrüstungsplätze
+- 36 Klassen-Unikate (Krieger, Barbar, Jäger, Magier) mit eigenen Zaubern, z. B. ein Tarnmantel, der unsichtbar macht
+- Questlog mit Belohnungen, Wildtiere, Kräuter und Nester zum Sammeln
+- Heldenbogen erklärt jede Eigenschaft und jeden Kampfwert
 - Koop für bis zu 4 Spieler per Raum-Code (WebRTC über PeerJS), mit Friendly Fire
 - Fünf Landschaften (Wiese, Blumenwiese, Heide, Steppe, Schneefeld), Hügel, Ruinen, Steinkreise
 
