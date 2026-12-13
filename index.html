@@ -4279,7 +4279,7 @@ const MONSTERS = {
   baer: { name: 'Bär', le: 36, at: 11, pa: 4, tp: [2, 6, 0], rs: 2, ap: 32, money: [0, 0], h: 1.4, speed: 3.4, cd: 1.6, reach: 2.2, sight: 9 },
   trollkoenig: { name: 'Trollkönig', le: 130, at: 14, pa: 8, tp: [3, 6, 4], rs: 4, ap: 300, money: [80, 200], h: 3.2, boss: true, speed: 2.3, cd: 2.2, reach: 2.9, sight: 9 }
 };
-const NPC_STATS = { buerger: { le: 18, at: 8, pa: 5, tp: [1, 6, 1] }, wache: { le: 45, at: 13, pa: 11, tp: [1, 6, 5], rs: 3 }, priester: { le: 20, at: 7, pa: 6, tp: [1, 6, 1] }, greis: { le: 14, at: 6, pa: 4, tp: [1, 6, 0] }, seemann: { le: 24, at: 10, pa: 7, tp: [1, 6, 3] } };
+const NPC_STATS = { buerger: { le: 18, at: 8, pa: 5, tp: [1, 6, 1] }, wache: { le: 160, at: 14, pa: 13, tp: [1, 6, 5], rs: 4 }, haendler: { le: 130, at: 12, pa: 12, tp: [1, 6, 3], rs: 3 }, priester: { le: 20, at: 7, pa: 6, tp: [1, 6, 1] }, greis: { le: 14, at: 6, pa: 4, tp: [1, 6, 0] }, seemann: { le: 24, at: 10, pa: 7, tp: [1, 6, 3] } };
 const ACTORS = [], SHOTS = [], FX = [], WORLD_FLOATS = [], TIMERS = [], DROPS = [];
 const CLOG = [];
 let ACTOR_SEQ = 1, DROP_SEQ = 1;
@@ -4386,7 +4386,7 @@ function spawnNPC(w, typeKey, x, y, o = {}) {
   const lvlBonus = guard ? Math.floor((w.towns[o.town] && w.towns[o.town].level || 1) * 1.5) : 0;
   const a = Object.assign({
     type: 'npc', id: ACTOR_SEQ++, wid: w.id, typeKey, role: def.role, set, sp, cx: x, cy: y, tx: x, ty: y, prog: 1, dir: o.dir ?? 0, timer: Math.random() * 3, walking: false,
-    x: cellX(x), z: cellZ(y), homeX: x, homeY: y, name: o.name || pick(female ? NAMES_F : NAMES_M), le: st.le + lvlBonus * 4, leMax: st.le + lvlBonus * 4, at: st.at + lvlBonus, pa: st.pa + lvlBonus, rs: st.rs || 1, tp: [st.tp[0], st.tp[1], st.tp[2] + Math.floor(lvlBonus / 2)],
+    x: cellX(x), z: cellZ(y), homeX: x, homeY: y, name: o.name || pick(female ? NAMES_F : NAMES_M), le: st.le + lvlBonus * 10, leMax: st.le + lvlBonus * 10, at: st.at + lvlBonus, pa: st.pa + lvlBonus, rs: st.rs || 1, tp: [st.tp[0], st.tp[1], st.tp[2] + Math.floor(lvlBonus / 2)],
     cd: guard ? 1.4 : 1.6, cdT: 1, reach: 2.0, speed: guard ? 3.9 : 3.1, h: 1.9, guard, fighter: guard || ['krieger', 'fischer', 'seemann'].includes(typeKey) || def.role === 'seemann', hostileTo: {}, flee: 0, dead: 0, flash: 0, lunge: 0, sleep: 0, rad: 0.4
   }, o);
   a.homeTownId = o.town;
@@ -8839,7 +8839,7 @@ function merchantDirector(w, players) {
 }
 function spawnMerchant(w, x, y) {
   const a = spawnNPC(w, 'wanderhaendler', x, y, { merchant: true, title: 'Wanderhändler', from: pick(MERCHANT_FROM) });
-  a.homeTownId = undefined; a.speed = 2.6;
+  a.homeTownId = undefined; a.speed = 2.6; a.fighter = true;
   return a;
 }
 
@@ -9348,6 +9348,7 @@ function findFoeActor(a, w, r) {
 const nearLocal = (o, r = 32) => o.wid === world.id && Math.abs(o.x - P.x) < r && Math.abs(o.z - P.z) < r;
 // ein Monster/Bürger schlägt ein anderes
 function strikeActor(a, b) {
+  if (a.type === 'npc' && b.type === 'npc') { a.foeA = null; return; }   // Bürger, Wachen und Händler kämpfen nie gegeneinander
   a.lunge = 1; a.heading = Math.atan2(b.x - a.x, b.z - a.z);
   const r = W(20), crit = r === 1, see = nearLocal(b);
   if (r === 20 || (!crit && r > (a.at || 10))) { if (see && Math.random() < 0.4) SFX.miss(); return; }
@@ -9362,9 +9363,10 @@ function strikeActor(a, b) {
 }
 // Wachen der Stadt eilen herbei, wenn Bürger angegriffen werden
 function alarmGuards(victim, foe) {
+  if (foe.type === 'npc') return;
   for (const o of victim.homeTownId !== undefined ? (WORLDS[victim.wid].towns[victim.homeTownId].npcs || []) : ACTORS) {
     if (o.type !== 'npc' || !o.guard || o.dead || o.foeA) continue;
-    if (Math.hypot(o.x - foe.x, o.z - foe.z) < 45) o.foeA = foe;
+    if (Math.hypot(o.x - foe.x, o.z - foe.z) < (victim.merchant ? 70 : 45)) o.foeA = foe;
   }
 }
 function killByActor(b, k) {
@@ -9379,7 +9381,7 @@ function killByActor(b, k) {
 function fightActor(a, w, dt) {
   const f = a.foeA;
   const done = () => { a.foeA = null; a.shoutT = 0; if (a.type === 'npc') { backToGrid(a); if (a.postX !== undefined) a.toPost = true; } return false; };
-  if (!f || f.dead || f.removed || f.wid !== a.wid || absent(f) || f.inside) return done();
+  if (!f || f.dead || f.removed || f.wid !== a.wid || absent(f) || f.inside || (a.type === 'npc' && f.type === 'npc')) return done();
   const d = Math.hypot(f.x - a.x, f.z - a.z);
   if (d > 40) return done();
   a.cdT -= dt;
@@ -9406,7 +9408,7 @@ function npcFeud(a, w, dt) {
   a.feudT = (a.feudT ?? Math.random() * 0.5) - dt;
   if (a.feudT <= 0) {
     a.feudT = 0.5;
-    if (!a.foeA && (a.guard || a.fighter)) {
+    if (!a.foeA && (a.guard || (a.fighter && !a.merchant))) {
       const t = w.towns[a.homeTownId], r = a.guard ? 24 : 9;
       // Wachen bemerken Monster in ihrer Stadt auch ohne freie Sicht (Rufe, Glocken …)
       const m = findHostileMob(a, w, a.guard ? 34 : r, a.guard ? t : null);
@@ -9414,7 +9416,7 @@ function npcFeud(a, w, dt) {
         a.foeA = m; if (a.guard) alarmGuards(a, m);
         if (a.guard && nearLocal(a) && !a.shoutT) { a.shoutT = 1; wfloat(a.x, 2.3, a.z, pick(['Zu den Waffen!', 'Für die Stadt!', 'Haltet sie auf!']), COL.orange); }
       }
-    } else if (!a.foeA && !a.guard && !a.fighter && !(a.flee > 0)) {
+    } else if (!a.foeA && !a.guard && !a.fighter && !a.merchant && !(a.flee > 0)) {
       const m = findHostileMob(a, w, 8); if (m) { a.flee = 8; a.fleeFrom = { x: m.x, z: m.z }; }
     }
   }
@@ -9427,7 +9429,9 @@ function findHostileMob(a, w, r, town) {
     const dx = o.x - a.x, dz = o.z - a.z; if (Math.abs(dx) > bd || Math.abs(dz) > bd) continue;
     const d = Math.hypot(dx, dz); if (d >= bd) continue;
     const inTown = town && w.townAt(Math.round(o.x / CELL), Math.round(o.z / CELL)) === town;
-    if ((inTown || d < 14) && (inTown || los(w, a.x, a.z, o.x, o.z))) { bd = d; best = o; }
+    // Wachen eilen auch zu Hilfe, wenn ein Monster einen Händler oder Bürger angreift
+    const helping = town && o.foeA && o.foeA.type === 'npc' && d < 45;
+    if ((inTown || helping || d < 14) && (inTown || helping || los(w, a.x, a.z, o.x, o.z))) { bd = d; best = o; }
   }
   return best;
 }
