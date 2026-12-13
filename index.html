@@ -3992,6 +3992,7 @@ function shopMenu(b) {
     label: `${ITEMS[k].name} (${fmtMoney(rabattPrice(ITEMS[k].price))}) – habt ${G.items[k] || 0}`,
     fn: () => { if (pay(rabattPrice(ITEMS[k].price))) { addItem(k); flash(`${ITEMS[k].name} gekauft.`); } shopMenu(b); } }))
     .concat(toolOptions(() => shopMenu(b)))
+    .concat([{ label: `Lieferaufträge${liefData().active.some(j => j.to === b.town) ? ' – ✓ Ladung für hier!' : ''}`, fn: () => liefMenu(b, () => shopMenu(b)) }])
     .concat([{ label: 'Schmuck und Umhänge ansehen', fn: () => { G.interior = null; openTrade(b.name, getStock(b, 'kraemer'), 'Schmuck, Umhänge'); } },
       { label: `Felle, Kräuter, Holz verkaufen (${fmtMoney(matSaleValue())})`, fn: () => { const v = sellMats(); say(v ? `Der Krämer zählt die Münzen ab: ${fmtMoney(v)}. (Was eure Quests noch brauchen, behaltet ihr.)` : 'Ihr habt nichts, was der Krämer kaufen würde – oder eure Quests brauchen es noch.', { title: b.name }); if (v) SFX.coin(); shopMenu(b); } },
       { label: 'Verlassen', fn: leaveBuilding }]), { title: b.name });
@@ -5175,10 +5176,13 @@ function hotbarList() {
   for (const k of (G.st && G.st.ispells) || []) L.push({ ispell: k, label: ISPELLS[k].name });
   L.push({ item: 'heiltrank', label: 'Heiltrank' });
   L.push({ item: 'zaubertrank', label: 'Zaubertr.' });
+  // Gesammeltes zum Essen
+  for (const k of ['einbeere', 'pilz']) if (G.pc.mats[k] > 0) L.push({ food: k, label: MATS[k].name });
   return L.slice(0, 9);
 }
 function hotbarState(s) {
   if (s.item) return { ok: hasItem(s.item), info: 'x' + (G.items[s.item] || 0) };
+  if (s.food) return { ok: (G.pc.mats[s.food] || 0) > 0, info: 'x' + (G.pc.mats[s.food] || 0) };
   if (s.ispell) { const r = Math.max(0, ((G.icd || {})[s.ispell] || 0) - TIME); return { ok: !G.pc.down && r <= 0, info: r > 0 ? String(Math.ceil(r)) : '', cd: r, cdMax: ISPELLS[s.ispell].cd }; }
   const sp = SPELLS[s.spell], scd = Math.max(0, ((G.scd || {})[s.spell] || 0) - TIME);
   return { ok: !G.pc.down && G.pc.ae >= sp.ae && G.pc.cd <= 0 && scd <= 0, info: scd > 0 ? String(Math.ceil(scd)) : String(sp.ae), cd: scd > 0 ? scd : G.pc.cd, cdMax: scd > 0 ? sp.cd : undefined };
@@ -5186,6 +5190,7 @@ function hotbarState(s) {
 function useHotbar(i) {
   if (G.mode !== 'game' || G.dlg.length || G.interior || G.pc.down) return;
   const s = hotbarList()[i]; if (!s) return;
+  if (s.food) { eatFood(s.food); return; }
   if (s.item) {
     let h;
     if (s.item === 'heiltrank') h = partyList().slice().sort((a, b) => (a.down ? -1 : a.le / (a === G.pc ? G.st.leMax : a.leMax)) - (b.down ? -1 : b.le / (b === G.pc ? G.st.leMax : b.leMax)))[0];
@@ -6550,6 +6555,7 @@ function questTargets() {
     const s = giverSpot(key); if (!s) continue;
     out.push({ x: s.wx, z: s.wz, ch: m === 'g' ? '?' : m, col: m === 'g' ? COL.grey : COL.gold, done: m === '?' });
   }
+  out.push(...liefTargets());
   for (const id of activeQuests()) {
     if (questComplete(id)) continue;
     for (const o of QDEFS[id].obj) if (o.t === 'boss') { const e = OW.entrances.find(e => 'd' + e.id === o.dun); if (e) out.push({ x: cellX(e.x), z: cellZ(e.y), ch: '▼', col: COL.orange, dun: true }); }
@@ -6565,6 +6571,7 @@ function drawQuestTracker(top) {
   const entries = [];
   const mq = mainQuestEntry();
   if (!mq.done) entries.push({ title: mq.title, col: mq.complete ? COL.gold : '#f0c060', lines: mq.lines.map(t => ({ t: t.replace('• ', '- '), col: COL.text })) });
+  for (const j of liefData().active) entries.push({ title: `Lieferung: ${j.cargo}`, col: COL.cyan, lines: [{ t: `- nach ${townLabel(j.to)} (Krämer)`, col: COL.text }] });
   for (const id of activeQuests()) {
     const q = QDEFS[id], st = qst(id), c = questComplete(id);
     entries.push({ title: (c ? '? ' : '') + q.title, col: c ? COL.gold : '#f0c060', lines: c ? [{ t: `- Zurück zu ${GIVERS[q.giver].short || GIVERS[q.giver].name}`, col: COL.green }] : q.obj.map((o, i) => { const p = objProgress(q, st, i); return { t: `- ${objLabel(o)}: ${p}/${o.n}`, col: p >= o.n ? COL.green : COL.text }; }) });
@@ -6601,6 +6608,7 @@ function drawQuestTracker(top) {
 function drawQuests() {
   ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190); screenTabs('quests');
   qInit();
+  const LD = liefData();
   const mq = mainQuestEntry();
   const ng = heroGems().length, opened = (G.pc.maxTier || 1) > (G.flags.tier || 1);
   const list = [{ id: 'gems', title: 'Fünf Edelsteine', mark: opened ? '•' : ng >= 5 ? '?' : '◆', done: opened }];
@@ -6608,6 +6616,8 @@ function drawQuests() {
   for (const id of activeQuests()) list.push({ id, title: QDEFS[id].title, mark: questComplete(id) ? '?' : '!' });
   const fin = QORDER.filter(id => qst(id) && qst(id).s === 'fin');
   for (const id of fin) list.push({ id, title: QDEFS[id].title, mark: '•', done: true });
+  for (const j of LD.active) list.push({ id: 'lf:' + j.id, title: `→ ${j.cargo}`, mark: '◇', lief: j });
+  for (const j of LD.done) list.push({ id: 'lf:' + j.id, title: `→ ${j.cargo}`, mark: '•', done: true, lief: j });
   // offene oben, darunter »Abgeschlossen«
   const open = list.filter(e => !e.done), done = list.filter(e => e.done);
   const rows = [{ hdr: `Offen (${open.length})` }, ...open];
@@ -6636,7 +6646,17 @@ function drawQuests() {
   // Details
   const x0 = 128, cpl = 30;
   let y = 22;
-  if (G.qsel === 'gems') {
+  const selL = list.find(e => e.id === G.qsel && e.lief);
+  if (selL) {
+    const j = selL.lief, from = OW.towns[j.from], to = OW.towns[j.to];
+    drawText(`Lieferung: ${j.cargo}`.slice(0, cpl), x0, y, INKR, null); y += 10;
+    drawText(`Von ${from ? from.name : '?'}`.slice(0, cpl), x0, y, INKL, null); y += 12;
+    for (const l of wrapText(`Bringt die Ladung zum Handelshaus (Krämer) in ${to ? to.name : '?'}${from && to ? `, ${compassFrom(from, to)} von ${from.name}` : ''}. Das Ziel ist auf der Karte als ◇ markiert.`, cpl)) { drawText(l, x0, y, INK, null); y += 9; }
+    y += 3;
+    for (const l of wrapText(`Lohn: ${fmtMoney(j.money)}, ${j.ap} AP`, cpl)) { drawText(l, x0, y, '#6a4a10', null); y += 9; }
+    if (selL.done) drawText('Abgeliefert.', x0, 172, '#206020', null);
+    else button(258, 182, 52, 12, 'Aufgeben', () => { dropJob(j.id); SFX.blip(); });
+  } else if (G.qsel === 'gems') {
     drawText('Die fünf Edelsteine', x0, y, INKR, null); y += 10;
     drawText(`Weltstufe ${G.flags.tier || 1}: ${tierName(G.flags.tier || 1)}`, x0, y, INKL, null); y += 12;
     for (const l of wrapText('Fünf Verliese dieser Welt bergen je einen Edelstein, bewacht von ihrem Herrn (auf der Karte ◆). Mit allen fünf öffnet ihr im Schwarzen Turm im Norden das Portal zur nächsten, gefährlicheren Welt.', cpl).slice(0, 7)) { drawText(l, x0, y, INK, null); y += 9; }
@@ -6843,7 +6863,7 @@ function drawMoney(x, y, h, max = 3) {
   }
   return x;
 }
-function slotIcon(e) { return e.spell ? BAR_ICONS[e.spell] : e.ispell ? BAR_ICONS['i_' + e.ispell] : iconCanvas(e.item); }
+function slotIcon(e) { if (e.food) { foodIcons(); return ICON_CACHE[e.food]; } return e.spell ? BAR_ICONS[e.spell] : e.ispell ? BAR_ICONS['i_' + e.ispell] : iconCanvas(e.item); }
 const BAR_BTNS = [
   { label: 'Inventar', icon: 'bag', key: 'I', fn: () => openScreen('inv') },
   { label: 'Held', icon: 'hero', key: 'C', fn: () => openScreen('sheet'), hi: () => G.pc.attrPts > 0 },
@@ -6930,10 +6950,10 @@ function drawBar() {
       ctx.drawImage(slotIcon(e), sl.x + ((S - 12 * sc) >> 1), sl.y + ((S - 12 * sc) >> 1), 12 * sc, 12 * sc);
       if ((e.spell || e.ispell) && st.cd > 0) fillR(sl.x + 1, sl.y + 1, S - 2, Math.round((S - 2) * clamp(st.cd / (st.cdMax || Math.max(0.5, G.st.cd)), 0, 1)), 'rgba(0,0,0,0.6)');
       if (!st.ok) fillR(sl.x + 1, sl.y + 1, S - 2, S - 2, 'rgba(0,0,0,0.5)');
-      drawText(st.info, sl.x + S - 1 - textW(st.info), sl.y + S - 9, e.item ? COL.white : e.ispell ? '#f0c060' : '#a0c0ff');
+      drawText(st.info, sl.x + S - 1 - textW(st.info), sl.y + S - 9, e.item || e.food ? COL.white : e.ispell ? '#f0c060' : '#a0c0ff');
       if (e.ispell) { fillR(sl.x, sl.y, S, 1, '#c08030'); fillR(sl.x, sl.y + S - 1, S, 1, '#c08030'); }
       if (!lock) hit(sl.x, sl.y, S, S, () => useHotbar(i));
-      if (hov) tipSlot = { sl, text: e.spell ? `${SPELLS[e.spell].name} (${SPELLS[e.spell].ae} AE, Rang ${G.pc.spells[e.spell]}): ${SPELLS[e.spell].desc}` : e.ispell ? `${ISPELLS[e.ispell].name} (Gegenstand, alle ${ISPELLS[e.ispell].cd} Sek.): ${ISPELLS[e.ispell].desc}` : `${ITEMS[e.item].name}: ${ITEMS[e.item].desc}` };
+      if (hov) tipSlot = { sl, text: e.spell ? `${SPELLS[e.spell].name} (${SPELLS[e.spell].ae} AE, Rang ${G.pc.spells[e.spell]}): ${SPELLS[e.spell].desc}` : e.ispell ? `${ISPELLS[e.ispell].name} (Gegenstand, alle ${ISPELLS[e.ispell].cd} Sek.): ${ISPELLS[e.ispell].desc}` : e.food ? `${MATS[e.food].name} essen: heilt ein wenig LE (weniger als ein Heiltrank)` : `${ITEMS[e.item].name}: ${ITEMS[e.item].desc}` };
     } else if (i === hb.length && !lock) {
       hit(sl.x, sl.y, S, S, () => { openScreen('skills'); G.skillTab = 'zauber'; });
       if (hov) tipSlot = { sl, text: 'Zauberbuch (K): Zauber auf freie Plätze legen' };
@@ -8221,7 +8241,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   createHero, createWorld, enterHeroWorld, heroList, worldList, openWorlds, openHeroes, loadHero, saveHero,
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
-  syncCamera, applyHit, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  syncCamera, applyHit, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -9878,6 +9898,108 @@ function drawGroupHUD() {
     const p = r.leMax ? clamp(r.le / r.leMax, 0, 1) : 0;
     fillR(x + 2, y + 8, 56, 2, '#300'); fillR(x + 2, y + 8, Math.round(56 * p), 2, leP(p));
   });
+}
+
+// ============================================================
+//  Essen aus dem Beutel: Pilze und Einbeeren heilen ein wenig.
+//  Lieferaufträge: Waren von einer Stadt in eine andere bringen.
+// ============================================================
+const FOOD = { pilz: { le: [1, 3, 1], name: 'Pilz', verb: 'esst einen Pilz' }, einbeere: { le: [1, 4, 2], name: 'Einbeere', verb: 'esst eine Einbeere' } };
+function foodIcons() {
+  if (ICON_CACHE.pilz) return;
+  let p = new Pix(12, 12);
+  p.rect(5, 6, 2, 5, [230, 220, 200]); p.ellipse(6, 5, 4.5, 2.6, [190, 50, 40]); p.set(4, 4, [250, 250, 240]); p.set(7, 3, [250, 250, 240]); p.set(8, 5, [250, 250, 240]);
+  ICON_CACHE.pilz = p.outline([20, 12, 8]).done();
+  p = new Pix(12, 12);
+  p.line(6, 1, 6, 4, [80, 120, 50]); p.ellipse(8, 3, 2, 1, [90, 150, 60]);
+  for (const [x, y] of [[4, 6], [7, 6], [5, 8.5], [8, 9], [3, 9]]) { p.ellipse(x, y, 1.8, 1.8, [150, 40, 160]); p.set(Math.round(x) - 1, Math.round(y) - 1, [220, 160, 230]); }
+  ICON_CACHE.einbeere = p.outline([20, 12, 8]).done();
+}
+// essen: wenig LE, kurze Pause zwischen zwei Bissen
+function eatFood(k) {
+  const f = FOOD[k]; if (!f) return;
+  if (!(G.pc.mats[k] > 0)) { flash(`Keine ${MATS[k].pl} mehr im Beutel.`); return; }
+  if (G.pc.le >= G.st.leMax) { flash('Ihr seid nicht hungrig – eure LE ist voll.'); return; }
+  if ((G.eatT || 0) > TIME) { flash('Erst einmal kauen …'); return; }
+  G.eatT = TIME + 1.2;
+  G.pc.mats[k]--;
+  const v = roll(f.le[0], f.le[1], f.le[2]);
+  G.pc.le = Math.min(G.st.leMax, G.pc.le + v);
+  toast(`Ihr ${f.verb}: +${v} LE`, COL.green, 2); hfloat(G.pc, '+' + v, COL.green); SFX.select();
+}
+
+// ---------- Lieferaufträge ----------
+const CARGO = [
+  { n: 'Kiste Tuch', w: 1 }, { n: 'Fass Met', w: 1.2 }, { n: 'Sack Salz', w: 0.9 }, { n: 'Ballen Wolle', w: 0.9 }, { n: 'Kiste Werkzeug', w: 1.1 },
+  { n: 'Beutel Gewürze', w: 1.4 }, { n: 'Bündel Pelze', w: 1.2 }, { n: 'Fass Heringe', w: 1 }, { n: 'Kiste Kerzen', w: 0.8 }, { n: 'Fass Bier', w: 1 },
+  { n: 'Sack Mehl', w: 0.8 }, { n: 'Kiste Tonkrüge', w: 1.1 }, { n: 'Bündel Pfeile', w: 1.2 }, { n: 'Versiegelter Brief', w: 1.6 }
+];
+const LIEF_MAX = 3;
+function liefData() {
+  const s = G.seed || 0; G.pc.lief = G.pc.lief || {};
+  return (G.pc.lief[s] = G.pc.lief[s] || { active: [], done: [], n: 0 });
+}
+const townDist = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+// Angebote eines Handelshauses: wechseln jeden Tag
+function liefOffers(t) {
+  const day = Math.floor(G.time / 1440), R = mulberry32((G.seed || 1) * 31 + t.id * 977 + day * 13);
+  const others = OW.towns.filter(o => o !== t).sort((a, b) => townDist(t, a) - townDist(t, b));
+  if (!others.length) return [];
+  const pickT = [others[Math.floor(R() * Math.min(3, others.length))], others[Math.min(others.length - 1, 3 + Math.floor(R() * 4))], others[Math.floor(R() * others.length)]];
+  const D = liefData(), out = [];
+  pickT.forEach((to, i) => {
+    const c = CARGO[Math.floor(R() * CARGO.length)], dist = townDist(t, to);
+    const key = `${day}:${t.id}:${i}`;
+    if (D.active.some(x => x.key === key) || D.done.some(x => x.key === key)) return;
+    const money = Math.round((40 + dist * 3.2) * c.w * tierMul()), ap = Math.round((15 + dist * 0.45) * (1 + 0.2 * (G.pc.level - 1)) * tierMul());
+    out.push({ key, cargo: c.n, from: t.id, to: to.id, money, ap, dist: Math.round(dist * CELL) });
+  });
+  return out;
+}
+function townLabel(id) { const t = OW.towns[id]; return t ? t.name : '?'; }
+function compassFrom(a, b) { return compassWord(b.cx - a.cx, b.cy - a.cy); }
+// im Handelshaus (Krämer/Kontor): Aufträge annehmen und abgeben
+function liefMenu(b, back) {
+  const t = townOf(b), D = liefData(), opts = [];
+  // abgeben
+  for (const j of D.active.filter(j => j.to === t.id)) opts.push({ label: `✓ Abgeben: ${j.cargo} aus ${townLabel(j.from)} (+${fmtMoney(j.money)})`, fn: () => { deliverJob(j); liefMenu(b, back); } });
+  const offers = liefOffers(t);
+  for (const o of offers) {
+    const to = OW.towns[o.to];
+    opts.push({ label: `${o.cargo} nach ${to.name} (${compassFrom(t, to)}, ${o.dist} Schritt) – ${fmtMoney(o.money)}`, fn: () => {
+      if (D.active.length >= LIEF_MAX) { say(`Ihr tragt schon ${LIEF_MAX} Ladungen. Liefert erst etwas ab.`, { title: b.name, onClose: () => liefMenu(b, back) }); return; }
+      D.active.push(Object.assign({ id: 'lf' + (++D.n) }, o));
+      revealTown(to);
+      say(`»${o.cargo} für das Handelshaus in ${to.name}. Liegt ${compassFrom(t, to)} von hier, etwa ${o.dist} Schritt. Dort zahlt man euch ${fmtMoney(o.money)}.«\n\n(Das Ziel ist auf der Karte und am Kompass markiert.)`, { title: 'Lieferauftrag', onClose: () => liefMenu(b, back) });
+      SFX.select(); saveHero();
+    } });
+  }
+  if (!offers.length && !opts.length) opts.push({ label: 'Heute gibt es keine Aufträge mehr', fn: () => liefMenu(b, back) });
+  opts.push({ label: 'Zurück', fn: back });
+  ask(`Der Handelsvorsteher blättert in seinem Buch. »Ladungen, die in andere Städte müssen. Ihr bekommt euren Lohn am Ziel.«\nIhr tragt ${D.active.length}/${LIEF_MAX} Ladungen.`, opts, { title: `${b.name}: Lieferaufträge`, cancel: opts.length - 1 });
+}
+function revealTown(t) {
+  const ex = overExplored();
+  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const x = t.cx + dx, y = t.cy + dy; if (x >= 0 && y >= 0 && x < OW.W && y < OW.H) ex[y * OW.W + x] = 1; }
+}
+function deliverJob(j) {
+  const D = liefData();
+  D.active = D.active.filter(x => x !== j);
+  D.done.unshift({ key: j.key, id: j.id, cargo: j.cargo, from: j.from, to: j.to, money: j.money, ap: j.ap }); if (D.done.length > 12) D.done.length = 12;
+  G.money += j.money; gainAP(j.ap);
+  toast(`Lieferung abgegeben: +${fmtMoney(j.money)}, +${j.ap} AP`, COL.gold, 4); SFX.coin();
+  saveHero();
+}
+function dropJob(id) { const D = liefData(); D.active = D.active.filter(x => x.id !== id); saveHero(); }
+// Ziel auf Karte und Kompass: das Handelshaus der Zielstadt
+function liefTargets() {
+  if (!G.pc || !OW) return [];
+  return liefData().active.map(j => {
+    const t = OW.towns[j.to]; if (!t) return null;
+    const b = (OW.buildings || []).find(x => x.town === t.id && x.type === 'kraemer');
+    const c = b ? b.door : { x: t.cx, y: t.cy };
+    return { x: cellX(c.x), z: cellZ(c.y), ch: '◇', col: COL.cyan, lief: j };
+  }).filter(Boolean);
 }
 
 </script>
