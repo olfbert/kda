@@ -7269,6 +7269,7 @@ function openMenu() {
     { label: `VGA-Dithering: ${G.dither ? 'an' : 'aus'}`, fn: () => { G.dither = !G.dither; openMenu(); } },
     { label: 'Steuerung', fn: () => say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung' }) },
     { label: 'Spritesheet (NPCs bemalen)', fn: () => sheetMenu() },
+    { label: 'Spielstände exportieren / importieren', fn: () => savesMenu(() => openMenu()) },
     { label: 'Zum Titelbild', fn: () => { saveGame(true); if (NET.role !== 'solo') NET.leave(); G.mode = 'title'; G.titleSel = 0; playMusic('town'); } }
   ], { title: 'Menü', cancel: 0 });
 }
@@ -7773,13 +7774,14 @@ function drawTitleMenu(t) {
   const items = [[hs.length ? `Weiterspielen (${hs[0].name.slice(0, 10)})` : 'Weiterspielen', () => { if (!loadGame()) flash('Noch kein Held vorhanden.'); }, !hs.length],
     ['Held wählen / erschaffen', () => { G.joinIntent = false; hs.length ? openHeroes() : startCreation(); }],
     ['Mitspielen (Raum-Code)', () => { G.joinIntent = true; hs.length ? openHeroes() : startCreation(); }],
+    ['Spielstände (Datei)', () => savesMenu()],
     ['Steuerung', () => { G.showControls = !G.showControls; }]];
   items.forEach(([label, fn, dis], i) => {
-    const y = 94 + i * 17, sel = (G.titleSel || 0) === i;
+    const y = 92 + i * 15, sel = (G.titleSel || 0) === i;
     if (over(90, y - 2, 140, 14)) G.titleSel = i;
     fillR(90, y - 2, 140, 14, sel ? 'rgba(90,60,24,0.9)' : 'rgba(20,12,8,0.8)'); bevel(90, y - 2, 140, 14, sel);
     drawTextC(label, 160, y + 1, dis ? COL.dgrey : sel ? COL.hi : COL.text);
-    if (!dis) hit(90, y - 2, 140, 14, () => { audioInit(); SFX.select(); fn(); });
+    if (!dis && !G.dlg.length) hit(90, y - 2, 140, 14, () => { audioInit(); SFX.select(); fn(); });
   });
   G.titleItems = items;
   if (G.showControls) {
@@ -7927,7 +7929,7 @@ function updateSmoke(w, dt, t) {
 let TIME = 0;
 function draw() {
   HITS = []; G.tip = null;
-  if (G.mode === 'title' || G.mode === 'connecting') { drawTitle(TIME); return; }
+  if (G.mode === 'title' || G.mode === 'connecting') { drawTitle(TIME); if (G.dlg.length && G.mode === 'title') drawDialog(); return; }
   if (G.mode === 'heroes') { drawTitle(TIME, drawHeroSelect); return; }
   if (G.mode === 'worlds') { drawTitle(TIME, drawWorldSelect); return; }
   if (G.mode === 'create') { inPanel(drawCreate); return; }
@@ -8054,7 +8056,7 @@ function keyDown(code, repeat = false) {
   const enter = code === 'Enter' || code === 'NumpadEnter' || code === 'Space';
   const esc = code === 'Escape' || code === 'Backspace';
   if (G.mode === 'heroes' || G.mode === 'worlds') { if (esc) G.mode = G.mode === 'worlds' ? 'heroes' : 'title'; return; }
-  if (G.mode === 'title') {
+  if (G.mode === 'title' && !G.dlg.length) {
     if (G.showControls) { G.showControls = false; return; }
     const items = G.titleItems || [];
     if (code === 'ArrowUp' || code === 'KeyW') G.titleSel = ((G.titleSel || 0) + items.length - 1) % items.length;
@@ -8157,7 +8159,7 @@ document.addEventListener('pointerdown', e => {
   e.preventDefault(); audioInit();
   const p = toScreen(e);
   MOUSE.x = p.x; MOUSE.y = p.y;
-  if (!canControl()) { draw(); if (p.inside && !hitTest(p) && G.mode === 'title') keyDown('Enter'); return; }
+  if (!canControl()) { draw(); if (p.inside && !hitTest(p) && G.mode === 'title' && !G.dlg.length) keyDown('Enter'); return; }
   if (p.inside) { draw(); if (hitTest(p)) return; }
   if (e.clientX < innerWidth * 0.42 && !Object.values(TOUCHES).some(t => t.type === 'joy')) {
     TOUCHES[e.pointerId] = { type: 'joy', ox: e.clientX, oy: e.clientY };
@@ -8241,7 +8243,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   createHero, createWorld, enterHeroWorld, heroList, worldList, openWorlds, openHeroes, loadHero, saveHero,
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
-  syncCamera, applyHit, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -10000,6 +10002,104 @@ function liefTargets() {
     const c = b ? b.door : { x: t.cx, y: t.cy };
     return { x: cellX(c.x), z: cellZ(c.y), ch: '◇', col: COL.cyan, lief: j };
   }).filter(Boolean);
+}
+
+// ============================================================
+//  Spielstände exportieren und importieren (JSON-Datei):
+//  Helden und Welten sichern, auf ein anderes Gerät mitnehmen.
+//  Aufbau bewusst einfach, damit ein späterer Server ihn übernehmen kann.
+// ============================================================
+const SAVE_FORMAT = 'klinge-der-ahnen-spielstand';
+function dateStamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+function safeName(s) { return String(s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Held'; }
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  if (isTouchUI()) {
+    sheetOverlay(`»${name}« ist bereit.`, () => { const a = document.createElement('a'); a.className = 'ob'; a.href = url; a.download = name; a.textContent = 'Herunterladen'; a.onclick = () => setTimeout(closeSheetOverlay, 300); return a; });
+    return;
+  }
+  const a = document.createElement('a'); a.download = name; a.href = url;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+// heroId: nur diesen Helden (mit den Welten, in denen er gespielt hat); sonst alles
+function exportSaves(heroId) {
+  if (G.pc && G.mode !== 'title' && NET.role !== 'client') saveGame(true); else if (G.pc && G.heroId) saveHero();
+  let heroes = loadList(HERO_KEY), worlds = loadList(WORLD_KEY);
+  if (heroId) {
+    heroes = heroes.filter(h => h.id === heroId);
+    const seeds = new Set(Object.keys((heroes[0] && heroes[0].pc && heroes[0].pc.qw) || {}).map(Number));
+    worlds = worlds.filter(w => w.hero === heroId || seeds.has(w.seed));
+  }
+  if (!heroes.length && !worlds.length) { say('Es gibt noch nichts zu sichern.', { title: 'Spielstände' }); return; }
+  const data = { format: SAVE_FORMAT, version: 1, exported: new Date().toISOString(), game: 'Die Klinge der Ahnen', heroes, worlds };
+  const name = heroId && heroes[0] ? `Klinge der Ahnen ${safeName(heroes[0].name)} ${dateStamp()}.json` : `Klinge der Ahnen Spielstaende ${dateStamp()}.json`;
+  downloadBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
+  toast(`${heroes.length} Held(en), ${worlds.length} Welt(en) exportiert.`, COL.cyan, 4);
+}
+function pickSaveFile() {
+  const mkInput = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json,text/plain'; inp.onchange = () => { const f = inp.files && inp.files[0]; closeSheetOverlay(); readSaveFile(f); }; return inp; };
+  if (isTouchUI()) {
+    sheetOverlay('Spielstand-Datei (.json) auswählen.', () => { const l = document.createElement('label'); l.className = 'ob'; l.textContent = 'Datei auswählen…'; l.appendChild(mkInput()); return l; });
+    return;
+  }
+  const inp = mkInput(); inp.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(inp);
+  inp.addEventListener('change', () => inp.remove()); inp.click();
+}
+function readSaveFile(f) {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    let data = null;
+    try { data = JSON.parse(rd.result); } catch (e) { }
+    if (!data || data.format !== SAVE_FORMAT || !Array.isArray(data.heroes) || !Array.isArray(data.worlds)) { say('Das ist keine Spielstand-Datei von »Die Klinge der Ahnen«.', { title: 'Spielstände' }); return; }
+    askImport(data);
+  };
+  rd.onerror = () => say('Die Datei konnte nicht gelesen werden.', { title: 'Spielstände' });
+  rd.readAsText(f);
+}
+function askImport(data) {
+  const H = loadList(HERO_KEY), W = loadList(WORLD_KEY);
+  const sameH = data.heroes.filter(h => H.some(x => x.id === h.id)).length, sameW = data.worlds.filter(w => W.some(x => x.id === w.id)).length;
+  const when = data.exported ? new Date(data.exported).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?';
+  const names = data.heroes.map(h => `${h.name} (St. ${(h.pc && h.pc.level) || '?'})`).slice(0, 6).join(', ');
+  ask(`Spielstand vom ${when}:\n${data.heroes.length} Held(en): ${names || '–'}\n${data.worlds.length} Welt(en).${sameH + sameW ? `\n\n${sameH} Held(en) und ${sameW} Welt(en) gibt es hier schon.` : ''}`, [
+    { label: 'Hinzufügen – bei gleichen den neueren behalten', fn: () => doImport(data, 'merge') },
+    { label: 'Hinzufügen – vorhandene immer überschreiben', fn: () => doImport(data, 'overwrite') },
+    { label: 'Als Kopie hinzufügen (nichts überschreiben)', fn: () => doImport(data, 'copy') },
+    { label: 'Abbrechen', fn: () => { } }], { title: 'Spielstand importieren', cancel: 3 });
+}
+function doImport(data, mode) {
+  const H = loadList(HERO_KEY), W = loadList(WORLD_KEY);
+  let nh = 0, nw = 0, skipped = 0;
+  const idMap = {};
+  for (const w of data.worlds) {
+    const i = W.findIndex(x => x.id === w.id);
+    if (mode === 'copy' && i >= 0) { const c = Object.assign({}, w, { id: newId(), name: w.name + ' (Kopie)' }); idMap[w.id] = c.id; W.push(c); nw++; continue; }
+    if (i < 0) { W.push(w); nw++; }
+    else if (mode === 'overwrite' || (w.played || 0) > (W[i].played || 0)) { W[i] = w; nw++; } else skipped++;
+  }
+  for (const h of data.heroes) {
+    const i = H.findIndex(x => x.id === h.id);
+    if (mode === 'copy' && i >= 0) { const c = Object.assign({}, h, { id: newId(), name: h.name + ' (Kopie)' }); H.push(c); nh++; continue; }
+    if (i < 0) { H.push(h); nh++; }
+    else if (mode === 'overwrite' || (h.saved || 0) > (H[i].saved || 0)) {
+      if (h.id === G.heroId && G.mode !== 'title') { skipped++; continue; }   // den gerade gespielten Helden nicht unter den Füßen wegziehen
+      H[i] = h; nh++;
+    } else skipped++;
+  }
+  const ok = saveList(WORLD_KEY, W) && saveList(HERO_KEY, H);
+  if (!ok) { say('Der Speicher dieses Browsers ist voll – der Import hat nicht geklappt. Löscht alte Welten oder Helden und versucht es noch einmal.', { title: 'Spielstände' }); return; }
+  SFX.coin();
+  say(`Importiert: ${nh} Held(en), ${nw} Welt(en).${skipped ? `\n${skipped} übersprungen (hier schon neuer vorhanden${G.mode !== 'title' ? ' oder gerade im Spiel' : ''}).` : ''}\n\nZum Spielen: »Held wählen« im Titelbild bzw. Menü → »Welt oder Held wechseln«.`, { title: 'Spielstände' });
+}
+function savesMenu(back) {
+  const nh = heroList().length, nw = worldList().length;
+  const opts = [{ label: `Alles exportieren (${nh} Helden, ${nw} Welten)`, fn: () => exportSaves(null) }];
+  if (G.pc && G.heroId && G.mode !== 'title') opts.push({ label: `Nur ${G.pc.name} exportieren (mit seinen Welten)`, fn: () => exportSaves(G.heroId) });
+  opts.push({ label: 'Spielstand importieren…', fn: () => pickSaveFile() });
+  opts.push({ label: 'Zurück', fn: () => { if (back) back(); } });
+  ask('Spielstände werden als Datei gesichert. Damit könnt ihr sie aufheben oder auf einem anderen Gerät (Handy, PC) weiterspielen.', opts, { title: 'Spielstände', cancel: opts.length - 1 });
 }
 
 </script>
