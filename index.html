@@ -1803,6 +1803,7 @@ function buildOverworld(ow) {
     if (c === 'W') return { t: 'c', r: 0.7 };
     if (c === 'V') return { t: 'c', r: 1.3 };
     if (c === 'Q') return { t: 'c', r: 0.45 };
+    if (c === 'J') return { t: 'c', r: 0.6 };
     if (c === 'p') return { t: 'c', r: 0.25 };
     if (c === 'l') return (x + y) % 2 ? { t: 'b', hx: 1.35, hz: 0.4 } : { t: 'b', hx: 0.4, hz: 1.35 };
     // Ruinen: nur so dick wie die sichtbare Mauer (sonst kommt man zwischen den Mauerstücken nicht durch)
@@ -2117,6 +2118,8 @@ function buildChunk(world, ccx, ccy) {
       abyssMesh(B, group, x, y, R);
     } else if (c === 'Q') {
       landStoneMesh(B, group, x, y, R);
+    } else if (c === 'J') {
+      boardMesh(B, group, x, y, R);
     } else if (c === 'B' || c === 'b') {
       const b = world.buildingAt(x, y);
       if (b && b.x0 === x && b.y0 === y) buildHouse(B, world, b, R);
@@ -2851,6 +2854,7 @@ function genOverworld(seed, opts = {}) {
   placeWaystones(ow);
   placeAbyss(ow);
   placeLands(ow);
+  placeBoards(ow);
   placeOwChests(ow);
   return ow;
 }
@@ -3524,6 +3528,7 @@ function enterHeroWorld(rec) {
 }
 // Quests gehören zum Helden, aber pro Welt
 function heroEnterWorldKey(key) {
+  worldBound(key);   // Kopfgeld und Gefährten gehören zur Welt
   const pc = G.pc; pc.qw = pc.qw || {};
   pc.qw[key] = pc.qw[key] || {};
   pc.quests = pc.qw[key]; G.worldKey = key;
@@ -3776,6 +3781,7 @@ function cellTarget(nx, ny, d) {
     if (c === 'W') return waystoneTarget(nx, ny);
     if (c === 'V') return abyssTarget(nx, ny);
     if (c === 'Q') return landTarget(nx, ny);
+    if (c === 'J') return boardTarget(nx, ny);
     if ((c === '*' || c === 'k') && !world.townAt(nx, ny)) return quarryTarget(nx, ny, c === 'k' ? 'Geröll' : 'Felsen');
     if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, wid: 'over', verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
     if (WALK_OW.has(c) || c === '~') return { kind: 'free' };
@@ -3839,6 +3845,7 @@ function interact(f) {
     case 'waystone': waystoneMenu(f.ws); break;
     case 'abyss': abyssMenu(f.ab); break;
     case 'land': landStoneMenu(f.land); break;
+    case 'board': boardMenu(f.board); break;
     case 'exitup': underExit(f); break;
     case 'quarry': startQuarry(f); break;
     case 'stairs':
@@ -3911,7 +3918,7 @@ function talkTo(n) {
 function guardConfront(n) {
   const b = G.pc.bounty;
   if (G.dlg.some(d => d.confront) || G.mode !== 'game') return;
-  if (b >= 1000) { say('»Mörder! Für dich gibt es keine Gnade!«', { title: n.title || 'Wache' }); return; }
+  if (b >= 1000) { say('»Mörder! Für dich gibt es keine Gnade!«\n\n(So hoch ist euer Kopfgeld, dass die Wachen nicht mehr verhandeln. Bezahlt es am schwarzen Brett vor dem Stadttor.)', { title: n.title || 'Wache' }); return; }
   ask(`»Halt! Ihr habt das Gesetz gebrochen. Euer Kopfgeld beträgt ${fmtMoney(b)}. Zahlt, oder spürt meine Klinge!«`, [
     { label: G.money >= b ? `Zahlen (${fmtMoney(b)})` : 'Zahlen (zu wenig Geld)', fn: () => { if (G.money >= b) { G.money -= b; G.pc.bounty = 0; SFX.coin(); NET.request('bounty', { v: 0 }); say('»Gut. Und jetzt benehmt euch.« Die Wachen lassen von euch ab.'); } else say('»Ihr habt nicht genug? Dann eben auf die harte Tour!«'); } },
     { label: 'Widerstand leisten', fn: () => { NET.request('bounty', { v: b, resist: true }); flash('Die Wachen greifen an!'); } }
@@ -3923,7 +3930,7 @@ function enterBuilding(b) {
   SFX.door();
   const T = b.type, night = (world.light ?? 1) < 0.3;
   if (b.cfg && b.cfg.land !== undefined && enterLandBuilding(b)) return;
-  if (G.pc.bounty > 0 && T !== 'haus' && T !== 'turm') { say('»Verschwindet! Mit Gesetzlosen machen wir keine Geschäfte.« Die Tür bleibt zu.', { title: b.name }); return; }
+  if (G.pc.bounty > 0 && T !== 'haus' && T !== 'turm' && !(b.cfg && b.cfg.land !== undefined)) { say('»Verschwindet! Mit Gesetzlosen machen wir keine Geschäfte.« Die Tür bleibt zu.\n\n(Euer Kopfgeld könnt ihr am schwarzen Brett vor dem Stadttor bezahlen.)', { title: b.name }); return; }
   if (T === 'turm') {
     if (G.flags.quest === 0) { say('Die Tür des Rabenturms ist mit Ketten und einem Wachssiegel verschlossen. Nur mit Erlaubnis des Hetmanns!', { title: b.name }); return; }
     G.interior = { canvas: getInterior('turm'), name: b.name };
@@ -3974,6 +3981,7 @@ function portalTravel(tier) {
   const rec = known || createWorld(tier);
   G.interior = null;
   for (const pid in REMOTES) dropRemoteSprites(REMOTES[pid]);
+  G.carryMercs = true;
   enterHeroWorld(rec);
   if (NET.role === 'host') for (const pid in REMOTES) { const r = REMOTES[pid]; r.wid = 'over'; hostWelcome(pid); }
   worldIntro(rec, !known);
@@ -4220,7 +4228,7 @@ function createHero(data) {
 function heroRecord() {
   const pc = G.pc;
   if (G.worldKey) { pc.qw = pc.qw || {}; pc.qw[G.worldKey] = pc.quests; }
-  const mercs = G.mercs.map(m => ({ id: m.id, name: m.name, cls: m.cls, level: m.level, look: m.look, le: m.le, down: m.down }));
+  const mercs = G.mercs.map(mercSave);
   return { id: G.heroId, name: pc.name, level: pc.level, look: pc.look, tier: pc.maxTier || 1, saved: Date.now(), pc, money: G.money, items: G.items, mercs,
     blessing: G.blessing || 0, kills: G.kills, playTime: G.playTime, steps: G.steps };
 }
@@ -5824,6 +5832,7 @@ function clientOnMessage(msg) {
       G.flags = msg.flags; G.flags.quest = msg.flags.quest || 0; G.time = msg.time; G.explored = {}; G.felled = msg.felled || {};
       G.nodes = {}; G.nodesSeed = G.seed; G.ibuf = {}; G.icd = {};
       heroEnterWorldKey(String(G.seed)); recalc();
+      if (G.pc.bounty) NET.request('bounty', { v: G.pc.bounty });
       DROPS.length = 0; for (const d of msg.drops) DROPS.push(Object.assign({}, d));
       G.mode = 'game';
       enterWorld('over', msg.spawn.x, msg.spawn.y, msg.spawn.dir);
@@ -8396,6 +8405,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
   genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
+  placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
   mapSections, mapShopMenu, sectionKnown, buySection, mapTap, myMarks, activeMark, openChest, nearChestTarget, chestLoot, knockOut, wakeUp, giverDown, orphanTurnIns, killActor, koTarget, gearMenu, keysLine, mercIdleGoal, shopMenu, merchantMenu,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
@@ -12267,6 +12277,86 @@ function drawMapLands(toX, toY, sc) {
     ctx.strokeStyle = col; ctx.strokeRect(x + 0.5, y + 0.5, w, w);
     if (sc >= 0.8) drawTextC(s ? L.name : L.name + ' (frei)', x + w / 2, y - 9, col, '#e8d8b0');
   }
+}
+
+// ============================================================
+//  Schwarzes Brett vor jedem Stadttor: Steckbriefe (Kopfgeld
+//  bezahlen, auch wenn einen die Wachen nicht mehr hineinlassen),
+//  Aushänge und Gerüchte.
+//  Außerdem: Kopfgeld und Gefährten gehören zur Welt, in der man
+//  sie bekommen hat – in einer anderen Welt fängt man neu an.
+// ============================================================
+function placeBoards(ow) {
+  const { W, H, g } = ow; ow.boards = [];
+  for (const t of ow.towns) {
+    const gt = t.gate; if (!gt) continue;
+    const dx = gt.x - t.cx, dy = gt.y - t.cy, ox = Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0, oy = ox ? 0 : Math.sign(dy) || 1;
+    let best = null;
+    // ein paar Schritte vor dem Tor, neben der Straße (außer Sichtweite der Torwachen, wenn möglich)
+    for (const k of [6, 7, 5, 8, 4, 9, 10, 3, 11, 12]) { for (const s of [2, -2, 3, -3, 1, -1, 4, -4, 5, -5, 6, -6]) {
+      const x = gt.x + ox * k + oy * s, y = gt.y + oy * k + ox * s;
+      if (x < 3 || y < 3 || x >= W - 3 || y >= H - 3 || g[y][x] !== ' ' || ow.tmap[y * W + x] || (ow.landmask && ow.landmask[y * W + x])) continue;
+      let n = 0; for (let d = 0; d < 4; d++) if (WALK_OW.has(g[y + DY[d]][x + DX[d]])) n++;
+      if (n >= 3) { best = { x, y }; break; }
+    } if (best) break; }
+    if (!best) continue;
+    g[best.y][best.x] = 'J';
+    ow.boards.push({ town: t.id, x: best.x, y: best.y, name: t.name });
+  }
+}
+let BOARD_MAT = null;
+function boardMesh(B, group, x, y, R) {
+  const X = cellX(x), Z = cellZ(y), rot = R() * 0.6 - 0.3;
+  for (const s of [-1, 1]) B.add(boxGeo(0.14, 2.3, 0.14), MAT.darkPlanks, M4(X + Math.cos(rot) * s * 0.9, 1.15, Z - Math.sin(rot) * s * 0.9));
+  B.add(boxGeo(2.0, 1.2, 0.08, 1.5, 1.5), MAT.darkPlanks, M4(X, 1.45, Z, rot));
+  B.add(boxGeo(2.3, 0.08, 0.6, 1.5, 1.5), MAT.planks, M4(X, 2.3, Z, rot, 0.25));
+  if (!BOARD_MAT) {
+    const p = new Pix(32, 18), paper = [236, 226, 196], ink = [60, 44, 30];
+    for (const [px, py, w, h] of [[1, 1, 9, 12], [12, 2, 8, 9], [22, 1, 9, 11], [13, 12, 7, 5]]) { p.rect(px, py, w, h, paper); for (let l = py + 2; l < py + h - 1; l += 2) p.line(px + 1, l, px + w - 2, l, ink); }
+    p.rect(3, 3, 5, 5, [120, 90, 70]); p.set(4, 4, ink); p.set(6, 4, ink); p.line(4, 6, 6, 6, ink);   // Steckbrief mit Gesicht
+    BOARD_MAT = new THREE.MeshLambertMaterial({ map: makeTex(p.done(), false), transparent: true, alphaTest: 0.3 });
+  }
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.0), BOARD_MAT); m.position.set(X + Math.sin(rot) * s * 0.05, 1.45, Z + Math.cos(rot) * s * 0.05); m.rotation.y = rot + (s < 0 ? Math.PI : 0); group.add(m); }
+}
+function boardTarget(x, y) { const bd = (OW.boards || []).find(b => b.x === x && b.y === y); return bd ? { kind: 'board', board: bd, verb: 'Lesen', label: `Schwarzes Brett von ${bd.name}`, col: G.pc.bounty ? COL.red : COL.gold } : { kind: 'wall' }; }
+function boardMenu(bd) {
+  const b = G.pc.bounty || 0, back = () => boardMenu(bd);
+  const opts = [];
+  if (b) opts.push({ label: `Kopfgeld bezahlen (${fmtMoney(b)})`, disabled: G.money < b, fn: () => {
+    if (!pay(b)) return;
+    G.pc.bounty = 0; NET.request('bounty', { v: 0, calm: true }); saveHero();
+    say(`Ihr reißt den Steckbrief ab und legt ${fmtMoney(b)} in den eisernen Kasten darunter. Ein Schreiber des Jarls trägt es ins Buch ein: Die Schuld ist beglichen.\n\nDie Wachen lassen euch jetzt in Ruhe.`, { title: 'Steckbrief', onClose: back });
+  } });
+  opts.push({ label: 'Aushänge lesen', fn: () => say(`»${pick(RUMORS)}«\n\n»${pick(RUMORS)}«`, { title: 'Aushänge', onClose: back }) });
+  opts.push({ label: 'Gehen', fn: () => { } });
+  const wanted = b ? `\n\nGanz oben ein frischer Steckbrief – mit eurem Gesicht darauf:\nGESUCHT: ${G.pc.name}. Kopfgeld ${fmtMoney(b)}.\nWer zahlt, ist frei. Wer nicht zahlt, bekommt es mit den Wachen zu tun.${G.money < b ? `\n\n(Ihr habt nur ${fmtMoney(G.money)}.)` : ''}` : '';
+  ask(`Ein Brett mit Zetteln und Steckbriefen, festgenagelt gegen den Wind. Händler suchen Begleitschutz, jemand vermisst ein Schaf, die Wachen suchen Gesetzlose.${wanted}`, opts, { title: `Schwarzes Brett – ${bd.name}`, cancel: opts.length - 1 });
+}
+
+// ---------- Kopfgeld und Gefährten je Welt ----------
+function mercSave(m) { return { id: m.id, name: m.name, cls: m.cls, level: m.level, look: m.look, le: m.le, down: m.down, guardOf: m.guardOf }; }
+function mercRestore(o) { const m = Object.assign({ ap: 0, hurt: 0, swing: 0, cd: 0 }, o); mercStats(m); m.le = Math.min(m.le ?? m.leMax, m.leMax); return m; }
+function worldBound(key) {
+  const pc = G.pc; if (!pc) return;
+  pc.wb = pc.wb || {};
+  if (pc.wbKey === key) return;
+  const cur = { bounty: pc.bounty || 0, mercs: G.mercs.map(mercSave) };
+  if (pc.wbKey) pc.wb[pc.wbKey] = cur;
+  else if (cur.bounty || cur.mercs.length) {
+    // ältere Spielstände: was der Held mitbringt, gehört zur zuletzt gespielten anderen Welt
+    const prev = worldList().filter(w => w.pos && w.pos[G.heroId] && String(w.seed) !== key).sort((a, b) => (b.played || 0) - (a.played || 0))[0];
+    if (prev) pc.wb[String(prev.seed)] = cur; else pc.wb[key] = cur;
+  }
+  // durchs Portal folgen die Söldner mit (Wachen des eigenen Lehens bleiben daheim)
+  const carry = G.carryMercs ? G.mercs.filter(m => !m.guardOf) : [];
+  if (carry.length && pc.wbKey && pc.wb[pc.wbKey]) pc.wb[pc.wbKey].mercs = pc.wb[pc.wbKey].mercs.filter(o => !carry.some(m => m.id === o.id));
+  G.carryMercs = false;
+  const e = pc.wb[key] || { bounty: 0, mercs: [] };
+  for (const m of G.mercs) removeMercActor(m);
+  pc.bounty = e.bounty || 0;
+  G.mercs = (e.mercs || []).map(mercRestore).concat(carry.filter(m => !(e.mercs || []).some(o => o.id === m.id)));
+  delete pc.wb[key];
+  pc.wbKey = key;
 }
 
 </script>

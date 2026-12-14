@@ -27,6 +27,8 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Eigenes Land: zehn Lehen in der Wildnis, am Grenzstein kaufen und bebauen – Palisade oder Steinmauer, Herrenhaus (mit Lagerkiste) bis zur Burg, Marktplatz und Taverne (Einnahmen), Kaserne, Schmiede; Bauen kostet viel Holz, Stein und Gold und dauert; Titel vom Freiherrn über Baron und Graf bis zum König
 - Wachen aus der Kaserne bewachen das Lehen, folgen euch als Gefolge oder ziehen auf Raubzug gegen Raubritter-Lehen und die Burgen anderer Spieler – Beute in die Lagerkiste, Bericht per Brief
 - Cheat-Modus (Einstellungen): Unverwundbar, doppeltes Tempo, Gold, Stufen, alle Zauber, Karte aufdecken, Teleport zur Markierung …
+- Schwarzes Brett vor jedem Stadttor: Steckbrief lesen und das Kopfgeld bezahlen – auch wenn Wachen und Händler euch nicht mehr hineinlassen; dazu Aushänge und Gerüchte
+- Kopfgeld und Söldner gehören zu der Welt, in der ihr sie bekommen habt: In einer neuen Welt fangt ihr sauber an, bei der Rückkehr warten sie wieder auf euch (durchs Portal des Aschenfürsten folgen euch die Söldner)
 - Niedergeschlagene Auftraggeber sind nur bewusstlos und stehen später wieder auf; erledigte Aufträge nimmt solange ein anderer Auftraggeber an
 - Inventar, Held, Karte, Quests und Spielerliste füllen den ganzen Bildschirm (auch quer am Handy)
 - Spielstände als Datei exportieren und importieren (Titelbild → Spielstände, oder Menü) – zum Sichern oder Weiterspielen auf einem anderen Gerät
