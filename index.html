@@ -1686,6 +1686,7 @@ function buildBlackTower(B, world, b) {
 function buildHouse(B, world, b, R) {
   const cfg = b.cfg;
   if (cfg.special === 'blacktower') return buildBlackTower(B, world, b);
+  if (cfg.special === 'bau') return buildScaffold(B, world, b);
   const w = (b.x1 - b.x0 + 1) * CELL, d = (b.y1 - b.y0 + 1) * CELL;
   const cx = cellX((b.x0 + b.x1) / 2), cz = cellZ((b.y0 + b.y1) / 2);
   const floors = cfg.floors || 1;
@@ -1801,6 +1802,7 @@ function buildOverworld(ow) {
     if (c === 'C') return { t: 'b', hx: 0.6, hz: 0.6 };
     if (c === 'W') return { t: 'c', r: 0.7 };
     if (c === 'V') return { t: 'c', r: 1.3 };
+    if (c === 'Q') return { t: 'c', r: 0.45 };
     if (c === 'p') return { t: 'c', r: 0.25 };
     if (c === 'l') return (x + y) % 2 ? { t: 'b', hx: 1.35, hz: 0.4 } : { t: 'b', hx: 0.4, hz: 1.35 };
     // Ruinen: nur so dick wie die sichtbare Mauer (sonst kommt man zwischen den Mauerstücken nicht durch)
@@ -2113,6 +2115,8 @@ function buildChunk(world, ccx, ccy) {
       waystoneMesh(B, group, x, y, R);
     } else if (c === 'V') {
       abyssMesh(B, group, x, y, R);
+    } else if (c === 'Q') {
+      landStoneMesh(B, group, x, y, R);
     } else if (c === 'B' || c === 'b') {
       const b = world.buildingAt(x, y);
       if (b && b.x0 === x && b.y0 === y) buildHouse(B, world, b, R);
@@ -2846,6 +2850,7 @@ function genOverworld(seed, opts = {}) {
   const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
   placeWaystones(ow);
   placeAbyss(ow);
+  placeLands(ow);
   placeOwChests(ow);
   return ow;
 }
@@ -3451,7 +3456,7 @@ let world = null, OW = null;
 const WORLDS = {};
 function getWorld(id) {
   if (!WORLDS[id]) {
-    if (id === 'over') WORLDS[id] = buildOverworld(OW);
+    if (id === 'over') { WORLDS[id] = buildOverworld(OW); applyAllLands(); }
     else if (id === 'rabe') WORLDS[id] = buildDungeon(rabenturmDef());
     else if (id === 'unter') WORLDS[id] = buildUnderworld(underworldData());
     else if (id === 'erwachen') WORLDS[id] = buildDungeon(erwachenDef());
@@ -3770,6 +3775,7 @@ function cellTarget(nx, ny, d) {
     if (c === 'C' && world.chests[nx + ',' + ny]) return chestTarget(world.chests[nx + ',' + ny]);
     if (c === 'W') return waystoneTarget(nx, ny);
     if (c === 'V') return abyssTarget(nx, ny);
+    if (c === 'Q') return landTarget(nx, ny);
     if ((c === '*' || c === 'k') && !world.townAt(nx, ny)) return quarryTarget(nx, ny, c === 'k' ? 'Geröll' : 'Felsen');
     if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, wid: 'over', verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
     if (WALK_OW.has(c) || c === '~') return { kind: 'free' };
@@ -3832,6 +3838,7 @@ function interact(f) {
     case 'ko': koLook(f.npc); break;
     case 'waystone': waystoneMenu(f.ws); break;
     case 'abyss': abyssMenu(f.ab); break;
+    case 'land': landStoneMenu(f.land); break;
     case 'exitup': underExit(f); break;
     case 'quarry': startQuarry(f); break;
     case 'stairs':
@@ -3915,6 +3922,7 @@ function guardConfront(n) {
 function enterBuilding(b) {
   SFX.door();
   const T = b.type, night = (world.light ?? 1) < 0.3;
+  if (b.cfg && b.cfg.land !== undefined && enterLandBuilding(b)) return;
   if (G.pc.bounty > 0 && T !== 'haus' && T !== 'turm') { say('»Verschwindet! Mit Gesetzlosen machen wir keine Geschäfte.« Die Tür bleibt zu.', { title: b.name }); return; }
   if (T === 'turm') {
     if (G.flags.quest === 0) { say('Die Tür des Rabenturms ist mit Ketten und einem Wachssiegel verschlossen. Nur mit Erlaubnis des Hetmanns!', { title: b.name }); return; }
@@ -4088,6 +4096,7 @@ function visitHouse(b) {
   say(pick(['Niemand öffnet.', 'Die Tür ist verriegelt.', 'Von drinnen keift eine Stimme: »Hausierer? Verschwindet!«', 'Ein Hund bellt hinter der Tür.']), { title: b.name });
 }
 function openStall(x, y) {
+  const LA = landAtCell(x, y); if (LA) { landMarketMenu(LA); return; }
   if ((world.light ?? 1) < 0.3) { say('Der Stand ist abgedeckt. Die Händler sind nach Hause gegangen.'); return; }
   const v = (x + y) % 3;
   if (v === 0) ask('»Stockfisch! Hartes Brot! Hält wochenlang!«', [
@@ -4136,7 +4145,7 @@ function mercMenu(b) {
     label: `${o.name}, ${o.cls} St.${o.level} ${fmtMoney(o.cost)}`,
     fn: () => { if (pay(o.cost)) { hireMerc(o); say(`${o.name} schlägt ein: »Euer Gold, meine Klinge.«`); } tavernMenuBack(b); } })).concat([{ label: 'Zurück', fn: () => tavernMenuBack(b) }]), { title: 'Söldner' });
 }
-function tavernMenuBack(b) { (b.type === 'herberge' ? innMenu : tavernMenu)(b); }
+function tavernMenuBack(b) { (b.type === 'ltaverne' ? landTavernMenu : b.type === 'herberge' ? innMenu : tavernMenu)(b); }
 function hireMerc(o) {
   const m = { id: 'm' + Math.floor(Math.random() * 1e9), name: o.name, cls: o.cls, level: o.level, look: o.look, ap: 0, down: false, hurt: 0, swing: 0, cd: 0 };
   mercStats(m); m.le = m.leMax;
@@ -5555,7 +5564,7 @@ function updateCombat(dt) {
   setFight(fighting);
   updateDowned(dt);
   updateMercs(dt); updateMinions(dt); updateZones(dt);
-  checkMarks(); cheatTick(); storyTick();
+  checkMarks(); cheatTick(); storyTick(); landTick(dt);
   updateShots(dt); updateFx(dt);
   renderActors(dt);
   // Gold automatisch aufsammeln
@@ -5774,6 +5783,7 @@ function hostRequest(pid, type, d) {
   else if (type === 'pvp') { if (G.flags.ff === false) return; const atk = Object.assign({}, d.atk, { name: (REMOTES[pid] && REMOTES[pid].name) || d.atk.name }); if (d.to === 'L') receiveAttack(atk, d.mid); else NET.sendTo(d.to, { t: 'atk', atk, mid: d.mid }); }
   else if (type === 'grp') hostGroupOp(pid, d);
   else if (type === 'mail') hostDeliverMail(pid, d.key, d.mail);
+  else if (type === 'land') hostLandOp(pid, d);
   else if (type === 'story') { if (d.s > (G.flags.story || 0)) { G.flags.story = d.s; NET.broadcast({ t: 'story', s: d.s }); } }
   else if (type === 'quest') { G.flags.quest = Math.max(G.flags.quest || 0, d.q); NET.broadcast({ t: 'quest', q: G.flags.quest }); }
 }
@@ -5862,6 +5872,8 @@ function clientOnMessage(msg) {
     case 'rabe': later(1.4, onBossRabe); break;
     case 'quest': G.flags.quest = Math.max(G.flags.quest || 0, msg.q); break;
     case 'cheats': G.flags.cheats = !!msg.on; break;
+    case 'land': G.flags.lands = G.flags.lands || {}; G.flags.lands[msg.id] = msg.st; if (OW && OW.lands) applyLand(msg.id); break;
+    case 'landgive': landReceive(msg.out); break;
     case 'story': if (msg.s > (G.flags.story || 0)) G.flags.story = msg.s; if (msg.ev === 'asche' && world && world.id === msg.wid) later(1.5, aschenfuerstDefeated); break;
     case 'ko': G.flags.ko = G.flags.ko || {}; if (msg.until) G.flags.ko[msg.key] = msg.until; else delete G.flags.ko[msg.key]; break;
     case 'bounty': G.pc.bounty = msg.v; if (msg.v) toast(`Kopfgeld: ${fmtMoney(msg.v)}`, COL.red); break;
@@ -7466,7 +7478,7 @@ function drawSheet() {
   drawText(pc.name, 70, 24, INKR, null);
   drawText(`Stufe ${pc.level}  AP ${pc.ap}/${AP_NEXT(pc.level)}`, 70, 34, INK, null);
   drawText(`Besiegt: ${G.kills}`, 70, 44, INKL, null);
-  drawText(`Spielzeit: ${Math.floor(G.playTime / 60)} Min.`, 70, 54, INKL, null);
+  const lt = myLandTitle(); if (lt) drawText(lt.slice(0, Math.floor((PW - 200) / 6)), 70, 54, '#206020', null); else drawText(`Spielzeit: ${Math.floor(G.playTime / 60)} Min.`, 70, 54, INKL, null);
   if (pc.cheated) drawText('Cheats benutzt', 70, 72, '#7030b0', null);
   if (pc.bounty) drawText(`Kopfgeld: ${fmtMoney(pc.bounty)}`, 70, 64, '#a01010', null);
   else if (st.rabatt) drawText(`Händlerrabatt: ${st.rabatt}%`, 70, 64, '#206020', null);
@@ -7659,8 +7671,8 @@ function drawInventory() {
     drawText(`RS ${st.rs}  ${diceStr(st.dmg[0], st.dmg[1], st.dmg[2] + st.dmgFlat)}`, 10, 115, COL.text);
     if (st.offOff) drawText('Nebenhand inaktiv', 10, 124, COL.red);
   } else {
-    drawText(trade.sub.slice(0, 18), 10, 22, COL.grey);
-    if (G.st.rabatt) drawText(`Rabatt ${G.st.rabatt}%`, 10, 118, COL.green);
+    drawText((trade.storage !== undefined ? `Lager ${trade.stock.length}/20` : trade.sub).slice(0, 18), 10, 22, COL.grey);
+    if (G.st.rabatt && trade.storage === undefined) drawText(`Rabatt ${G.st.rabatt}%`, 10, 118, COL.green);
     trade.stock.forEach((it, i) => {
       const x = 10 + (i % 5) * 21, y = 32 + Math.floor(i / 5) * 21;
       slotBox(x, y, it, !!(sel && it && sel.shop === it), () => { G.sel = sel && sel.it === it ? null : { shop: it, it, x, y, side: 1 }; SFX.blip(); }, onHover(it, 1));
@@ -7694,10 +7706,12 @@ function drawInventory() {
     if (sel.inv) {
       const tooLow = it.req > pc.level;
       b(tooLow ? `Ab Stufe ${it.req}` : 'Anlegen', () => { equipItem(it); G.sel = null; }, { disabled: tooLow });
-      if (it.unique === 'sternenklinge') b('Unverkäuflich', () => { }, { disabled: true });
+      if (trade && trade.storage !== undefined) b('Einlagern', () => storageStore(it));
+      else if (it.unique === 'sternenklinge') b('Unverkäuflich', () => { }, { disabled: true });
       else if (trade) b(`Verkaufen ${fmtMoney(sellPrice(it))}`, () => { pc.inv.splice(pc.inv.indexOf(it), 1); G.money += sellPrice(it); trade.stock.push(it); SFX.coin(); G.sel = null; });
       else b('Wegwerfen', () => { pc.inv.splice(pc.inv.indexOf(it), 1); NET.request('dropItem', { wid: world.id, x: P.x + fwdVec()[0] * 1.2, z: P.z + fwdVec()[1] * 1.2, item: it }); G.sel = null; SFX.blip(); });
     } else if (sel.eq) b('Ablegen', () => { unequip(sel.eq); G.sel = null; });
+    else if (sel.shop && trade && trade.storage !== undefined) b('Herausnehmen', () => storageTake(it));
     else if (sel.shop) {
       const price = buyPrice(it);
       b(`Kaufen ${fmtMoney(price)}`, () => { if (G.money < price) { invMsg('Nicht genug Geld.'); return; } if (pc.inv.length >= INV_MAX) { invMsg('Das Gepäck ist voll.'); return; } G.money -= price; pc.inv.push(it); trade.stock.splice(trade.stock.indexOf(it), 1); SFX.coin(); G.sel = null; }, { disabled: G.money < price });
@@ -7758,6 +7772,7 @@ function drawMap() {
     if (sc >= 0.8) for (const k in w.chests || {}) { const c = w.chests[k]; if (ex[c.y * w.w + c.x]) { fillR(toX(c.x) - 2, toY(c.y) - 2, 5, 4, '#000'); fillR(toX(c.x) - 1, toY(c.y) - 1, 3, 2, c.open ? '#806a40' : '#e8b030'); } }
     const o = objective(); if (o && Math.floor(TIME * 3) % 2) drawText('▼', Math.round(toX(o.x / CELL) - 3), Math.round(toY(o.z / CELL) - 8), '#ff2010', null);
     drawMapWays(toX, toY, ex, w);
+    drawMapLands(toX, toY, sc);
     drawMapMarks(toX, toY);
     drawArrow(toX(P.x / CELL), toY(P.z / CELL), 4);
     ctx.restore();
@@ -8381,6 +8396,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
   genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
+  placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
   mapSections, mapShopMenu, sectionKnown, buySection, mapTap, myMarks, activeMark, openChest, nearChestTarget, chestLoot, knockOut, wakeUp, giverDown, orphanTurnIns, killActor, koTarget, gearMenu, keysLine, mercIdleGoal, shopMenu, merchantMenu,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
@@ -10282,7 +10298,7 @@ function placeOwChests(ow) {
   for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % W, y = (i / W) | 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k], j = nx + ny * W; if (nx < 0 || ny < 0 || nx >= W || ny >= H || reach[j] || !WALK_OW.has(g[ny][nx])) continue; reach[j] = 1; q.push(j); } }
   const hj = ow.towns[0], hx = (hj.x0 + hj.x1) / 2, hy = (hj.y0 + hj.y1) / 2;
   const ok = (x, y) => {
-    if (x < 4 || y < 4 || x >= W - 4 || y >= H - 4 || g[y][x] !== ' ' || ow.tmap[y * W + x]) return false;
+    if (x < 4 || y < 4 || x >= W - 4 || y >= H - 4 || g[y][x] !== ' ' || ow.tmap[y * W + x] || (ow.landmask && ow.landmask[y * W + x])) return false;
     let free = 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k]; if (reach[nx + ny * W]) free++; if (g[ny][nx] === ',' || g[ny][nx] === 'C' || g[ny][nx] === 'E') return false; }
     if (free < 3) return false;
     for (const k in ow.chests) { const c = ow.chests[k]; if (Math.abs(c.x - x) + Math.abs(c.y - y) < 14) return false; }
@@ -11834,6 +11850,423 @@ function storyEndScreen(t) {
   bigText('SIEG!', 160 - textW('SIEG!', 3) / 2, 22, 3, COL.gold, '#801808');
   drawTextC('Skaldur, der Aschenfürst, ist gefallen.', 160, 54, COL.text);
   drawTextC('Die Sternenklinge ruht in eurer Hand – das Nordland atmet auf.', 160, 66, COL.grey);
+}
+
+// ============================================================
+//  Eigenes Land: Lehen kaufen, eine Siedlung bauen (Herrenhaus bis
+//  Burg, Palisade oder Mauer, Marktplatz, Taverne, Kaserne, Schmiede),
+//  Wachen ausbilden – sie bewachen das Land, folgen euch oder ziehen
+//  auf Raubzug gegen andere Burgen. Lagerkiste im eigenen Haus.
+//  Zustand je Welt in G.flags.lands (der Host entscheidet).
+// ============================================================
+const LAND_N = 15;
+const LAND_NAMES = ['Wolfsheim', 'Birkenhain', 'Rabenhorst', 'Eichenrode', 'Steinfeld', 'Nebelgrund', 'Falkenstein', 'Elchwiese', 'Sturmhöhe', 'Bärenmoor', 'Frostheim', 'Goldbach'];
+const RAUBRITTER = ['Gunnar der Schwarze', 'Hrolf Eisenfaust', 'Thora Blutaxt', 'Egil der Gierige'];
+// Bauplätze innerhalb des Lehens (relativ zur linken oberen Ecke)
+const LAND_SLOTS = {
+  haus: { x: 5, y: 2, w: 5, h: 4, door: [7, 5] },
+  schmiede: { x: 11, y: 2, w: 3, h: 3, door: [12, 4] },
+  taverne: { x: 1, y: 7, w: 4, h: 3, door: [4, 8] },
+  kaserne: { x: 10, y: 7, w: 4, h: 3, door: [10, 8] }
+};
+// was es kostet und wie lange es dauert (Spielminuten)
+const BUILD_DEFS = {
+  palisade: { name: 'Palisade', holz: 40, stein: 0, gold: 200, min: 30, desc: 'Ein Zaun aus angespitzten Stämmen' },
+  mauer: { name: 'Steinmauer', holz: 30, stein: 120, gold: 800, min: 90, desc: 'Ersetzt die Palisade, hält Raubzüge besser ab' },
+  haus: { name: 'Herrenhaus', holz: 60, stein: 40, gold: 1000, min: 60, desc: 'Euer Haus mit Lagerkiste' },
+  burg: { name: 'Burg', holz: 80, stein: 200, gold: 5000, min: 240, desc: 'Baut das Herrenhaus zur Burg aus (braucht Steinmauer)' },
+  markt: { name: 'Marktplatz', holz: 30, stein: 30, gold: 800, min: 45, desc: 'Bringt jeden Tag Einnahmen' },
+  taverne: { name: 'Taverne', holz: 50, stein: 30, gold: 1200, min: 60, desc: 'Rasten, Söldner, Einnahmen' },
+  kaserne: { name: 'Kaserne', holz: 50, stein: 60, gold: 1500, min: 90, desc: 'Wachen ausbilden, Raubzüge' },
+  schmiede: { name: 'Schmiede', holz: 30, stein: 50, gold: 1000, min: 60, desc: 'Eigener Schmied: schmieden und Werkzeug' }
+};
+const GUARD_LOOK = { sex: 0, skin: 1, hair: 1, hairStyle: 0, beard: 1, head: 2, cloth: 4, ears: 0 };
+
+// ---------- Lehen in der Welt verteilen ----------
+function placeLands(ow) {
+  const { W, H, g } = ow, R = mulberry32(ow.seed * 17 + 23); ow.lands = []; ow.landmask = new Uint8Array(W * H);
+  if (W < 200) return;
+  const reach = new Uint8Array(W * H), gt = ow.towns[0].gate, q = [gt.x + gt.y * W]; reach[q[0]] = 1;
+  for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % W, y = (i / W) | 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k], j = nx + ny * W; if (nx < 0 || ny < 0 || nx >= W || ny >= H || reach[j] || !WALK_OW.has(g[ny][nx])) continue; reach[j] = 1; q.push(j); } }
+  const SOFT = new Set([' ', 'o', '%', 't', 'k', 'l', 'n', 'h', 'y']);
+  for (let tries = 0; tries < 9000 && ow.lands.length < 10; tries++) {
+    const x0 = 6 + Math.floor(R() * (W - LAND_N - 12)), y0 = 6 + Math.floor(R() * (H - LAND_N - 40));
+    let ok = true, soft = 0;
+    for (let j = -2; j < LAND_N + 3 && ok; j++) for (let i = -2; i < LAND_N + 2; i++) {
+      const c = g[y0 + j][x0 + i]; if (ow.tmap[(y0 + j) * W + x0 + i] || '~^=|#gBb$&EVWCQ:.,'.includes(c)) { ok = false; break; }
+      if (SOFT.has(c)) soft++;
+    }
+    if (!ok || soft < (LAND_N + 4) * (LAND_N + 5) * 0.8) continue;
+    const gx = x0 + 7, gy = y0 + LAND_N; // Tor unten in der Mitte
+    if (!reach[gx + (gy + 1) * W] && !reach[gx + (gy + 2) * W]) continue;
+    if (ow.towns.some(t => Math.hypot(t.cx - (x0 + 7), t.cy - (y0 + 7)) < 32) || ow.lands.some(l => Math.hypot(l.x0 - x0, l.y0 - y0) < 45)) continue;
+    if ((ow.abyss || []).some(a => Math.abs(a.x - x0 - 7) < 14 && Math.abs(a.y - y0 - 7) < 14) || ow.entrances.some(e => Math.abs(e.x - x0 - 7) < 12 && Math.abs(e.y - y0 - 7) < 12)) continue;
+    // freiräumen
+    for (let j = 0; j < LAND_N; j++) for (let i = 0; i < LAND_N; i++) { g[y0 + j][x0 + i] = ' '; ow.landmask[(y0 + j) * W + x0 + i] = ow.lands.length + 1; }
+    for (let i = -1; i <= 1; i++) if (g[gy + 1][gx + i] !== ' ' && SOFT.has(g[gy + 1][gx + i])) g[gy + 1][gx + i] = ' ';
+    const id = ow.lands.length;
+    g[gy + 1][gx + 2] = 'Q';
+    ow.lands.push({ id, x0, y0, name: LAND_NAMES[(id + ow.seed) % LAND_NAMES.length], stone: { x: gx + 2, y: gy + 1 }, gate: { x: gx, y: gy } });
+  }
+  // drei Lehen halten Raubritter
+  ow.lands.forEach((l, i) => { if (i % 3 === 1 && ow.lands.filter(o => o.npc).length < 3) l.npc = RAUBRITTER[(i + ow.seed) % RAUBRITTER.length]; });
+  // Namen eindeutig machen
+  const seen = {}; for (const l of ow.lands) { if (seen[l.name]) l.name += ' ' + ['II', 'III', 'IV'][seen[l.name] - 1]; seen[l.name] = (seen[l.name] || 0) + 1; }
+}
+const landAtCell = (x, y) => OW && OW.landmask && OW.landmask[y * OW.W + x] ? OW.lands[OW.landmask[y * OW.W + x] - 1] : null;
+// Zustand: gespeichert in G.flags.lands, Raubritter haben einen Grundzustand
+function npcLandDefault(L) { return { npc: L.npc, owner: null, oname: L.npc, wall: 'palisade', b: { haus: { lvl: 1 }, kaserne: { lvl: 1 } }, guards: 6, store: { items: [], gold: 2500, holz: 60, stein: 50 }, day: 0 }; }
+function landState(id) { const L = OW.lands[id]; const f = G.flags.lands || {}; return f[id] || (L && L.npc ? npcLandDefault(L) : null); }
+function myLand() { if (!OW || !OW.lands) return null; for (const L of OW.lands) { const s = landState(L.id); if (s && s.owner === G.heroId) return L; } return null; }
+const bDone = (s, k) => !!(s && s.b && s.b[k] && !(s.b[k].until > G.time));
+const bBusy = (s, k) => !!(s && s.b && s.b[k] && s.b[k].until > G.time);
+function landTitle(s, female) {
+  if (!s) return '';
+  if (s.npc) return 'Raubritter';
+  const all = ['markt', 'taverne', 'kaserne', 'schmiede'].every(k => bDone(s, k));
+  const burg = bDone(s, 'haus') && s.b.haus.lvl >= 2, haus = s.b.haus && (bDone(s, 'haus') || s.b.haus.lvl >= 2);
+  if (burg && s.wall === 'mauer' && !(s.wallUntil > G.time) && all) return female ? 'Königin' : 'König';
+  if (burg) return female ? 'Gräfin' : 'Graf';
+  if (haus) return female ? 'Baronin' : 'Baron';
+  return female ? 'Freifrau' : 'Freiherr';
+}
+function myLandTitle() { const L = myLand(); return L ? `${landTitle(landState(L.id), G.pc.look.sex === 1)} von ${L.name}` : ''; }
+
+// ---------- Zustand in die Welt übertragen (Gelände, Gebäude, Mauern) ----------
+const LAND_B = {};
+function landCfg(L, s, slot) {
+  const e = s.b[slot]; if (!e) return null;
+  if (e.until > G.time) return { type: 'bau', name: `Baustelle: ${BUILD_DEFS[slot === 'haus' && e.lvl >= 2 ? 'burg' : slot].name}`, special: 'bau', land: L.id };
+  if (slot === 'haus') return e.lvl >= 2 ? { type: 'lburg', name: `Burg ${L.name}`, special: 'keep', ground: 'stoneD', upper: 'stoneD', floors: 3, roof: 'slate', land: L.id } : { type: 'lhaus', name: `Herrenhaus ${L.name}`, ground: 'stone', upper: 'fachwerk', roof: 'red', floors: 2, chimney: true, land: L.id };
+  if (slot === 'schmiede') return { type: 'lschmiede', name: `Schmiede ${L.name}`, ground: 'stone', roof: 'slate', sign: 'anvil', smoke: true, land: L.id };
+  if (slot === 'taverne') return { type: 'ltaverne', name: `Taverne ${L.name}`, ground: 'wood', upper: 'fachwerk', roof: 'thatch', floors: 2, sign: 'mug', chimney: true, land: L.id };
+  if (slot === 'kaserne') return { type: 'lkaserne', name: `Kaserne ${L.name}`, ground: 'stone', roof: 'shingle', sign: 'shield', longhouse: true, land: L.id };
+  return null;
+}
+function applyLand(id) {
+  const L = OW.lands[id], s = landState(id); if (!L) return;
+  const g = OW.g, X0 = L.x0, Y0 = L.y0, N = LAND_N;
+  // Grund: alles frei, dann Mauern, Wege, Gebäude
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) g[Y0 + j][X0 + i] = ' ';
+  if (s) {
+    const any = Object.keys(s.b || {}).length || s.wall;
+    if (any) for (let j = 6; j < N - 1; j++) g[Y0 + j][X0 + 7] = ':';
+    const wallDone = s.wall && !(s.wallUntil > G.time);
+    if (wallDone) {
+      const ch = s.wall === 'mauer' ? '#' : '|';
+      for (let i = 0; i < N; i++) { g[Y0][X0 + i] = ch; g[Y0 + N - 1][X0 + i] = ch; g[Y0 + i][X0] = ch; g[Y0 + i][X0 + N - 1] = ch; }
+      g[Y0 + N - 1][X0 + 7] = 'g';
+    }
+    if (bDone(s, 'markt')) { g[Y0 + 10][X0 + 5] = '$'; g[Y0 + 10][X0 + 9] = '$'; g[Y0 + 11][X0 + 7] = '&'; }
+    for (const slot in LAND_SLOTS) {
+      const cfg = landCfg(L, s, slot); if (!cfg) continue;
+      const S = LAND_SLOTS[slot], key = id + ':' + slot;
+      for (let j = 0; j < S.h; j++) for (let i = 0; i < S.w; i++) g[Y0 + S.y + j][X0 + S.x + i] = 'B';
+      g[Y0 + S.door[1]][X0 + S.door[0]] = 'b';
+      let b = LAND_B[key];
+      if (!b || !OW.buildings.includes(b)) { b = { x0: X0 + S.x, y0: Y0 + S.y, x1: X0 + S.x + S.w - 1, y1: Y0 + S.y + S.h - 1, door: { x: X0 + S.door[0], y: Y0 + S.door[1] }, cfg, town: -1, land: id }; OW.buildings.push(b); LAND_B[key] = b; }
+      b.cfg = cfg; b.name = cfg.name; b.type = cfg.type;
+    }
+  }
+  const w = WORLDS.over; if (!w) return;
+  // Gebäuderaster und Türen nachziehen, Chunks neu bauen
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) w.bgrid[(Y0 + j) * w.w + X0 + i] = 0;
+  for (const k in LAND_B) {
+    const b = LAND_B[k]; if (b.land !== id) continue;
+    const bi = OW.buildings.indexOf(b) + 1;
+    for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) w.bgrid[y * w.w + x] = bi;
+    for (const d of [2, 0, 1, 3]) { const nx = b.door.x + DX[d], ny = b.door.y + DY[d]; if (w.walkable(nx, ny)) { b.door.dir = d; break; } }
+    b.door.wx = cellX(b.door.x) + DIRVEC[b.door.dir][0] * 1.53; b.door.wz = cellZ(b.door.y) + DIRVEC[b.door.dir][1] * 1.53;
+  }
+  const seenC = new Set();
+  for (let j = -1; j <= N; j += 4) for (let i = -1; i <= N; i += 4) { const x = X0 + Math.min(N, i), y = Y0 + Math.min(N, j), k = Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK); if (seenC.has(k)) continue; seenC.add(k); rebuildChunkAt(w, x, y); }
+  for (const [x, y] of [[X0 - 1, Y0 - 1], [X0 + N, Y0 - 1], [X0 - 1, Y0 + N], [X0 + N, Y0 + N]]) { const k = Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK); if (!seenC.has(k)) { seenC.add(k); rebuildChunkAt(w, x, y); } }
+  if (isHost()) refreshLandNPCs(id);
+}
+function applyAllLands() { if (!OW || !OW.lands) return; for (const L of OW.lands) if (landState(L.id)) applyLand(L.id); }
+// Baustelle: Gerüst aus Balken
+function buildScaffold(B, world, b) {
+  const x0 = cellX(b.x0) - CELL / 2, x1 = cellX(b.x1) + CELL / 2, z0 = cellZ(b.y0) - CELL / 2, z1 = cellZ(b.y1) + CELL / 2, H = 4.2;
+  for (const x of [x0 + 0.2, (x0 + x1) / 2, x1 - 0.2]) for (const z of [z0 + 0.2, z1 - 0.2]) B.add(boxGeo(0.22, H, 0.22), MAT.darkPlanks, M4(x, H / 2, z));
+  for (const z of [z0 + 0.2, z1 - 0.2]) for (const y of [1.4, 2.8, H]) B.add(boxGeo(x1 - x0, 0.16, 0.16), MAT.planks, M4((x0 + x1) / 2, y, z));
+  for (const x of [x0 + 0.2, x1 - 0.2]) for (const y of [1.4, 2.8, H]) B.add(boxGeo(0.16, 0.16, z1 - z0), MAT.planks, M4(x, y, (z0 + z1) / 2));
+  B.add(boxGeo(x1 - x0 - 0.6, 1.1, z1 - z0 - 0.6, 1.5, 1.5), MAT.wallStone, M4((x0 + x1) / 2, 0.55, (z0 + z1) / 2));
+  B.add(boxGeo(1.2, 0.5, 0.8), MAT.logs, M4(x1 + 0.9, 0.25, z1 - 0.8, 0.3));
+}
+// Grenzstein mit Banner
+function landStoneMesh(B, group, x, y, R) {
+  const X = cellX(x), Z = cellZ(y);
+  B.add(boxGeo(0.55, 1.3, 0.45, 1.5, 1.5), MAT.rock, M4(X, 0.65, Z, 0.2));
+  B.add(boxGeo(0.1, 3.0, 0.1), MAT.darkPlanks, M4(X + 0.5, 1.5, Z));
+  B.add(new THREE.PlaneGeometry(1.0, 0.7).translate(0.5, 0, 0), MAT.banner || MAT.fletch, M4(X + 0.55, 2.6, Z));
+}
+function landTarget(x, y) {
+  const L = OW.lands.find(l => l.stone.x === x && l.stone.y === y); if (!L) return { kind: 'wall' };
+  const s = landState(L.id);
+  return { kind: 'land', land: L, verb: 'Lesen', label: s ? `${L.name}: ${s.npc ? 'Raubritter ' + s.npc : landTitle(s, false) + ' ' + (s.oname || '')}` : `Lehen ${L.name} – zu kaufen`, col: COL.gold };
+}
+
+// ---------- Aktionen (laufen beim Host) ----------
+function landOp(op) { NET.request('land', op); }
+function sendLand(id) {
+  const s = (G.flags.lands || {})[id];
+  if (NET.role === 'host') NET.broadcast({ t: 'land', id, st: s });
+  applyLand(id);
+}
+function hostLandOp(pid, op) {
+  G.flags.lands = G.flags.lands || {};
+  const id = op.id, L = OW.lands[id]; if (!L) return;
+  let s = G.flags.lands[id] || (L.npc ? npcLandDefault(L) : null);
+  const hero = pid === 'L' ? G.heroId : (REMOTES[pid] && REMOTES[pid].heroId), name = pid === 'L' ? G.pc.name : (REMOTES[pid] && REMOTES[pid].name);
+  const isOwner = s && s.owner && s.owner === hero;
+  if (op.op === 'buy') {
+    if (s || L.npc) return;
+    if (OW.lands.some(o => { const t = G.flags.lands[o.id]; return t && t.owner === hero; })) return;
+    s = { owner: hero, oname: name, female: !!op.female, b: {}, wall: null, guards: 0, store: { items: [], gold: 0, holz: 0, stein: 0 }, day: Math.floor(G.time / 1440) };
+  } else if (!s) return;
+  else if (op.op === 'build' && isOwner) {
+    const D = BUILD_DEFS[op.kind], until = G.time + gameMin(D.min);
+    if (op.kind === 'palisade' || op.kind === 'mauer') { s.wall = op.kind; s.wallUntil = until; }
+    else if (op.kind === 'burg') { if (!s.b.haus) return; s.b.haus = { lvl: 2, until }; }
+    else s.b[op.kind] = { lvl: 1, until };
+  } else if (op.op === 'train' && isOwner) { s.train = { n: op.n, until: G.time + gameMin(20 * op.n) }; }
+  else if (op.op === 'guards' && isOwner) { s.guards = Math.max(0, (s.guards || 0) + op.d); }
+  else if (op.op === 'raid' && isOwner) {
+    if ((s.guards || 0) < op.n || s.raid) return;
+    const T = OW.lands[op.target]; if (!T) return;
+    s.guards -= op.n; s.raid = { target: op.target, n: op.n, lvl: op.lvl || 1, until: G.time + gameMin(Math.round(20 + Math.hypot(T.x0 - L.x0, T.y0 - L.y0) / 3)) };
+  } else if (op.op === 'store' && (isOwner || op.group)) {
+    const st = s.store;
+    if (op.item) { if (st.items.length >= storeCap(s)) return; st.items.push(op.item); }
+    if (op.gold) st.gold += op.gold; if (op.holz) st.holz += op.holz; if (op.stein) st.stein += op.stein;
+  } else if (op.op === 'take' && isOwner) {
+    const st = s.store, out = {};
+    if (op.uid) { const i = st.items.findIndex(x => x.uid === op.uid); if (i < 0) return; out.item = st.items.splice(i, 1)[0]; }
+    if (op.gold) { const v = Math.min(op.gold, st.gold); st.gold -= v; out.gold = v; }
+    if (op.holz) { const v = Math.min(op.holz, st.holz); st.holz -= v; out.holz = v; }
+    if (op.stein) { const v = Math.min(op.stein, st.stein); st.stein -= v; out.stein = v; }
+    if (pid === 'L') landReceive(out); else NET.sendTo(pid, { t: 'landgive', out });
+  } else if (op.op === 'spend' && isOwner) {
+    // Baukosten aus der Lagerkiste
+    s.store.holz = Math.max(0, s.store.holz - (op.holz || 0)); s.store.stein = Math.max(0, s.store.stein - (op.stein || 0)); s.store.gold = Math.max(0, s.store.gold - (op.gold || 0));
+  } else return;
+  G.flags.lands[id] = s;
+  sendLand(id);
+}
+function landReceive(out) {
+  if (out.item) { if (!addToInventory(out.item)) NET.request('dropItem', { wid: world.id, x: P.x, z: P.z, item: out.item }); }
+  if (out.gold) G.money += out.gold;
+  if (out.holz) addMat('kiefernholz', out.holz);
+  if (out.stein) addMat('stein', out.stein);
+  SFX.coin();
+}
+const storeCap = s => 20;
+function maxGuards(s) { const t = landTitle(s); return t.startsWith('König') ? 14 : s.b.haus && s.b.haus.lvl >= 2 ? 10 : 6; }
+
+// ---------- Ablauf (Host): Bauen fertig, Ausbildung, Einnahmen, Raubzüge ----------
+function landTick(dt) {
+  if (!isHost() || !OW || !OW.lands || !G.flags) return;
+  G.landT = (G.landT || 0) - dt; if (G.landT > 0) return; G.landT = 2;
+  const day = Math.floor(G.time / 1440);
+  for (const L of OW.lands) {
+    const s = (G.flags.lands || {})[L.id] || (L.npc ? null : null); if (!s) continue;
+    let changed = false;
+    for (const k in s.b) if (s.b[k].until && s.b[k].until <= G.time) { delete s.b[k].until; changed = true; landNews(s, `${BUILD_DEFS[k === 'haus' && s.b[k].lvl >= 2 ? 'burg' : k].name} in ${L.name} ist fertig!`); }
+    if (s.wallUntil && s.wallUntil <= G.time) { delete s.wallUntil; changed = true; landNews(s, `${BUILD_DEFS[s.wall].name} um ${L.name} steht!`); }
+    if (s.train && s.train.until <= G.time) { s.guards = Math.min(maxGuards(s), (s.guards || 0) + s.train.n); landNews(s, `${s.train.n} neue Wache${s.train.n > 1 ? 'n' : ''} in ${L.name} ausgebildet.`); delete s.train; changed = true; }
+    if (s.day === undefined) s.day = day;
+    if (day > s.day) {
+      const n = Math.min(7, day - s.day), inc = landIncome(s);
+      if (s.npc) { s.store.gold = Math.min(6000, s.store.gold + 400 * n); s.store.holz = Math.min(150, s.store.holz + 10 * n); s.store.stein = Math.min(120, s.store.stein + 8 * n); s.guards = Math.min(8, (s.guards || 0) + n); }
+      else if (inc) s.store.gold += inc * n;
+      s.day = day; changed = true;
+    }
+    if (s.raid && s.raid.until <= G.time) { resolveRaid(L, s); changed = true; }
+    if (changed) { G.flags.lands[L.id] = s; sendLand(L.id); }
+  }
+}
+function landIncome(s) { let v = (bDone(s, 'markt') ? 60 : 0) + (bDone(s, 'taverne') ? 35 : 0); if (landTitle(s).startsWith('König')) v = Math.round(v * 1.5); return v; }
+function landNews(s, text) {
+  if (s.npc) return;
+  if (s.owner === G.heroId) { toast(text, COL.gold, 5); SFX.select(); }
+  else for (const pid in REMOTES) if (REMOTES[pid].heroId === s.owner) NET.sendTo(pid, { t: 'soc', from: 'L', k: 'note', text });
+}
+function landMail(s, title, text) {
+  if (s.npc || !s.owner) return;
+  const m = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), from: title, fromKey: null, to: s.oname, text, gold: 0, item: null, at: Date.now() };
+  hostDeliverMail('L', s.owner, m);
+}
+function landDefense(s) {
+  const wall = s.wall && !(s.wallUntil > G.time) ? (s.wall === 'mauer' ? 1.6 : 1.25) : 1;
+  const burg = s.b && s.b.haus && s.b.haus.lvl >= 2 && !(s.b.haus.until > G.time) ? 1.25 : 1;
+  return ((s.guards || 0) * 12 + 10) * wall * burg;
+}
+function resolveRaid(L, s) {
+  const r = s.raid; delete s.raid;
+  const T = OW.lands[r.target]; G.flags.lands = G.flags.lands || {};
+  const ts = G.flags.lands[r.target] || (T.npc ? npcLandDefault(T) : null);
+  if (!ts) { s.guards = (s.guards || 0) + r.n; return; }
+  const atk = r.n * (12 + Math.min(10, r.lvl)) * (0.8 + Math.random() * 0.45), def = landDefense(ts) * (0.8 + Math.random() * 0.45);
+  let text, back;
+  if (atk > def) {
+    const loot = { gold: Math.round(ts.store.gold * 0.35), holz: Math.round(ts.store.holz * 0.4), stein: Math.round(ts.store.stein * 0.4) };
+    ts.store.gold -= loot.gold; ts.store.holz -= loot.holz; ts.store.stein -= loot.stein;
+    const lost = Math.round(r.n * clamp(def / atk * 0.5, 0.1, 0.6)), dlost = Math.round((ts.guards || 0) * 0.5);
+    ts.guards = Math.max(0, (ts.guards || 0) - dlost); back = r.n - lost;
+    s.store.gold += loot.gold; s.store.holz += loot.holz; s.store.stein += loot.stein;
+    text = `Sieg! Eure Wachen haben ${T.name} überfallen und ${fmtMoney(loot.gold)}, ${loot.holz} Holz und ${loot.stein} Stein erbeutet. ${lost ? `${lost} Wache${lost > 1 ? 'n' : ''} ${lost > 1 ? 'sind' : 'ist'} gefallen.` : 'Keine Verluste.'} Die Beute liegt in eurer Lagerkiste.`;
+    landMail(ts, `Wachhauptmann von ${T.name}`, `${s.oname} hat ${T.name} überfallen! Sie raubten ${fmtMoney(loot.gold)}, ${loot.holz} Holz und ${loot.stein} Stein. ${dlost} unserer Wachen sind gefallen.`);
+  } else {
+    const lost = Math.max(1, Math.round(r.n * 0.7)), dlost = Math.round((ts.guards || 0) * 0.2);
+    ts.guards = Math.max(0, (ts.guards || 0) - dlost); back = r.n - lost;
+    text = `Niederlage! Der Raubzug gegen ${T.name} ist gescheitert. ${lost} Wache${lost > 1 ? 'n' : ''} kehrt nicht zurück.`;
+    landMail(ts, `Wachhauptmann von ${T.name}`, `${s.oname} hat versucht, ${T.name} zu überfallen – wir haben sie zurückgeschlagen! ${dlost ? dlost + ' Wachen sind gefallen.' : ''}`);
+  }
+  s.guards = Math.min(maxGuards(s), (s.guards || 0) + Math.max(0, back));
+  G.flags.lands[r.target] = ts; sendLand(r.target);
+  landMail(s, 'Euer Wachhauptmann', text); landNews(s, text.split('!')[0] + '! (Bericht im Briefkasten)');
+}
+// Wachen sichtbar am Tor (Host)
+function refreshLandNPCs(id) {
+  const w = WORLDS.over; if (!w || !isHost()) return;
+  for (const a of ACTORS.slice()) if (a.landId === id) removeActor(a);
+  const L = OW.lands[id], s = landState(id); if (!s) return;
+  const n = Math.min(4, s.guards || 0), spots = [[6, 13], [8, 13], [6, 6], [8, 6]];
+  for (let i = 0; i < n; i++) { const [sx, sy] = spots[i]; if (!w.walkable(L.x0 + sx, L.y0 + sy)) continue; const a = spawnNPC(w, i % 2 ? 'wache2' : 'wache', L.x0 + sx, L.y0 + sy, { stationary: true, dir: 2, title: s.npc ? `Knecht von ${s.npc}` : `Wache von ${L.name}`, name: s.npc ? 'Burgknecht' : 'Wache' }); if (a) a.landId = id; }
+}
+
+// ---------- Menüs ----------
+function landHas(k) { return Math.floor(((G.pc.mats || {})[k]) || 0); }
+function woodCount() { let n = 0; for (const k in G.pc.mats) if (MATS[k] && MATS[k].holz) n += G.pc.mats[k]; return n; }
+function takeWood(n) { for (const k of ['kiefernholz', 'birkenholz', 'eichenholz', 'eibenholz', 'pilzholz', 'glutholz']) { const v = Math.min(n, G.pc.mats[k] || 0); G.pc.mats[k] = (G.pc.mats[k] || 0) - v; n -= v; if (!n) break; } }
+function landStoneMenu(L) {
+  const s = landState(L.id), mine = s && s.owner === G.heroId;
+  if (!s) {
+    const price = Math.round((2500 + (L.id % 4) * 600) * tierMul()), own = myLand();
+    ask(`Ein Grenzstein mit dem Wappen des Jarls. Eingemeißelt: »Lehen ${L.name}. Frei zu vergeben gegen ${fmtMoney(price)} an die Krone.«\n\nWer hier Land besitzt, darf bauen: ein Herrenhaus, Mauern, einen Markt, eine Taverne, eine Kaserne – bis hin zur eigenen Burg.`, [
+      { label: own ? `Ihr besitzt schon ${own.name}` : `Lehen kaufen (${fmtMoney(price)})`, disabled: !!own, fn: () => { if (!pay(price)) return; landOp({ op: 'buy', id: L.id, female: G.pc.look.sex === 1 }); later(0.4, () => say(`Das Lehen ${L.name} gehört jetzt euch, ${landTitle(landState(L.id) || {}, G.pc.look.sex === 1) || 'Freiherr'} ${G.pc.name}!\n\nAm Grenzstein könnt ihr bauen lassen. Holz bekommt ihr mit der Axt, Stein mit der Spitzhacke an Felsen. Zuerst ein Herrenhaus – darin steht eure Lagerkiste.`, { title: L.name })); } },
+      { label: 'Weitergehen', fn: () => { } }], { title: `Lehen ${L.name}`, cancel: 1 });
+    return;
+  }
+  if (s.npc) { say(`Ein Pfahl mit einem Totenkopf. Darunter, krakelig: »Land von ${s.npc}. Wer weitergeht, stirbt.«\n\n(Raubritter-Lehen: Mit eigenen Wachen aus einer Kaserne könnt ihr es überfallen und plündern.)`, { title: L.name }); return; }
+  if (!mine) { say(`Hier herrscht ${landTitle(s, s.female)} ${s.oname}. ${s.guards ? `${s.guards} Wachen halten das Land.` : ''}`, { title: L.name }); return; }
+  buildMenu(L);
+}
+function buildMenu(L) {
+  const s = landState(L.id), back = () => buildMenu(L), wood = woodCount() + s.store.holz, stone = landHas('stein') + s.store.stein, gold = G.money + s.store.gold;
+  const opts = [];
+  const add = (k, cond, label) => {
+    const D = BUILD_DEFS[k], can = wood >= D.holz && stone >= D.stein && gold >= D.gold;
+    opts.push({ label: `${label || D.name}: ${D.holz} Holz, ${D.stein} Stein, ${fmtMoney(D.gold)} (${gameMinLabel(D.min)})`, disabled: !cond || !can, fn: () => { payBuild(L, D); landOp({ op: 'build', id: L.id, kind: k }); SFX.select(); later(0.3, back); } });
+  };
+  const busy = Object.keys(s.b).some(k => bBusy(s, k)) || s.wallUntil > G.time;
+  if (!s.wall) add('palisade', !busy, 'Palisade bauen'); else if (s.wall === 'palisade' && !(s.wallUntil > G.time)) add('mauer', !busy, 'Steinmauer statt Palisade');
+  if (!s.b.haus) add('haus', !busy); else if (s.b.haus.lvl < 2 && bDone(s, 'haus')) add('burg', !busy && s.wall === 'mauer' && !(s.wallUntil > G.time), 'Zur Burg ausbauen (braucht Steinmauer)');
+  for (const k of ['markt', 'taverne', 'kaserne', 'schmiede']) if (!s.b[k]) add(k, !busy && bDone(s, 'haus'));
+  const status = Object.keys(s.b).map(k => `${BUILD_DEFS[k === 'haus' && s.b[k].lvl >= 2 ? 'burg' : k].name}${bBusy(s, k) ? ` (im Bau, noch ${gameMinLabel(Math.ceil(s.b[k].until - G.time), true)})` : ''}`).concat(s.wall ? [`${BUILD_DEFS[s.wall].name}${s.wallUntil > G.time ? ` (im Bau, noch ${gameMinLabel(Math.ceil(s.wallUntil - G.time), true)})` : ''}`] : []).join(', ');
+  opts.push({ label: 'Fertig', fn: () => { } });
+  ask(`${landTitle(s, G.pc.look.sex === 1)} ${G.pc.name} von ${L.name}.\nGebaut: ${status || 'noch nichts'}.\nVorrat (Gepäck + Lager): ${wood} Holz, ${stone} Stein, ${fmtMoney(gold)}.${busy ? '\nEs wird gerade gebaut – eins nach dem anderen.' : ''}${!s.b.haus ? '\nAlles andere braucht zuerst das Herrenhaus.' : ''}`, opts, { title: `Bauen in ${L.name}`, cancel: opts.length - 1 });
+}
+function gameMinLabel(m, left) { const r = realClock() ? Math.max(1, Math.round(gameMin(m))) : m; return realClock() ? `${r} Min.` : r >= 60 ? `${String(Math.round(r / 60 * 10) / 10).replace('.', ',')} Std.` : `${r} Spielmin.`; }
+// Baukosten: erst aus der Lagerkiste, dann aus dem Gepäck
+function payBuild(L, D) {
+  const s = landState(L.id), fromStore = { holz: Math.min(D.holz, s.store.holz), stein: Math.min(D.stein, s.store.stein), gold: Math.min(D.gold, s.store.gold) };
+  landOp({ op: 'spend', id: L.id, holz: fromStore.holz, stein: fromStore.stein, gold: fromStore.gold });
+  takeWood(D.holz - fromStore.holz); G.pc.mats.stein = Math.max(0, (G.pc.mats.stein || 0) - (D.stein - fromStore.stein)); G.money -= D.gold - fromStore.gold;
+  SFX.coin();
+}
+// Herrenhaus / Burg
+function manorMenu(b) {
+  const L = OW.lands[b.cfg.land], s = landState(L.id);
+  if (s.npc) { say(`Die Halle von ${s.npc}. Trinkhörner, zerschlagene Möbel, ein Haufen Beute in der Ecke.`, { title: b.name, onClose: leaveBuilding }); return; }
+  if (s.owner !== G.heroId) { say(`Das ${b.cfg.type === 'lburg' ? 'Burg' : 'Haus'} von ${landTitle(s, s.female)} ${s.oname}. Die Diener lassen euch nicht weiter als bis in die Halle.`, { title: b.name, onClose: leaveBuilding }); return; }
+  const back = () => manorMenu(b), st = s.store, inc = landIncome(s);
+  ask(`${b.cfg.type === 'lburg' ? 'Der Thronsaal eurer Burg' : 'Die Halle eures Herrenhauses'}. ${landTitle(s, G.pc.look.sex === 1)} ${G.pc.name}!\nLagerkiste: ${st.items.length}/${storeCap(s)} Gegenstände, ${fmtMoney(st.gold)}, ${st.holz} Holz, ${st.stein} Stein.${inc ? `\nEinnahmen: ${fmtMoney(inc)} am Tag.` : ''}`, [
+    { label: 'Lagerkiste öffnen (Gegenstände)', fn: () => openStorage(L) },
+    { label: `Gold einlagern (${fmtMoney(Math.floor(G.money / 2))})`, disabled: G.money < 2, fn: () => { const v = Math.floor(G.money / 2); G.money -= v; landOp({ op: 'store', id: L.id, gold: v }); SFX.coin(); later(0.2, back); } },
+    { label: `Gold abholen (${fmtMoney(st.gold)})`, disabled: !st.gold, fn: () => { landOp({ op: 'take', id: L.id, gold: st.gold }); later(0.2, back); } },
+    { label: `Holz und Stein einlagern (${woodCount()} / ${landHas('stein')})`, disabled: !woodCount() && !landHas('stein'), fn: () => { const h = woodCount(), sn = landHas('stein'); takeWood(h); G.pc.mats.stein = 0; landOp({ op: 'store', id: L.id, holz: h, stein: sn }); SFX.select(); later(0.2, back); } },
+    { label: `Holz und Stein mitnehmen (${st.holz} / ${st.stein})`, disabled: !st.holz && !st.stein, fn: () => { landOp({ op: 'take', id: L.id, holz: st.holz, stein: st.stein }); later(0.2, back); } },
+    { label: 'Bauen…', fn: () => buildMenu(L) },
+    { label: 'Ausruhen (LE und AE voll)', fn: () => { healAll(true); G.pc.ae = G.st.aeMax; SFX.heal(); say('Ihr schlaft im eigenen Bett. Nichts erholt besser.', { title: b.name, onClose: back }); } },
+    { label: 'Verlassen', fn: leaveBuilding }], { title: b.name, cancel: 7 });
+}
+// Lagerkiste: Inventar-Bildschirm mit »Einlagern« / »Herausnehmen«
+function openStorage(L) { G.interior = null; const s = landState(L.id); G.trade = { title: `Lagerkiste – ${L.name}`, stock: s.store.items, sub: `Lager ${s.store.items.length}/${storeCap(s)}`, storage: L.id }; G.mode = 'inv'; G.sel = null; releasePointer(); }
+function storageStore(it) {
+  const L = OW.lands[G.trade.storage], s = landState(L.id);
+  if (s.store.items.length >= storeCap(s)) { invMsg('Die Kiste ist voll.'); return; }
+  if (it.unique === 'sternenklinge') { invMsg('Die Sternenklinge bleibt bei euch.'); return; }
+  G.pc.inv.splice(G.pc.inv.indexOf(it), 1); landOp({ op: 'store', id: L.id, item: it }); SFX.select(); G.sel = null;
+  later(0.15, () => { if (G.trade && G.trade.storage === L.id) G.trade.stock = landState(L.id).store.items; });
+}
+function storageTake(it) {
+  const L = OW.lands[G.trade.storage];
+  if (G.pc.inv.length >= INV_MAX) { invMsg('Das Gepäck ist voll.'); return; }
+  landOp({ op: 'take', id: L.id, uid: it.uid }); SFX.select(); G.sel = null;
+  later(0.15, () => { if (G.trade && G.trade.storage === L.id) G.trade.stock = landState(L.id).store.items; });
+}
+// Kaserne: Wachen ausbilden, folgen lassen, Raubzüge
+function barracksMenu(b) {
+  const L = OW.lands[b.cfg.land], s = landState(L.id);
+  if (s.owner !== G.heroId) { say('Fremde Soldaten mustern euch misstrauisch. Hier habt ihr nichts zu befehlen.', { title: b.name, onClose: leaveBuilding }); return; }
+  const back = () => barracksMenu(b), home = s.guards || 0, follow = G.mercs.filter(m => m.guardOf === L.id).length, max = maxGuards(s);
+  const price = 300, opts = [];
+  if (!s.train) for (const n of [1, 3]) opts.push({ label: `${n} Wache${n > 1 ? 'n' : ''} ausbilden (${fmtMoney(price * n)}, ${gameMinLabel(20 * n)})`, disabled: home + follow + n > max || G.money < price * n, fn: () => { if (!pay(price * n)) return; landOp({ op: 'train', id: L.id, n }); later(0.2, back); } });
+  opts.push({ label: `Wachen sollen mir folgen (bis zu 4)`, disabled: !home || follow >= 4, fn: () => {
+    const n = Math.min(home, 4 - follow);
+    for (let i = 0; i < n; i++) { const o = { name: pick(['Hagen', 'Ulf', 'Sigrid', 'Bjarne', 'Asta', 'Rune', 'Leif', 'Gyda']), cls: 'Krieger', level: Math.max(1, Math.round(G.pc.level * 0.8)), look: GUARD_LOOK }; hireMerc(o); G.mercs[G.mercs.length - 1].guardOf = L.id; G.mercs[G.mercs.length - 1].name += ' (Wache)'; }
+    landOp({ op: 'guards', id: L.id, d: -n }); toast(`${n} Wache${n > 1 ? 'n folgen' : ' folgt'} euch.`, COL.green, 3); later(0.2, back);
+  } });
+  if (follow) opts.push({ label: `Gefolge heimschicken (${follow})`, fn: () => { for (const m of G.mercs.filter(m => m.guardOf === L.id)) dismissMerc(m); landOp({ op: 'guards', id: L.id, d: follow }); later(0.2, back); } });
+  opts.push({ label: s.raid ? `Raubzug läuft gegen ${OW.lands[s.raid.target].name} (${s.raid.n} Wachen)` : 'Raubzug planen…', disabled: !!s.raid || !home, fn: () => raidMenu(L, back) });
+  opts.push({ label: 'Verlassen', fn: leaveBuilding });
+  ask(`Waffenklirren und Gebrüll vom Übungsplatz. Wachen: ${home} daheim, ${follow} bei euch${s.raid ? `, ${s.raid.n} auf Raubzug` : ''} (höchstens ${max}).${s.train ? `\nIn Ausbildung: ${s.train.n} (noch ${gameMinLabel(Math.ceil(s.train.until - G.time), true)})` : ''}\nVerteidigung des Lehens: ${Math.round(landDefense(s))}`, opts, { title: b.name, cancel: opts.length - 1 });
+}
+function raidMenu(L, back) {
+  const s = landState(L.id), home = s.guards || 0;
+  const targets = OW.lands.filter(T => T.id !== L.id && (() => { const t = landState(T.id); return t && (t.npc || t.owner && t.owner !== G.heroId); })());
+  if (!targets.length) { say('Euer Hauptmann zuckt die Schultern: »Es gibt keine fremden Burgen in der Nähe. Die Raubritter-Lehen vielleicht – oder die Lehen anderer Spieler.«', { title: 'Raubzug', onClose: back }); return; }
+  ask('Gegen wen soll es gehen? (Späher-Bericht: geschätzte Verteidigung)', targets.map(T => { const t = landState(T.id); return { label: `${T.name} – ${t.npc ? 'Raubritter ' + t.npc : landTitle(t, t.female) + ' ' + t.oname}, Verteidigung ~${Math.round(landDefense(t) / 10) * 10}, ${compassWord(T.x0 - L.x0, T.y0 - L.y0)}`, fn: () => {
+    ask(`Wie viele Wachen schickt ihr gegen ${T.name}? (${home} daheim, jede etwa ${12 + Math.min(10, Math.round(G.pc.level * 0.8))} Angriff)`, [1, 3, 5, home].filter((n, i, a) => n <= home && n > 0 && a.indexOf(n) === i).map(n => ({ label: `${n} Wache${n > 1 ? 'n' : ''}${n === home ? ' (alle)' : ''}`, fn: () => { landOp({ op: 'raid', id: L.id, target: T.id, n, lvl: Math.round(G.pc.level * 0.8) }); say(`${n} Wache${n > 1 ? 'n ziehen' : ' zieht'} los gegen ${T.name}. Der Bericht kommt in euren Briefkasten.`, { title: 'Raubzug', onClose: back }); } })).concat([{ label: 'Zurück', fn: back }]), { title: 'Raubzug' });
+  } }; }).concat([{ label: 'Zurück', fn: back }]), { title: 'Raubzug', cancel: targets.length });
+}
+function landTavernMenu(b) {
+  const L = OW.lands[b.cfg.land], s = landState(L.id), mine = s.owner === G.heroId;
+  ask(`${mine ? 'Eure eigene Taverne. Der Wirt verbeugt sich tief.' : 'Eine Taverne im Lehen ' + L.name + '.'}`, [
+    { label: mine ? 'Essen und Met (umsonst)' : `Essen und Met (${fmtMoney(30)})`, fn: () => { if (mine || pay(30)) { healAll(false); SFX.heal(); say('Warmes Essen, kalter Met. (+5 LE für alle)', { title: b.name, onClose: () => landTavernMenu(b) }); } } },
+    { label: 'Söldner anheuern', fn: () => mercMenu(Object.assign({}, b, { type: 'taverne' })) },
+    { label: 'Verlassen', fn: leaveBuilding }], { title: b.name, cancel: 2 });
+}
+// Marktstände im eigenen Lehen
+function landMarketMenu(L) {
+  const s = landState(L.id), mine = s.owner === G.heroId, mats = Math.round(matSaleValue() * (mine ? 1.1 : 1));
+  ask(`Der Markt von ${L.name}. ${mine ? `Eure Händler zahlen gut. Einnahmen: ${fmtMoney(landIncome(s))} am Tag.` : ''}`, [
+    { label: `Felle, Kräuter, Holz verkaufen (${fmtMoney(mats)})`, fn: () => { const v = sellMats(); if (mine) G.money += Math.round(v * 0.1); if (v) SFX.coin(); } },
+    { label: `Heiltrank (${fmtMoney(rabattPrice(ITEMS.heiltrank.price))})`, fn: () => { if (pay(rabattPrice(ITEMS.heiltrank.price))) addItem('heiltrank'); landMarketMenu(L); } },
+    { label: `Proviant (${fmtMoney(rabattPrice(ITEMS.proviant.price))})`, fn: () => { if (pay(rabattPrice(ITEMS.proviant.price))) addItem('proviant'); landMarketMenu(L); } },
+    { label: 'Weitergehen', fn: () => { } }], { title: `Markt ${L.name}`, cancel: 3 });
+}
+// Gebäude betreten
+function enterLandBuilding(b) {
+  const T = b.cfg.type, map = { lhaus: 'haus', lburg: 'burg', ltaverne: 'taverne', lkaserne: 'burg', lschmiede: 'schmiede' };
+  if (T === 'bau') { const L = OW.lands[b.cfg.land], s = landState(L.id), k = Object.keys(s.b).find(k => bBusy(s, k)); say(`Handwerker hämmern und sägen. ${k ? `Noch etwa ${gameMinLabel(Math.ceil(s.b[k].until - G.time), true)}.` : ''}`, { title: b.cfg.name }); return true; }
+  if (!map[T]) return false;
+  G.interior = { canvas: getInterior(map[T]), name: b.name, type: map[T] };
+  if (T === 'lhaus' || T === 'lburg') manorMenu(b);
+  else if (T === 'ltaverne') landTavernMenu(b);
+  else if (T === 'lkaserne') barracksMenu(b);
+  else if (T === 'lschmiede') smithMenu(b);
+  return true;
+}
+// Karte: Lehen einzeichnen
+function drawMapLands(toX, toY, sc) {
+  for (const L of OW.lands || []) {
+    const s = landState(L.id), x = Math.round(toX(L.x0)), y = Math.round(toY(L.y0)), w = Math.round(LAND_N * sc);
+    const col = !s ? '#8a6a30' : s.npc ? '#b02020' : s.owner === G.heroId ? '#20a020' : '#2060c0';
+    ctx.strokeStyle = col; ctx.strokeRect(x + 0.5, y + 0.5, w, w);
+    if (sc >= 0.8) drawTextC(s ? L.name : L.name + ' (frei)', x + w / 2, y - 9, col, '#e8d8b0');
+  }
 }
 
 </script>

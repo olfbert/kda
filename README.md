@@ -24,6 +24,8 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Seltene Rohstoffe brauchen besseres Werkzeug: Stahlaxt/-hacke für Eiben, Riesenpilze, Gold, Mithril und Kristall; Mithrilaxt/-hacke für Glutbäume, Endurium und Toschkril; Steinabbau an Felsen, Geröll und Tropfsteinen
 - Neue Schmiede-Stufen: Toschkril-Waffen und -Rüstungen, Pilzholz- und Glutholz-Bögen und -Stäbe, Kristallschmuck
 - 24 weitere Unikate (6 davon nur aus der Tiefe) und astrale Gegenstände – weit stärker als jedes Unikat
+- Eigenes Land: zehn Lehen in der Wildnis, am Grenzstein kaufen und bebauen – Palisade oder Steinmauer, Herrenhaus (mit Lagerkiste) bis zur Burg, Marktplatz und Taverne (Einnahmen), Kaserne, Schmiede; Bauen kostet viel Holz, Stein und Gold und dauert; Titel vom Freiherrn über Baron und Graf bis zum König
+- Wachen aus der Kaserne bewachen das Lehen, folgen euch als Gefolge oder ziehen auf Raubzug gegen Raubritter-Lehen und die Burgen anderer Spieler – Beute in die Lagerkiste, Bericht per Brief
 - Cheat-Modus (Einstellungen): Unverwundbar, doppeltes Tempo, Gold, Stufen, alle Zauber, Karte aufdecken, Teleport zur Markierung …
 - Niedergeschlagene Auftraggeber sind nur bewusstlos und stehen später wieder auf; erledigte Aufträge nimmt solange ein anderer Auftraggeber an
 - Inventar, Held, Karte, Quests und Spielerliste füllen den ganzen Bildschirm (auch quer am Handy)
