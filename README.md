@@ -16,6 +16,10 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Truhen in Verliesen und in der Wildnis (bei Ruinen, Steinkreisen, im Wald und Moor) – manche verschlossen: Truhenschlüssel, Dietrich (FF-Probe) oder Aufbrechen (KK-Probe); Schlüssel und Dietriche beim Krämer, bei Wanderhändlern und als Beute
 - Eigene Markierungen auf der Karte (bis zu 6 Farben), im Kompass mit Entfernung; teure Kartenabschnitte beim Krämer und bei Wanderhändlern
 - Söldner schlendern in 2–3 m Abstand um euch herum
+- Fliegende Gegner: Riesenadler, Harpyien und Greifen am Tag, Riesen- und Vampirfledermäuse nachts – hoch oben treffen nur Bogen und Zauber, beim Herabstoßen auch die Klinge
+- Reittiere beim Stallmeister in den großen Städten: Pony, Elch, Reitpferd, Schlachtross – mit Taste H oder der Schnellleiste auf- und absitzen; Mitspieler sehen euer Tier
+- Schnellreise: in jeder Stadt und jedem Dorf ein Wegstein – berühren zum Freischalten, dann zwischen allen freigeschalteten Steinen reisen
+- Cheat-Modus (Einstellungen): Unverwundbar, doppeltes Tempo, Gold, Stufen, alle Zauber, Karte aufdecken, Teleport zur Markierung …
 - Niedergeschlagene Auftraggeber sind nur bewusstlos und stehen später wieder auf; erledigte Aufträge nimmt solange ein anderer Auftraggeber an
 - Inventar, Held, Karte, Quests und Spielerliste füllen den ganzen Bildschirm (auch quer am Handy)
 - Spielstände als Datei exportieren und importieren (Titelbild → Spielstände, oder Menü) – zum Sichern oder Weiterspielen auf einem anderen Gerät

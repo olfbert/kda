@@ -996,6 +996,8 @@ const BANDIT_LOOK = { skin: SKIN.tan, hair: HAIR.black, hairStyle: 'hood', hoodC
 // Ein Bild einer Art in einer Ansicht ('front' | 'side' | 'back'); null, wenn es die Ansicht nicht gibt
 function drawMonster(kind, view) {
   view = view || monMainView(kind);
+  if (isFlyerArt(kind)) return flyerArt(kind, view);
+  if (isMountArt(kind)) return mountArt(kind, view);
   if (BOSS_BASE[kind]) return drawBoss(kind, view);
   if (view === monMainView(kind)) return drawMonsterBase(kind, false);
   if (kind === 'bandit') return drawFigure(BANDIT_LOOK, view, 0);
@@ -1335,7 +1337,7 @@ function drawMonsterView(kind, view) {
   return p.done();
 }
 for (const k in NPC_TYPES) NPC_TYPES[k].key = k;
-const MONSTER_ART = ['ratte', 'spinne', 'goblin', 'ork', 'skelett', 'waechter', 'wolf', 'troll', 'bandit', 'hase', 'fuchs', 'vogel', 'vogelf', 'rattenkoenig', 'spinnenkoenigin', 'orkhaeuptling', 'knochenfuerst', 'trollkoenig', 'geist', 'irrlicht', 'werwolf', 'baer', 'skelettkrieger', 'knochenmagier', 'esel', 'reh'];
+const MONSTER_ART = ['ratte', 'spinne', 'goblin', 'ork', 'skelett', 'waechter', 'wolf', 'troll', 'bandit', 'hase', 'fuchs', 'vogel', 'vogelf', 'rattenkoenig', 'spinnenkoenigin', 'orkhaeuptling', 'knochenfuerst', 'trollkoenig', 'geist', 'irrlicht', 'werwolf', 'baer', 'skelettkrieger', 'knochenmagier', 'esel', 'reh', 'adler', 'adlerf', 'harpyie', 'harpyief', 'greif', 'greiff', 'fledermaus', 'fledermausf', 'pferd', 'elch'];
 
 // ---------- Porträts 32x32 ----------
 function drawPortrait(o) {
@@ -1797,6 +1799,7 @@ function buildOverworld(ow) {
     if (c === 'm') return { t: 'c', r: 0.55 };
     if (c === 'h') return { t: 'c', r: 1.05 };
     if (c === 'C') return { t: 'b', hx: 0.6, hz: 0.6 };
+    if (c === 'W') return { t: 'c', r: 0.7 };
     if (c === 'p') return { t: 'c', r: 0.25 };
     if (c === 'l') return (x + y) % 2 ? { t: 'b', hx: 1.35, hz: 0.4 } : { t: 'b', hx: 0.4, hz: 1.35 };
     // Ruinen: nur so dick wie die sichtbare Mauer (sonst kommt man zwischen den Mauerstücken nicht durch)
@@ -2105,6 +2108,8 @@ function buildChunk(world, ccx, ccy) {
       for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) B.add(new THREE.CylinderGeometry(0.12, 0.12, 1.4, 6), MAT.darkPlanks, M4(X + ox, -0.7, Z + oz));
     } else if (c === 'C') {
       owChestMesh(group, world, x, y);
+    } else if (c === 'W') {
+      waystoneMesh(B, group, x, y, R);
     } else if (c === 'B' || c === 'b') {
       const b = world.buildingAt(x, y);
       if (b && b.x0 === x && b.y0 === y) buildHouse(B, world, b, R);
@@ -2836,6 +2841,7 @@ function genOverworld(seed, opts = {}) {
     else for (let y = Math.max(0, t.y0 - 1); y <= Math.min(H - 1, t.y1 + 1); y++) for (let x = Math.max(0, t.x0 - 1); x <= Math.min(W - 1, t.x1 + 1); x++) tmap[y * W + x] = t.id + 1;
   }
   const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
+  placeWaystones(ow);
   placeOwChests(ow);
   return ow;
 }
@@ -3514,7 +3520,7 @@ function newGame(pcData, seed) {
   G.heroId = hero.id;
   enterHeroWorld(rec);
 }
-function recalc() { G.st = computeStats(G.pc); if (G.pc.le > G.st.leMax) G.pc.le = G.st.leMax; if (G.pc.ae > G.st.aeMax) G.pc.ae = G.st.aeMax; }
+function recalc() { G.st = computeStats(G.pc); applyMountStats(G.st); applyCheatStats(G.st); if (G.pc.le > G.st.leMax) G.pc.le = G.st.leMax; if (G.pc.ae > G.st.aeMax) G.pc.ae = G.st.aeMax; }
 // Nebenhand: Schilde/Folianten nicht mit Bogen, Köcher nur mit Bogen
 function offhandActive(pc) {
   const sh = pc.equip.schild; if (!sh) return false;
@@ -3673,7 +3679,7 @@ function syncCamera() {
   const bobY = Math.sin(P.bob) * 0.05 * Math.min(1, P.moving / 3);
   const sh3 = P.shake > 0 ? (Math.random() - 0.5) * P.shake * 0.12 : 0;
   const downY = G.pc && G.pc.down ? -1.1 : 0;
-  camera.position.set(P.x, EYE + P.jy + bobY + downY + (world && world.kind === 'dungeon' ? -0.05 : 0), P.z);
+  camera.position.set(P.x, EYE + (G.riding ? 0.75 : 0) + P.jy + bobY + downY + (world && world.kind === 'dungeon' ? -0.05 : 0), P.z);
   camera.rotation.set(P.pitch + sh3, P.yaw + sh3 * 0.5, G.pc && G.pc.down ? 0.4 : 0, 'YXZ');
   if (world) {
     if (world.sky) world.sky.position.set(P.x, EYE, P.z);
@@ -3686,6 +3692,7 @@ function enterWorld(id, x, y, dir) {
   clearWorldActors();
   G.loc = id; world = getWorld(id);
   G.fight = false; G.block = false;
+  if (G.riding && world.kind !== 'over') { G.riding = false; recalc(); }
   placePlayer(x, y, dir);
   ensureQuestWorld();
   if (world.kind === 'over') { world.updateChunks(P.x, P.z, 99); applyDaylight(world, G.time); spawnTownNPCs(world); }
@@ -3748,6 +3755,7 @@ function cellTarget(nx, ny, d) {
     if (c === '^') return { kind: 'water', verb: 'Ansehen', label: 'Ein Drachenboot' };
     if (c === 'E') { const e = world.entrances.find(e => e.x === nx && e.y === ny); return { kind: 'entrance', e, verb: 'Hinabsteigen', label: `${e.name} (Stufe ${e.tier + tierBonus()})` }; }
     if (c === 'C' && world.chests[nx + ',' + ny]) return chestTarget(world.chests[nx + ',' + ny]);
+    if (c === 'W') return waystoneTarget(nx, ny);
     if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
     if (WALK_OW.has(c) || c === '~') return { kind: 'free' };
     return { kind: 'wall' };
@@ -3806,6 +3814,7 @@ function interact(f) {
     }
     case 'chest': openChest(f.chest); break;
     case 'ko': koLook(f.npc); break;
+    case 'waystone': waystoneMenu(f.ws); break;
     case 'stairs':
       if (G.fight) { flash('Nicht mitten im Kampf!'); return; }
       ask('Die Treppe führt zurück an die Oberfläche.', [
@@ -3860,6 +3869,7 @@ function talkTo(n) {
   NET.request('talk', { id: n.id, wid: world.id });
   let text;
   if (n.guard && G.pc.bounty > 0) { guardConfront(n); return; }
+  if (n.stable) { SFX.blip(); stableMenu(n); return; }
   if (n.qg && GIVERS[n.qg]) { SFX.blip(); questDialog(n.qg, n.title || n.name); return; }
   if (isMerchant(n)) { SFX.blip(); merchantMenu(n); return; }
   if (n.tower) text = G.flags.quest === 0 ? '»Der Rabenturm ist versiegelt. Nur mit dem Siegel des Hetmanns kommt hier jemand durch.«' : '»Ihr habt das Siegel? Dann geht. Möge euch die Fackel nicht ausgehen.«';
@@ -4383,6 +4393,7 @@ function spawnTownNPCs(w) {
       }
     }
   }
+  spawnStableMasters(w);
 }
 const NAMES_M = ['Olvir', 'Gerrun', 'Asleif', 'Eirik', 'Knut', 'Ragnar', 'Torben', 'Ulfried', 'Sven', 'Jorund', 'Brand'];
 const NAMES_F = ['Swanja', 'Ragna', 'Tjalva', 'Halldis', 'Brynja', 'Sigrun', 'Yrsa', 'Gunhild', 'Ylva', 'Thora'];
@@ -4614,6 +4625,7 @@ function chaseStep(a, w, tx, tz, dt, stopAt, speedMul = 1) {
   a.moved = Math.hypot(nx - a.x, nz - a.z); a.x = nx; a.z = nz;
 }
 function updateMob(a, w, dt) {
+  if (a.flyer) return updateFlyer(a, w, dt);
   if (a.lunge > 0) a.lunge = Math.max(0, a.lunge - dt * 3.2);
   if (a.flash > 0) a.flash -= dt;
   const feud = !a.passive && mobFeud(a, w, dt);
@@ -4777,6 +4789,7 @@ function receiveAttack(atk, mid) {
     return;
   }
   const pc = G.pc; if (pc.down) return;
+  if (G.god) { hfloat(pc, 'unverwundbar', COL.cyan); return; }
   if (G.st.ausweichen && Math.random() * 100 < G.st.ausweichen) { clog(`Ihr weicht ${atk.name} aus.`, COL.cyan); hfloat(pc, 'ausgewichen', COL.cyan); SFX.miss(); return; }
   if (!atk.crit) {
     const pa = G.st.pa + (G.block ? 5 : 0), p = W(20);
@@ -5192,6 +5205,7 @@ function hotbarList() {
   for (const k of (G.st && G.st.ispells) || []) L.push({ ispell: k, label: ISPELLS[k].name });
   L.push({ item: 'heiltrank', label: 'Heiltrank' });
   L.push({ item: 'zaubertrank', label: 'Zaubertr.' });
+  if (G.pc.mount) L.push({ mount: true, label: 'Reittier' });
   // Gesammeltes zum Essen
   for (const k of ['einbeere', 'pilz']) if (G.pc.mats[k] > 0) L.push({ food: k, label: MATS[k].name });
   return L.slice(0, 9);
@@ -5199,6 +5213,7 @@ function hotbarList() {
 function hotbarState(s) {
   if (s.item) return { ok: hasItem(s.item), info: 'x' + (G.items[s.item] || 0) };
   if (s.food) return { ok: (G.pc.mats[s.food] || 0) > 0, info: 'x' + (G.pc.mats[s.food] || 0) };
+  if (s.mount) return { ok: !!world && world.kind === 'over' && !G.interior, info: G.riding ? 'ab' : 'auf' };
   if (s.ispell) { const r = Math.max(0, ((G.icd || {})[s.ispell] || 0) - TIME); return { ok: !G.pc.down && r <= 0, info: r > 0 ? String(Math.ceil(r)) : '', cd: r, cdMax: ISPELLS[s.ispell].cd }; }
   const sp = SPELLS[s.spell], scd = Math.max(0, ((G.scd || {})[s.spell] || 0) - TIME);
   return { ok: !G.pc.down && G.pc.ae >= sp.ae && G.pc.cd <= 0 && scd <= 0, info: scd > 0 ? String(Math.ceil(scd)) : String(sp.ae), cd: scd > 0 ? scd : G.pc.cd, cdMax: scd > 0 ? sp.cd : undefined };
@@ -5207,6 +5222,7 @@ function useHotbar(i) {
   if (G.mode !== 'game' || G.dlg.length || G.interior || G.pc.down) return;
   const s = hotbarList()[i]; if (!s) return;
   if (s.food) { eatFood(s.food); return; }
+  if (s.mount) { toggleMount(); return; }
   if (s.item) {
     let h;
     if (s.item === 'heiltrank') h = partyList().slice().sort((a, b) => (a.down ? -1 : a.le / (a === G.pc ? G.st.leMax : a.leMax)) - (b.down ? -1 : b.le / (b === G.pc ? G.st.leMax : b.leMax)))[0];
@@ -5279,6 +5295,7 @@ function updateMercs(dt) {
       if (o.dead || o.wid !== world.id) continue;
       const hostile = o.type === 'mob' ? (isPassive(o) ? !!o.aggro || (o.flee > 0 && o.hitBy) : (o.aggro || Math.hypot(o.x - a.x, o.z - a.z) < 6)) : o.type === 'npc' ? hostileMe(o) : false;
       if (!hostile) continue;
+      if (!m.ranged && (o.alt || 0) > 2) continue;   // hoch fliegende Gegner nur mit Bogen oder Zauber
       const d = Math.hypot(o.x - a.x, o.z - a.z), dp = Math.hypot(o.x - P.x, o.z - P.z);
       if (d < fd && dp < 16 && los(world, a.x, a.z, o.x, o.z)) { fd = d; foe = o; }
     }
@@ -5313,7 +5330,7 @@ function updateMercs(dt) {
     if (gx !== undefined) {
       const d = Math.hypot(gx - a.x, gz - a.z);
       if (d > stop + 0.05) {
-        const sp = d > 7 ? 6.6 : foe || !a.stroll ? 4.0 : P.moving > 0.1 ? 3.6 : 1.7;
+        const sp = d > 7 ? (G.riding ? 10.5 : 6.6) : foe || !a.stroll ? 4.0 : P.moving > 0.1 ? 3.6 : 1.7;
         const tmp = { x: a.x, z: a.z, speed: sp, id: a.id };
         chaseStep(Object.assign(a, { speed: sp }), world, gx, gz, dt, stop);
         a.walking = a.moved > 0.002; a.phase = (a.phase || 0) + dt * 2.2;
@@ -5411,6 +5428,7 @@ function wildDirector(dt) {
         const byBio = { 5: [['baer'], ['wolf', 'wolf', 'wolf'], ['spinne', 'spinne']], 8: [['baer'], ['wolf', 'wolf'], ['goblin', 'goblin']], 6: [['spinne', 'spinne'], ['goblin', 'goblin', 'goblin'], ['ratte', 'ratte', 'ratte']], 7: lvl >= 4 ? [['troll'], ['ork', 'ork'], ['goblin', 'goblin', 'goblin']] : [['goblin', 'goblin'], ['wolf', 'wolf']], 3: [['wolf', 'wolf', 'wolf'], lvl >= 4 ? ['troll'] : ['wolf', 'wolf']], 4: [['bandit', 'bandit'], ['bandit', 'bandit', 'bandit']] }[bio];
         if (byBio) kinds = pick(byBio);
       }
+      kinds = flyerPick(kinds, night, bio, lvl);
       spawnGroup(w, kinds, cx, cy, 'w' + (ACTOR_SEQ++), lvl);
       break;
     }
@@ -5468,7 +5486,8 @@ function renderActors(dt) {
     if (a.kind === 'hase' && a.walking) y = Math.abs(Math.sin(TIME * 11 + a.id)) * 0.22;
     if (a.kind === 'irrlicht') y = 0.7 + Math.sin(TIME * 3 + a.id) * 0.3;
     if (a.kind === 'geist') y = 0.15 + Math.sin(TIME * 1.7 + a.id) * 0.12;
-    if (a.kind === 'vogel') {
+    if (MONSTERS[a.kind] && MONSTERS[a.kind].flyer) y = flyerRender(a, dt);
+    else if (a.kind === 'vogel') {
       if (a.proxy) a.alt = lerp(a.alt || 0, a.nalt || 0, Math.min(1, dt * 8));
       y = a.alt || 0;
       const flying = y > 0.15; a.artNow = flying ? (Math.floor(TIME * 9 + a.id) % 2 ? 'vogelf' : 'vogel') : 'vogel';
@@ -5513,7 +5532,7 @@ function updateCombat(dt) {
   setFight(fighting);
   updateDowned(dt);
   updateMercs(dt); updateMinions(dt); updateZones(dt);
-  checkMarks();
+  checkMarks(); cheatTick();
   updateShots(dt); updateFx(dt);
   renderActors(dt);
   // Gold automatisch aufsammeln
@@ -5659,7 +5678,7 @@ function loadPeerJS() {
 function wtypeOf() { const w = G.pc.equip.waffe; return w ? BASES[w.base].w : 'faust'; }
 function helloData() { return { name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), level: G.pc.level, heroId: G.heroId }; }
 function myState() {
-  const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0,
+  const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0, mt: G.riding ? G.pc.mount : 0,
     mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })).concat(minionStates()) };
   if (NET.lookDirty) { s.look = G.pc.look; s.wtype = wtypeOf(); NET.lookDirty = false; }
   return s;
@@ -5682,7 +5701,7 @@ function hostOnMessage(pid, msg) {
     const s = msg.s;
     if (s.wid !== r.wid) { dropRemoteSprites(r); if (!WORLDS[s.wid]) { const w = getWorld(s.wid); if (w.kind === 'dungeon') applyDungeonState(w); } const w = WORLDS[s.wid]; if (w.kind === 'dungeon') spawnDungeonMonsters(w); }
     if (s.look) { r.look = s.look; r.wtype = s.wtype; r.set = null; r.sp && (r.sp.material.map = null); dropRemoteSprites(r); }
-    Object.assign(r, { wid: s.wid, nx: s.x, nz: s.z, yaw: s.yaw, le: s.le, leMax: s.leMax, down: s.down, level: s.level, name: s.name, jy: s.jy || 0, bl: s.bl || 0, iv: s.iv || 0, stl: s.stl || 0 });
+    Object.assign(r, { wid: s.wid, nx: s.x, nz: s.z, yaw: s.yaw, le: s.le, leMax: s.leMax, down: s.down, level: s.level, name: s.name, jy: s.jy || 0, bl: s.bl || 0, iv: s.iv || 0, stl: s.stl || 0, mt: s.mt || 0 });
     if (r.x === undefined || s.wid !== r.wid) { r.x = s.x; r.z = s.z; }
     syncRemoteMercs(r, s.mercs || []);
   } else if (msg.t === 'req') hostRequest(pid, msg.type, msg.data || {});
@@ -5751,9 +5770,9 @@ function snapshotFor(pid) {
     if (a.type === 'npc' && !a.sp.visible) continue;
     acts.push({ i: a.id, y: a.type === 'mob' ? 'm' : 'n', k: a.type === 'mob' ? a.kind : a.typeKey, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +(a.heading || 0).toFixed(2), f, l: a.le, m: a.leMax, n: a.name, t: a.title || '', p: a.pa, r: a.rs || 0, u: (a.undead ? 1 : 0) | (a.boss ? 2 : 0), g: a.guard ? 1 : 0, a: a.alt ? +a.alt.toFixed(2) : 0, q: a.qg || 0 });
   }
-  const players = [{ pid: 'L', hid: G.heroId, name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0,
+  const players = [{ pid: 'L', hid: G.heroId, name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0, mt: G.riding ? G.pc.mount : 0,
     mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })).concat(minionStates()) }];
-  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, hid: o.heroId, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, iv: o.iv || 0, stl: o.stl || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, sk: m.sk, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
+  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, hid: o.heroId, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, iv: o.iv || 0, stl: o.stl || 0, mt: o.mt || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, sk: m.sk, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
   return { t: 'snap', time: G.time, players, actors: acts, quest: G.flags.quest, ff: G.flags.ff !== false };
 }
 
@@ -5787,7 +5806,7 @@ function clientOnMessage(msg) {
         let r = REMOTES[p.pid];
         if (!r) r = REMOTES[p.pid] = Object.assign({ x: p.x, z: p.z, mercs: [] }, p);
         if (p.wid !== r.wid || JSON.stringify(p.look) !== JSON.stringify(r.look) || p.wtype !== r.wtype) dropRemoteSprites(r);
-        Object.assign(r, { heroId: p.hid, name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0, iv: p.iv || 0, stl: p.stl || 0 });
+        Object.assign(r, { heroId: p.hid, name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0, iv: p.iv || 0, stl: p.stl || 0, mt: p.mt || 0 });
         syncRemoteMercs(r, p.mercs || []);
       }
       for (const pid in REMOTES) if (!seen.has(pid)) { dropRemoteSprites(REMOTES[pid]); delete REMOTES[pid]; }
@@ -5817,6 +5836,7 @@ function clientOnMessage(msg) {
     case 'flag': setWorldFlag(msg.name, msg.wid, msg.key); applyFlagLocal(msg.name, msg.wid, msg.key); break;
     case 'rabe': later(1.4, onBossRabe); break;
     case 'quest': G.flags.quest = Math.max(G.flags.quest || 0, msg.q); break;
+    case 'cheats': G.flags.cheats = !!msg.on; break;
     case 'ko': G.flags.ko = G.flags.ko || {}; if (msg.until) G.flags.ko[msg.key] = msg.until; else delete G.flags.ko[msg.key]; break;
     case 'bounty': G.pc.bounty = msg.v; if (msg.v) toast(`Kopfgeld: ${fmtMoney(msg.v)}`, COL.red); break;
     case 'confront': guardConfront({ title: msg.name }); break;
@@ -5853,6 +5873,7 @@ function syncRemoteMercs(r, list) {
 }
 function dropRemoteSprites(r) {
   if (r.sp && r.sp.parent) r.sp.parent.remove(r.sp); r.sp = null;
+  if (r.horse && r.horse.parent) r.horse.parent.remove(r.horse); r.horse = null;
   for (const m of r.mercs || []) { if (m.sp && m.sp.parent) m.sp.parent.remove(m.sp); m.sp = null; }
 }
 function renderRemotes(dt) {
@@ -5874,7 +5895,7 @@ function renderRemotes(dt) {
       if (r.prevLe !== undefined && r.le < r.prevLe - 0.5) r.hitT = 0.25;
       r.prevLe = r.le;
       const fy = Math.atan2(-Math.sin(r.yaw), -Math.cos(r.yaw)), lunge = r.swingT > 0 ? Math.sin((r.swingT / 0.3) * Math.PI) * 0.45 : 0;
-      r.sp.position.set(r.x + Math.sin(fy) * lunge, (r.jy || 0), r.z + Math.cos(fy) * lunge);
+      r.sp.position.set(r.x + Math.sin(fy) * lunge, (r.jy || 0) + renderRemoteMount(r), r.z + Math.cos(fy) * lunge);
       if (r.down) { r.sp.scale.set(1.5, 0.6, 1); r.sp.material.color.setRGB(0.5, 0.5, 0.5); }
       else {
         r.sp.scale.set(0.95 * (r.crouchT > 0 ? 1.08 : 1), 1.9 * (r.crouchT > 0 ? 0.78 : 1), 1);
@@ -6926,7 +6947,7 @@ function drawMoney(x, y, h, max = 3) {
   }
   return x;
 }
-function slotIcon(e) { if (e.food) { foodIcons(); return ICON_CACHE[e.food]; } return e.spell ? BAR_ICONS[e.spell] : e.ispell ? BAR_ICONS['i_' + e.ispell] : iconCanvas(e.item); }
+function slotIcon(e) { if (e.mount) return iconCanvas('reittier'); if (e.food) { foodIcons(); return ICON_CACHE[e.food]; } return e.spell ? BAR_ICONS[e.spell] : e.ispell ? BAR_ICONS['i_' + e.ispell] : iconCanvas(e.item); }
 const BAR_BTNS = [
   { label: 'Inventar', icon: 'bag', key: 'I', fn: () => openScreen('inv') },
   { label: 'Held', icon: 'hero', key: 'C', fn: () => openScreen('sheet'), hi: () => G.pc.attrPts > 0 },
@@ -7175,6 +7196,7 @@ function project(x, y, z) {
   return { x: VIEW.x + (_v.x + 1) / 2 * VIEW.w, y: VIEW.y + (1 - _v.y) / 2 * VIEW.h };
 }
 function drawHUD() {
+  drawMountHUD();
   if (G.hurtFlash > 0) { ctx.fillStyle = `rgba(200,0,0,${G.hurtFlash * 0.8})`; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, 4); ctx.fillRect(VIEW.x, VIEW.y + VIEW.h - 4, VIEW.w, 4); ctx.fillRect(VIEW.x, VIEW.y, 4, VIEW.h); ctx.fillRect(VIEW.x + VIEW.w - 4, VIEW.y, 4, VIEW.h); }
   if (G.fireFlash > 0) { ctx.fillStyle = `rgba(255,140,30,${G.fireFlash * 0.4})`; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); }
   if (G.frostFlash > 0) { ctx.fillStyle = `rgba(140,200,255,${G.frostFlash * 0.4})`; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); }
@@ -7324,18 +7346,14 @@ function openMenu() {
     mp,
     NET.role === 'solo' ? { label: `Briefkasten${nm ? ` (${nm} neu)` : ''}`, fn: () => openMailbox() } : { label: `Spieler, Gruppe, Handel, Briefe (P)${nm ? ` – ${nm} neu` : ''}`, fn: () => openPlayers() },
     { label: 'Rasten (Proviant)', fn: () => restMenu() },
-    { label: `Friendly Fire: ${G.flags.ff !== false ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.ff = G.flags.ff === false; flash(`Friendly Fire ${G.flags.ff ? 'an' : 'aus'}: Mitspieler ${G.flags.ff ? 'können' : 'können nicht'} getroffen werden.`, 3); } openMenu(); } },
+    G.pc && G.pc.mount ? { label: G.riding ? 'Absitzen (H)' : `Aufsitzen: ${myMount().name} (H)`, fn: () => toggleMount() } : null,
     { label: 'Spiel speichern', fn: () => { saveGame(); } },
     { label: 'Welt oder Held wechseln', fn: () => { saveGame(true); if (NET.role !== 'solo') NET.leave(); openWorlds(); playMusic('town'); } },
-    { label: `Uhrzeit: ${realClock() ? 'echte Zeit' : 'schnell (1 Tag = 36 Min.)'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.clock = realClock() ? 'schnell' : 'echt'; if (realClock()) G.time = realGameTime(G.flags.epoch); applyDaylight(world, G.time); } openMenu(); } },
-    { label: `Maus: ${['langsam', 'mittel', 'schnell', 'sehr schnell'][G.sensIdx ?? 1]}`, fn: () => { G.sensIdx = ((G.sensIdx ?? 1) + 1) % 4; G.sens = [0.6, 1, 1.5, 2.1][G.sensIdx]; openMenu(); } },
-    { label: `Musik ${AUDIO.musicOn ? 'an' : 'aus'} / Klänge ${AUDIO.sfxOn ? 'an' : 'aus'}`, fn: () => { if (AUDIO.musicOn && AUDIO.sfxOn) AUDIO.musicOn = false; else if (!AUDIO.musicOn && AUDIO.sfxOn) AUDIO.sfxOn = false; else { AUDIO.musicOn = AUDIO.sfxOn = true; } openMenu(); } },
-    { label: `VGA-Dithering: ${G.dither ? 'an' : 'aus'}`, fn: () => { G.dither = !G.dither; openMenu(); } },
-    { label: 'Steuerung', fn: () => say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung' }) },
-    { label: 'Spritesheet (NPCs bemalen)', fn: () => sheetMenu() },
+    { label: 'Einstellungen (Uhrzeit, Maus, Ton, Cheat-Modus …)', fn: () => settingsMenu() },
+    cheatsOn() ? { label: 'Cheats…', fn: () => cheatMenu() } : null,
     { label: 'Spielstände exportieren / importieren', fn: () => savesMenu(() => openMenu()) },
     { label: 'Zum Titelbild', fn: () => { saveGame(true); if (NET.role !== 'solo') NET.leave(); G.mode = 'title'; G.titleSel = 0; playMusic('town'); } }
-  ], { title: 'Menü', cancel: 0 });
+  ].filter(Boolean), { title: 'Menü', cancel: 0 });
 }
 function mpHostMenu() {
   ask('Mitspieler treten über einen Raum-Code bei. Sie bringen ihren eigenen Helden mit; die Welt läuft bei dir.', [
@@ -7412,6 +7430,7 @@ function drawSheet() {
   drawText(`Stufe ${pc.level}  AP ${pc.ap}/${AP_NEXT(pc.level)}`, 70, 34, INK, null);
   drawText(`Besiegt: ${G.kills}`, 70, 44, INKL, null);
   drawText(`Spielzeit: ${Math.floor(G.playTime / 60)} Min.`, 70, 54, INKL, null);
+  if (pc.cheated) drawText('Cheats benutzt', 70, 72, '#7030b0', null);
   if (pc.bounty) drawText(`Kopfgeld: ${fmtMoney(pc.bounty)}`, 70, 64, '#a01010', null);
   else if (st.rabatt) drawText(`Händlerrabatt: ${st.rabatt}%`, 70, 64, '#206020', null);
   // Söldner (kompakt)
@@ -7698,6 +7717,7 @@ function drawMap() {
     for (const q of questTargets()) drawText(q.ch, Math.round(toX(q.x / CELL) - 3), Math.round(toY(q.z / CELL) - 8), q.col === COL.gold ? '#c08000' : q.col === COL.orange ? '#c04000' : '#707070', null);
     if (sc >= 0.8) for (const k in w.chests || {}) { const c = w.chests[k]; if (ex[c.y * w.w + c.x]) { fillR(toX(c.x) - 2, toY(c.y) - 2, 5, 4, '#000'); fillR(toX(c.x) - 1, toY(c.y) - 1, 3, 2, c.open ? '#806a40' : '#e8b030'); } }
     const o = objective(); if (o && Math.floor(TIME * 3) % 2) drawText('▼', Math.round(toX(o.x / CELL) - 3), Math.round(toY(o.z / CELL) - 8), '#ff2010', null);
+    drawMapWays(toX, toY, ex, w);
     drawMapMarks(toX, toY);
     drawArrow(toX(P.x / CELL), toY(P.z / CELL), 4);
     ctx.restore();
@@ -7709,8 +7729,8 @@ function drawMap() {
     button(lx + 52, 24, 66, 12, G.mapFollow ? 'folgt dir' : 'Zu mir', () => { G.mapFollow = true; });
     button(lx, 38, 118, 12, G.markMode ? '◆ Marker: an' : '◆ Marker setzen', () => { G.markMode = !G.markMode; SFX.blip(); }, { active: !!G.markMode });
     // Legende zweispaltig
-    [['#d02040', 'Edelstein'], ['#a01010', 'Verlies'], ['#7030b0', 'Turm'], ['#10a010', 'Spieler'], ['#ff9020', 'Händler'], ['#c09030', 'Truhe']].forEach(([c, t], i) => { const x = lx + (i % 2) * 66, y = 54 + Math.floor(i / 2) * 9; fillR(x, y, 7, 7, c); drawText(t, x + 10, y, INK, null); });
-    drawText('! ?', lx - 1, 82, '#c08000', null); drawText('Quests  ▼ Ziel', lx + 22, 82, INK, null);
+    [['#d02040', 'Edelstein'], ['#a01010', 'Verlies'], ['#7030b0', 'Turm'], ['#10a010', 'Spieler'], ['#ff9020', 'Händler'], ['#c09030', 'Truhe'], ['#40b0ff', 'Wegstein']].forEach(([c, t], i) => { const x = lx + (i % 2) * 66, y = 54 + Math.floor(i / 2) * 9; fillR(x, y, 7, 7, c); drawText(t, x + 10, y, INK, null); });
+    drawText('!? Quests', lx + 66, 81, '#c08000', null);
     const found = OW.entrances.filter(e => ex[e.y * w.w + e.x]).length;
     drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 93, INK, null);
     drawText(`Edelsteine: ${heroGems().length}/5`, lx, 102, INK, null);
@@ -8170,6 +8190,7 @@ function keyDown(code, repeat = false) {
   INPUT.k[code] = true;
   if (repeat) return;
   if (code === 'KeyE' || code === 'KeyF' || code === 'Enter') { interact(lookTarget() || nearbyTarget()); return; }
+  if (code === 'KeyH') { toggleMount(); return; }
   if (code === 'KeyL' || code === 'KeyJ') { openScreen('quests'); return; }
   if (code === 'KeyP') { openPlayers(); return; }
   if (code === 'Space') { jump(); return; }
@@ -8318,6 +8339,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   mapSections, mapShopMenu, sectionKnown, buySection, mapTap, myMarks, activeMark, openChest, nearChestTarget, chestLoot, knockOut, wakeUp, giverDown, orphanTurnIns, killActor, koTarget, gearMenu, keysLine, mercIdleGoal, shopMenu, merchantMenu,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
@@ -8338,19 +8360,21 @@ const SHEET_FIG_NAMES = {
 // Bogen-Aufbau: seit v10 eine Zeile je Monster/Tier mit drei Feldern (vorne, Seite, hinten).
 // Ältere Bögen (v8: ohne Wanderhändler/Esel, v9: drei Monster je Zeile, nur Hauptansicht) werden weiter erkannt.
 const SHEET_NEW_FIGS = ['wanderhaendler'], SHEET_NEW_MONS = ['esel'], SHEET_V11_MONS = ['reh'];
+// seit v20: Flieger (je zwei Flügelbilder) und Reittiere
+const SHEET_V20_MONS = ['adler', 'adlerf', 'harpyie', 'harpyief', 'greif', 'greiff', 'fledermaus', 'fledermausf', 'pferd', 'elch'];
 function sheetFigKeys(legacy) { return Object.keys(NPC_TYPES).filter(k => legacy !== 'v8' || !SHEET_NEW_FIGS.includes(k)).concat(Object.keys(MERC_CLASSES).map(k => 'merc:' + k)); }
-function sheetMonKeys(legacy) { return MONSTER_ART.filter(k => (legacy !== 'v8' || !SHEET_NEW_MONS.includes(k)) && (!legacy || !SHEET_V11_MONS.includes(k))); }
+function sheetMonKeys(legacy) { return MONSTER_ART.filter(k => (legacy !== 'v8' || !SHEET_NEW_MONS.includes(k)) && (!legacy || legacy === 'v18' || !SHEET_V11_MONS.includes(k)) && (!legacy || !SHEET_V20_MONS.includes(k))); }
 function sheetFigDef(key) {
   if (key.startsWith('merc:')) { const m = MERC_CLASSES[key.slice(5)]; return lookToFigure(m.look, m.w); }
   return NPC_TYPES[key];
 }
 function sheetFigName(key) { return key.startsWith('merc:') ? `Söldner: ${key.slice(5)}` : SHEET_FIG_NAMES[key] || key; }
-function sheetMonName(k) { return k === 'vogelf' ? 'Rotkehlchen (fliegt)' : k === 'esel' ? 'Packesel (Wanderhändler)' : k === 'skelettkrieger' ? 'Skelettkrieger (beschworen)' : k === 'knochenmagier' ? 'Knochenmagier (beschworen)' : MONSTERS[k] ? MONSTERS[k].name : k; }
+function sheetMonName(k) { if (/^(adler|harpyie|greif|fledermaus)f$/.test(k) && k !== 'greif') return sheetMonName(k.slice(0, -1)) + ' (Flügel oben)'; if (k === 'fledermaus') return 'Fledermaus (Riesen-/Vampir-)'; if (k === 'pferd') return 'Pferd (Reittier)'; if (k === 'elch') return 'Elch (Reittier)'; return k === 'vogelf' ? 'Rotkehlchen (fliegt)' : k === 'esel' ? 'Packesel (Wanderhändler)' : k === 'skelettkrieger' ? 'Skelettkrieger (beschworen)' : k === 'knochenmagier' ? 'Knochenmagier (beschworen)' : MONSTERS[k] ? MONSTERS[k].name : k; }
 // aktuelle (evtl. eigene) Bilder
 function sheetFigCanvas(key, v, f) { const o = OVR.fig[key]; return o ? o[v][f] : drawFigure(sheetFigDef(key), v, f); }
 function sheetMonCanvas(k, v) { const o = OVR.mon[k]; if (o && o[v]) return o[v]; const st = SPRITE_TEX[k]; return st && st.views && st.views[v] ? st.views[v].canvas : drawMonster(k, v); }
 // legacy: undefined = aktueller Aufbau, 'v10' (drei Ansichten, ohne Reh), 'v9' oder 'v8' (nur Hauptansicht, drei Monster je Zeile)
-const sheetViews = legacy => !legacy || legacy === 'v10';
+const sheetViews = legacy => !legacy || legacy === 'v10' || legacy === 'v18';
 function sheetSize(legacy) {
   const keys = sheetFigKeys(legacy), n = sheetMonKeys(legacy).length, figH = keys.length * SHEET_FH;
   return { w: 9 * SHEET_FW, figH, h: figH + (sheetViews(legacy) ? n : Math.ceil(n / 3)) * SHEET_MC };
@@ -8418,7 +8442,7 @@ function trimCanvas(c) {
   return cropCanvas(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
 }
 function sheetLayoutFor(h) {
-  const L = [undefined, 'v10', 'v9', 'v8'];
+  const L = [undefined, 'v18', 'v10', 'v9', 'v8'];
   for (const l of L) if (h >= sheetSize(l).h) return l;          // vollständiger Bogen
   for (const l of ['v9', 'v8']) if (h >= sheetSize(l).figH) return l; // nur Figuren
   return 'v8';
@@ -10376,6 +10400,7 @@ function drawMarkList(lx, y, w) {
   const M = myMarks(); if (!M.length) return y;
   drawText('Markierungen', lx, y, INKR, null); y += 9;
   M.forEach((m, i) => {
+    if (y > 188) return;
     const d = Math.round(markDist(m)), act = activeMark() === m;
     if (act) fillR(lx - 1, y - 1, w, 9, 'rgba(140,100,40,0.3)');
     fillR(lx, y, 7, 7, '#000'); fillR(lx + 1, y + 1, 5, 5, MARK_COLS[m.c]);
@@ -10507,6 +10532,478 @@ function koLook(a) {
 function orphanTurnIns(key, back) {
   return activeQuests().filter(id => { const q = QDEFS[id]; return q.giver !== key && questComplete(id) && giverDown(q.giver); })
     .map(id => { const q = QDEFS[id], g = GIVERS[q.giver]; return { label: `? ${q.title} – für ${g.short || g.name} abgeben`, fn: () => turnIn(id, back) }; });
+}
+
+// ============================================================
+//  Fliegende Gegner: Riesenadler, Harpyien und Greifen am Tag,
+//  Riesen- und Vampirfledermäuse in der Nacht. Sie kreisen hoch
+//  oben (nur Fernkampf und Zauber treffen) und stoßen zum Angriff
+//  herab – dann kommt man auch mit der Klinge an sie heran.
+// ============================================================
+// (Funktionsdeklarationen: werden schon beim Aufbau der Texturen gebraucht)
+function isFlyerArt(k) { return /^(adler|harpyie|greif|fledermaus)f?$/.test(k); }
+// Flügel: von der Schulter (sx,sy) zur Spitze (tx,ty), an der Schulter th Pixel dick
+function wingFill(p, sx, sy, tx, ty, th, col, tip, rib) {
+  for (let i = 0; i < th; i++) p.line(sx, sy + i, tx, ty + i * 0.35, col);
+  if (tip) for (let i = 0; i < 3; i++) p.line(lerp(sx, tx, 0.72 + i * 0.1), lerp(sy, ty, 0.72 + i * 0.1) + th * 0.3, tx, ty + th * 0.35, tip);
+  if (rib) { p.line(sx, sy, tx, ty, rib); p.line(sx, sy + 1, lerp(sx, tx, 0.6), lerp(sy, ty, 0.6) + th * 0.6, rib); }
+}
+function flyerArt(kind, view) {
+  const up = kind.endsWith('f') && kind !== 'greif' ? true : kind === 'greiff', base = up ? kind.slice(0, -1) : kind;
+  const F = view === 'front', S = view === 'side', bk = [24, 16, 14];
+  let p;
+  if (base === 'adler' || base === 'greif') {
+    const G2 = base === 'greif';
+    const body = G2 ? [196, 150, 84] : [104, 72, 44], bodyD = G2 ? [150, 110, 60] : [74, 50, 30], wingC = G2 ? [176, 128, 64] : [96, 64, 38], tipC = G2 ? [120, 84, 40] : [44, 30, 20];
+    const head = G2 ? [236, 226, 206] : [240, 236, 226], beak = [236, 190, 50];
+    if (!S) {
+      p = new Pix(G2 ? 36 : 30, G2 ? 22 : 16); const cx = p.w / 2 - 0.5, cy = G2 ? 10 : 7;
+      // Flügel
+      for (const s of [-1, 1]) up ? wingFill(p, cx + s * 2, cy - 1, cx + s * (p.w / 2 - 1), cy - 7, 4, wingC, tipC) : wingFill(p, cx + s * 2, cy - 1, cx + s * (p.w / 2 - 1), cy + 3, 4, wingC, tipC);
+      // Körper, Schwanz, Fänge
+      p.ellipse(cx, cy + 2, G2 ? 4 : 3, G2 ? 5 : 4, body); p.ellipse(cx, cy + 3, G2 ? 2.4 : 1.6, G2 ? 3 : 2.4, bodyD);
+      p.rect(cx - 2, cy + (G2 ? 7 : 6), 5, 2, tipC);
+      if (G2) { p.rect(cx - 3, cy + 7, 2, 4, body); p.rect(cx + 2, cy + 7, 2, 4, body); p.line(cx + 1, cy + 9, cx + 4, cy + 12, bodyD); p.set(cx + 4, cy + 12, [60, 40, 24]); }
+      p.set(cx - 1, cy + 7, beak); p.set(cx + 1, cy + 7, beak);
+      // Kopf
+      p.ellipse(cx, cy - 2, G2 ? 2.6 : 2.2, G2 ? 2.6 : 2.2, head);
+      if (F) { p.set(cx - 1, cy - 3, bk); p.set(cx + 1, cy - 3, bk); p.rect(cx, cy - 1, 1, 2, beak); if (G2) { p.set(cx - 2, cy - 5, head); p.set(cx + 2, cy - 5, head); } }
+      else { p.ellipse(cx, cy - 2, 1.6, 1.6, sh(head, 0.85)); }
+    } else {
+      p = new Pix(G2 ? 30 : 24, G2 ? 22 : 18); const cy = G2 ? 11 : 9;
+      // Profil nach rechts
+      p.ellipse(p.w / 2, cy, G2 ? 8 : 6, G2 ? 3.6 : 2.8, body); p.ellipse(p.w / 2, cy + 1, G2 ? 6 : 4.5, 1.6, bodyD);
+      p.line(2, cy - 1, p.w / 2 - 5, cy, tipC); p.line(2, cy, p.w / 2 - 5, cy + 1, tipC); p.line(3, cy + 1, p.w / 2 - 5, cy + 1, tipC);
+      p.ellipse(p.w - 5, cy - 2, 2.4, 2.2, head); p.set(p.w - 4, cy - 3, bk); p.line(p.w - 3, cy - 1, p.w - 1, cy, beak);
+      if (G2) { p.rect(p.w / 2 - 6, cy + 3, 2, 4, body); p.rect(p.w / 2 + 4, cy + 3, 2, 4, body); p.line(3, cy - 2, 0, cy - 5, body); }
+      // Flügel oben oder unten
+      if (up) wingFill(p, p.w / 2 - 2, cy - 2, p.w / 2 - 6, 0, 3, wingC, tipC); else wingFill(p, p.w / 2 - 2, cy, p.w / 2 - 7, p.h - 2, 3, wingC, tipC);
+    }
+  } else if (base === 'harpyie') {
+    const skin = [214, 170, 136], hair = [40, 30, 34], wingC = [86, 70, 84], tipC = [50, 40, 52], fe = [120, 96, 110], tal = [214, 190, 90];
+    if (!S) {
+      p = new Pix(32, 24); const cx = 15.5, cy = 8;
+      for (const s of [-1, 1]) up ? wingFill(p, cx + s * 2, cy, cx + s * 15, cy - 7, 5, wingC, tipC) : wingFill(p, cx + s * 2, cy, cx + s * 15, cy + 5, 5, wingC, tipC);
+      p.rect(cx - 2, cy, 4, 6, F ? skin : sh(skin, 0.85)); p.rect(cx - 2, cy + 3, 4, 2, fe);
+      p.ellipse(cx, cy + 8, 3, 3, fe); p.rect(cx - 2, cy + 11, 1, 4, tal); p.rect(cx + 1, cy + 11, 1, 4, tal); p.set(cx - 3, cy + 15, tal); p.set(cx + 2, cy + 15, tal);
+      p.ellipse(cx, cy - 3, 2.4, 2.6, F ? skin : hair); p.rect(cx - 3, cy - 6, 6, 2, hair); p.rect(cx - 3, cy - 4, 1, 6, hair); p.rect(cx + 2, cy - 4, 1, 6, hair);
+      if (F) { p.set(cx - 1, cy - 3, [200, 30, 30]); p.set(cx + 1, cy - 3, [200, 30, 30]); p.rect(cx - 1, cy - 1, 2, 1, [120, 40, 40]); }
+    } else {
+      p = new Pix(22, 24); const cy = 9;
+      p.rect(9, cy, 4, 6, skin); p.ellipse(11, cy + 8, 3.4, 3, fe); p.rect(10, cy + 11, 1, 4, tal); p.set(11, cy + 15, tal);
+      p.ellipse(12, cy - 3, 2.2, 2.6, skin); p.rect(9, cy - 6, 4, 2, hair); p.rect(8, cy - 5, 2, 7, hair); p.set(13, cy - 3, [200, 30, 30]);
+      if (up) wingFill(p, 9, cy, 3, 0, 4, wingC, tipC); else wingFill(p, 9, cy + 1, 2, p.h - 3, 4, wingC, tipC);
+    }
+  } else if (base === 'fledermaus') {
+    const f = [74, 60, 58], fd = [50, 40, 40], mem = [96, 70, 64], rib = [56, 42, 40];
+    if (!S) {
+      p = new Pix(24, 12); const cx = 11.5, cy = 5;
+      for (const s of [-1, 1]) up ? wingFill(p, cx + s * 1.5, cy, cx + s * 11, cy - 4, 4, mem, null, rib) : wingFill(p, cx + s * 1.5, cy, cx + s * 11, cy + 2, 4, mem, null, rib);
+      p.ellipse(cx, cy + 2, 2.2, 3, f); p.ellipse(cx, cy - 1, 1.8, 1.6, fd);
+      p.set(cx - 2, cy - 3, f); p.set(cx + 2, cy - 3, f); p.set(cx - 2, cy - 2, f); p.set(cx + 2, cy - 2, f);
+      if (F) { p.set(cx - 1, cy - 1, [240, 40, 30]); p.set(cx + 1, cy - 1, [240, 40, 30]); p.set(cx, cy + 1, [230, 230, 220]); }
+    } else {
+      p = new Pix(16, 14); const cy = 7;
+      p.ellipse(8, cy, 3.4, 2.2, f); p.ellipse(11, cy - 1, 1.8, 1.6, fd); p.set(11, cy - 3, f); p.set(12, cy - 3, f); p.set(12, cy - 1, [240, 40, 30]);
+      if (up) wingFill(p, 7, cy - 1, 3, 0, 3, mem, null, rib); else wingFill(p, 7, cy, 2, p.h - 2, 3, mem, null, rib);
+    }
+  } else return null;
+  p.outline([14, 10, 10]);
+  return p.done();
+}
+
+// ---------- Werte ----------
+Object.assign(MONSTERS, {
+  adler: { name: 'Riesenadler', le: 16, at: 11, pa: 5, tp: [1, 6, 1], rs: 0, ap: 24, money: [0, 0], h: 1.0, speed: 7.5, cd: 2.4, reach: 1.6, sight: 16, flyer: true, art: 'adler' },
+  harpyie: { name: 'Harpyie', le: 26, at: 12, pa: 7, tp: [1, 6, 3], rs: 1, ap: 44, money: [5, 40], h: 1.5, speed: 6.8, cd: 2.2, reach: 1.7, sight: 15, flyer: true, art: 'harpyie' },
+  greif: { name: 'Greif', le: 64, at: 14, pa: 9, tp: [2, 6, 3], rs: 3, ap: 130, money: [10, 80], h: 2.1, speed: 7, cd: 2.6, reach: 2.1, sight: 18, flyer: true, art: 'greif' },
+  fledermaus: { name: 'Riesenfledermaus', le: 8, at: 10, pa: 4, tp: [1, 4, 1], rs: 0, ap: 12, money: [0, 0], h: 0.55, speed: 8, cd: 1.6, reach: 1.4, sight: 13, flyer: true, night: true, art: 'fledermaus' },
+  vampir: { name: 'Vampirfledermaus', le: 20, at: 12, pa: 6, tp: [1, 6, 2], rs: 1, ap: 32, money: [0, 0], h: 0.95, speed: 8, cd: 1.8, reach: 1.5, sight: 14, flyer: true, night: true, art: 'fledermaus', drain: true }
+});
+for (const k of ['adler', 'greif', 'fledermaus', 'vampir']) ANIMAL_KINDS.add(k);
+FACTION.adler = FACTION.greif = 'flug'; FACTION.harpyie = 'flug'; FACTION.fledermaus = FACTION.vampir = 'nacht';
+
+// ---------- Ausbrüten: welche Flieger tauchen wo auf ----------
+function flyerPick(kinds, night, bio, lvl) {
+  const p = bio === 7 || bio === 3 ? 0.3 : 0.16;   // im Gebirge und auf Schneefeldern öfter
+  if (Math.random() > p) return kinds;
+  if (night) return lvl >= 4 && Math.random() < 0.5 ? ['vampir', 'fledermaus', 'fledermaus'] : ['fledermaus', 'fledermaus', 'fledermaus', ...(Math.random() < 0.5 ? ['fledermaus'] : [])];
+  if (lvl >= 7 && Math.random() < 0.45) return ['greif'];
+  if (lvl >= 4 && Math.random() < 0.6) return Math.random() < 0.5 ? ['harpyie', 'harpyie'] : ['harpyie', 'adler'];
+  return lvl >= 2 && Math.random() < 0.5 ? ['adler', 'adler'] : ['adler'];
+}
+
+// ---------- KI ----------
+function flyTo(a, tx, tz, sp, dt) {
+  const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz); if (d < 0.01) return d;
+  const st = Math.min(d, sp * (a.slowT > 0 ? 0.45 : 1) * dt);
+  a.x += dx / d * st; a.z += dz / d * st; a.heading = Math.atan2(dx, dz); a.moved = st;
+  return d;
+}
+function updateFlyer(a, w, dt) {
+  if (a.lunge > 0) a.lunge = Math.max(0, a.lunge - dt * 3.2);
+  if (a.flash > 0) a.flash -= dt;
+  if (a.alt === undefined) a.alt = 5 + Math.random();
+  a.walking = true;
+  // betäubt oder eingeschlafen: zu Boden trudeln
+  if (a.sleep > 0) { a.sleep -= dt; a.alt = Math.max(0.15, a.alt - dt * 5); a.walking = false; return !!a.aggro; }
+  if (!a.aggro) {
+    a.circ = (a.circ ?? Math.random() * 6.28) + dt * 0.45;
+    flyTo(a, a.homeX + Math.cos(a.circ) * 7, a.homeZ + Math.sin(a.circ) * 7, a.speed * 0.45, dt);
+    a.alt += (6 - a.alt) * Math.min(1, dt);
+    a.look -= dt;
+    if (a.look <= 0) { a.look = 0.35; const t = pickTarget(a, w, a.sight * ((w.light ?? 1) < 0.3 && !a.night ? 0.6 : 1), null, true); if (t) { aggroGroup(a); a.fph = 'kreis'; a.fT = 0.5 + Math.random(); } }
+    return false;
+  }
+  const t = pickTarget(a, w, 40, null, true);
+  if (!t) { a.lost += dt; a.alt += (6 - a.alt) * Math.min(1, dt); if (a.lost > 6) { a.aggro = false; a.lost = 0; } return false; }
+  a.lost = 0; a.cdT -= dt;
+  const d = Math.hypot(t.x - a.x, t.z - a.z);
+  a.fph = a.fph || 'kreis'; a.fT = (a.fT ?? 1) - dt;
+  if (a.fph === 'kreis') {
+    // hoch über dem Ziel kreisen
+    a.circ = (a.circ ?? Math.atan2(a.z - t.z, a.x - t.x)) + dt * 0.9 * (a.id % 2 ? 1 : -1);
+    flyTo(a, t.x + Math.cos(a.circ) * 5.5, t.z + Math.sin(a.circ) * 5.5, a.speed * 0.8, dt);
+    a.alt += (5 - a.alt) * Math.min(1, dt * 1.5);
+    if (a.fT <= 0 && a.cdT <= 0.4) { a.fph = 'sturz'; a.fT = 3.2; }
+  } else if (a.fph === 'sturz') {
+    // herabstoßen: je näher, desto tiefer
+    flyTo(a, t.x, t.z, a.speed * 1.25, dt);
+    const ta = clamp((d - a.reach) * 0.55 + 1.0, 1.0, 5);
+    a.alt += (ta - a.alt) * Math.min(1, dt * 4);
+    if (d <= a.reach + 0.2 && a.alt < 1.7) {
+      if (a.cdT <= 0) {
+        a.cdT = a.cd * (0.85 + Math.random() * 0.3); a.lunge = 1; a.heading = Math.atan2(t.x - a.x, t.z - a.z);
+        attackTarget(a, t);
+        if (a.drain) { a.le = Math.min(a.leMax, a.le + 2); }
+      }
+      a.fph = 'tief'; a.fT = 0.7 + Math.random() * 0.6;   // kurz unten bleiben – jetzt trifft auch die Klinge
+    } else if (a.fT <= 0) { a.fph = 'steigen'; a.fT = 1.2; }
+  } else if (a.fph === 'tief') {
+    flyTo(a, t.x + Math.cos(a.id) * 1.2, t.z + Math.sin(a.id) * 1.2, a.speed * 0.4, dt);
+    a.alt += (1.1 - a.alt) * Math.min(1, dt * 4);
+    if (a.fT <= 0) { a.fph = 'steigen'; a.fT = 1.3; a.climbDir = (a.heading || 0) + (Math.random() - 0.5); }
+  } else {
+    // wieder aufsteigen, dabei weiterfliegen
+    const hd = a.climbDir ?? a.heading ?? 0;
+    flyTo(a, a.x + Math.sin(hd) * 4, a.z + Math.cos(hd) * 4, a.speed, dt);
+    a.alt += (5.5 - a.alt) * Math.min(1, dt * 2.2);
+    if (a.fT <= 0) { a.fph = 'kreis'; a.fT = 1.2 + Math.random() * 1.8; a.circ = Math.atan2(a.z - t.z, a.x - t.x); }
+  }
+  return true;
+}
+// Darstellung: Flughöhe und Flügelschlag
+function flyerRender(a, dt) {
+  if (a.proxy) a.alt = lerp(a.alt || 0, a.nalt || 0, Math.min(1, dt * 8));
+  const base = MONSTERS[a.kind].art || a.kind, rate = a.kind === 'fledermaus' || a.kind === 'vampir' ? 12 : a.kind === 'greif' ? 4 : 6;
+  a.artNow = Math.floor(TIME * rate + a.id) % 2 ? base + 'f' : base;
+  return (a.alt || 0) + (a.dead ? 0 : Math.sin(TIME * 2 + a.id) * 0.08);
+}
+
+// ============================================================
+//  Reittiere: beim Stallmeister in den Städten kaufen, mit einem
+//  Pfiff (Taste H oder Schnellleiste) aufsitzen und absitzen.
+//  Reiten nur in der Oberwelt; Mitspieler sehen das Tier.
+// ============================================================
+// var statt const: wird schon beim Aufbau der Texturen und in recalc gebraucht
+var MOUNT_DEFS = null;
+function mountDef(k) {
+  if (!MOUNT_DEFS) MOUNT_DEFS = {
+    pony: { name: 'Nordland-Pony', speed: 1.45, price: 650, art: 'pferd', scale: 0.82, tint: [1.22, 1.1, 0.92], desc: 'genügsam und trittsicher' },
+    elch: { name: 'Reitelch', speed: 1.6, price: 1500, art: 'elch', scale: 1.05, tint: [1, 1, 1], desc: 'kommt durch Schnee und Moor' },
+    pferd: { name: 'Reitpferd', speed: 1.8, price: 2400, art: 'pferd', scale: 1, tint: [1, 1, 1], desc: 'schnell und ausdauernd' },
+    ross: { name: 'Schlachtross', speed: 1.8, price: 4800, art: 'pferd', scale: 1.12, tint: [0.5, 0.47, 0.5], rs: 2, desc: 'gepanzert: +2 RS beim Reiten' }
+  };
+  return k ? MOUNT_DEFS[k] : MOUNT_DEFS;
+}
+function isMountArt(k) { return k === 'pferd' || k === 'elch'; }
+// Pferd und Elch: Seite (nach rechts), vorne, hinten
+function mountArt(kind, view) {
+  const E = kind === 'elch', bk = [24, 16, 12];
+  const f = E ? [96, 66, 44] : [138, 92, 54], fd = E ? [66, 44, 30] : [98, 64, 36], fl = E ? [130, 96, 70] : [170, 122, 78];
+  const mane = E ? [54, 38, 28] : [52, 34, 22], hoof = [40, 32, 28], ant = [212, 196, 160], antD = [170, 152, 120];
+  const saddle = [110, 60, 30], blanket = [150, 40, 36], trim = [220, 180, 70];
+  let p;
+  if (view === 'side') {
+    p = new Pix(E ? 36 : 32, E ? 30 : 24); const oy = E ? 6 : 0;
+    // Beine
+    for (const [x, c] of [[8, fd], [11, f], [19, fd], [22, f]]) { p.rect(x, 15 + oy, 2, E ? 9 : 8, c); p.rect(x, (E ? 23 : 22) + oy, 2, 1, hoof); }
+    // Rumpf, Schweif
+    p.ellipse(15, 12 + oy, 9, 4.6, f); p.ellipse(15, 14 + oy, 7, 2, fd);
+    if (E) { p.ellipse(19, 9 + oy, 4, 2.4, f); p.line(6, 11 + oy, 5, 13 + oy, mane); }
+    else { for (let i = 0; i < 3; i++) p.line(6, 10 + oy + i, 3 + i, 18 + oy, mane); }
+    // Hals und Kopf
+    for (let i = 0; i < 4; i++) p.line(20 + i, 11 + oy, 24 + i, 4 + oy, f);
+    p.line(20, 9 + oy, 24, 2 + oy, mane); p.line(21, 9 + oy, 25, 2 + oy, mane);
+    if (E) {
+      p.ellipse(28, 5 + oy, 3.6, 2.2, f); p.ellipse(31, 6 + oy, 2, 1.8, fd); p.set(27, 4 + oy, bk); p.line(27, 8 + oy, 28, 11 + oy, fd);
+      // Schaufelgeweih
+      p.line(26, 2 + oy, 22, -4 + oy, ant); p.line(26, 2 + oy, 30, -3 + oy, ant); p.rect(19, -6 + oy, 5, 2, ant); p.rect(29, -5 + oy, 5, 2, ant);
+      p.set(19, -7 + oy, antD); p.set(21, -7 + oy, antD); p.set(23, -7 + oy, antD); p.set(30, -6 + oy, antD); p.set(32, -6 + oy, antD); p.set(34, -6 + oy, antD);
+    } else {
+      p.ellipse(27, 4, 3.2, 2, f); p.ellipse(29.5, 5, 1.8, 1.4, fd); p.set(26, 3, bk); p.set(30, 5, bk);
+      p.set(25, 1, f); p.set(25, 0, fd); p.set(26, 1, fd);
+    }
+    // Sattel mit Decke
+    p.rect(11, 7 + oy, 8, 3, blanket); p.rect(11, 9 + oy, 8, 1, trim); p.rect(12, 6 + oy, 6, 2, saddle); p.set(12, 5 + oy, saddle); p.set(17, 5 + oy, saddle);
+    p.line(15, 10 + oy, 15, 14 + oy, saddle);
+  } else {
+    const F = view === 'front';
+    p = new Pix(E ? 28 : 16, E ? 32 : 26); const cx = p.w / 2 - 0.5, oy = E ? 6 : 0;
+    for (const x of [cx - 4, cx + 3]) { p.rect(x, 17 + oy, 2, E ? 9 : 8, F ? f : fd); p.rect(x, (E ? 25 : 24) + oy, 2, 1, hoof); }
+    if (F) {
+      p.ellipse(cx, 13 + oy, 5, 4.5, f); p.ellipse(cx, 14 + oy, 3, 3, fl);
+      p.rect(cx - 2, 5 + oy, 5, 7, f);
+      p.rect(cx - 7 + (E ? 0 : 1), 9 + oy, 3, 4, blanket); p.rect(cx + 4 - (E ? 0 : 1), 9 + oy, 3, 4, blanket);
+      p.ellipse(cx, 3 + oy, E ? 3.4 : 3, 3.6, f); p.rect(cx - 1, 5 + oy, 2, 3, E ? fd : fl); p.set(cx - 1, 7 + oy, bk); p.set(cx + 1, 7 + oy, bk);
+      p.set(cx - 2, 2 + oy, bk); p.set(cx + 2, 2 + oy, bk);
+      if (!E) { p.line(cx, 0, cx, 4, [236, 230, 220]); p.set(cx - 3, -1 + 1, f); p.set(cx + 3, 0, f); }
+    } else {
+      p.ellipse(cx, 12 + oy, 6, 5, f); p.ellipse(cx, 14 + oy, 4, 3, fd);
+      p.rect(cx - 3, 7 + oy, 7, 4, blanket); p.rect(cx - 2, 6 + oy, 5, 2, saddle);
+      p.ellipse(cx, 3 + oy, E ? 3 : 2.6, 3, mane); p.set(cx - 2, 0 + oy, fd); p.set(cx + 2, 0 + oy, fd);
+      if (!E) for (let i = 0; i < 2; i++) p.line(cx + i - 0.5, 13, cx + i - 0.5, 22, mane);
+    }
+    if (E) { p.line(cx - 2, 1 + oy, cx - 8, -4 + oy, ant); p.line(cx + 2, 1 + oy, cx + 8, -4 + oy, ant); p.rect(cx - 13, -6 + oy, 6, 2, ant); p.rect(cx + 8, -6 + oy, 6, 2, ant); for (let i = 0; i < 3; i++) { p.set(cx - 13 + i * 2, -7 + oy, antD); p.set(cx + 9 + i * 2, -7 + oy, antD); } }
+  }
+  p.outline([14, 10, 8]);
+  return p.done();
+}
+Object.assign(ITEM_ICONS, {
+  reittier: ['............', '.......k....', '......kWk...', '.....kWWWk..', '....kWWWWWk.', '...kWWkWWWWk', '..kWWWkkkWWk', '.kWWWk...kk.', 'kWWWk.......', 'kWWk........', 'kWk.........', '.k..........']
+});
+
+// ---------- Besitz und Reiten ----------
+function myMount() { return G.pc && G.pc.mount ? mountDef(G.pc.mount) : null; }
+function toggleMount(force) {
+  const M = myMount();
+  if (!M) { flash('Ihr habt kein Reittier. Pferde, Ponys und Elche verkauft der Stallmeister in den großen Städten.', 3); return; }
+  const on = force !== undefined ? force : !G.riding;
+  if (on && (!world || world.kind !== 'over' || G.interior)) { flash('Hier drinnen kann man nicht reiten.'); return; }
+  if (on && G.fight && !G.riding) { flash('Mitten im Kampf pfeift ihr vergeblich.'); return; }
+  if (on === !!G.riding) return;
+  G.riding = on; recalc(); NET.markLook && NET.markLook();
+  if (on) { SFX.select(); toast(`Ihr sitzt auf: ${M.name}.`, COL.cyan, 2); } else { SFX.step(); toast('Ihr sitzt ab.', COL.grey, 1.5); }
+}
+// in recalc: Tempo und Rüstung des Reittiers
+function applyMountStats(st) {
+  if (!G.riding || !G.pc || !G.pc.mount) return;
+  const M = mountDef(G.pc.mount); if (!M) return;
+  st.speed *= M.speed; if (M.rs) st.rs += M.rs;
+}
+// Pferdehals im Bild (Ich-Perspektive)
+let MOUNT_HUD = null;
+function drawMountHUD() {
+  if (!G.riding || G.pc.down || !world || world.kind !== 'over') return;
+  const M = myMount(); if (!M) return;
+  const key = G.pc.mount;
+  if (!MOUNT_HUD || MOUNT_HUD.key !== key) {
+    const E = M.art === 'elch', p = new Pix(80, 52);
+    const t = M.tint, c = col => col.map((v, i) => clamp(Math.round(v * t[i]), 0, 255));
+    const f = c(E ? [96, 66, 44] : [138, 92, 54]), fd = c(E ? [66, 44, 30] : [98, 64, 36]), fl = c(E ? [124, 90, 62] : [168, 118, 72]), mane = c(E ? [54, 38, 28] : [52, 34, 22]), ant = [212, 196, 160], antD = [170, 152, 120];
+    // Hals: unten breit, oben schmal, Licht von links
+    for (let y = 16; y < 52; y++) { const hw = 9 + (y - 16) * 0.42; for (let x = Math.round(40 - hw); x <= Math.round(40 + hw); x++) p.set(x, y, x < 40 - hw * 0.4 ? fl : x > 40 + hw * 0.55 ? fd : f); }
+    // Kopf (von oben, nach vorne verkürzt) mit Blesse
+    p.ellipse(40, 13, 9, 8, f); p.ellipse(40, 6, 6, 5, f); p.ellipse(36, 12, 3, 5, fl);
+    if (!E) p.rect(39, 2, 2, 9, [228, 220, 206]);
+    // Ohren
+    for (const s2 of [-1, 1]) { const ex = 40 + s2 * 7; p.line(ex, 9, ex + s2, 1, f); p.line(ex + s2 * -1, 9, ex, 2, f); p.line(ex + s2, 8, ex + s2 * 2, 2, fd); p.set(ex, 4, fd); }
+    if (E) { for (const s2 of [-1, 1]) { p.line(40 + s2 * 8, 7, 40 + s2 * 26, 2, ant); p.line(40 + s2 * 8, 8, 40 + s2 * 26, 3, ant); p.rect(s2 < 0 ? 6 : 64, 0, 10, 4, ant); for (let i = 0; i < 5; i++) p.set((s2 < 0 ? 6 : 64) + i * 2, 0, antD); } }
+    // Mähne mit Stirnschopf
+    for (let y = 10; y < 52; y++) { p.set(39, y, mane); p.set(40, y, mane); p.set(41, y, mane); if (y % 3 === 0) { p.set(38, y + 1, mane); p.set(42, y + 1, mane); } }
+    p.rect(38, 7, 5, 4, mane);
+    // Zügel und Trense
+    p.line(12, 52, 31, 15, [70, 40, 22]); p.line(68, 52, 49, 15, [70, 40, 22]); p.set(31, 15, [200, 200, 210]); p.set(49, 15, [200, 200, 210]);
+    p.outline([14, 10, 8]);
+    MOUNT_HUD = { key, c: p.done() };
+  }
+  const s = Math.max(1, Math.round(VIEW.h / 75)), w = 80 * s, h = 52 * s;
+  const bob = Math.round(Math.sin(P.bob * 0.8) * s * 1.5 * Math.min(1, P.moving / 3)), sway = Math.round(Math.sin(P.bob * 0.4) * s * Math.min(1, P.moving / 3));
+  ctx.drawImage(MOUNT_HUD.c, Math.round(VIEW.x + VIEW.w / 2 - w / 2) + sway, VIEW.y + VIEW.h - h + Math.round(h * 0.18) + bob, w, h);
+}
+// Mitspieler auf ihren Tieren
+function renderRemoteMount(r) {
+  const M = r.mt ? mountDef(r.mt) : null;
+  if (!M) { if (r.horse) { if (r.horse.parent) r.horse.parent.remove(r.horse); r.horse = null; } return 0; }
+  if (!r.horse || r.horseKind !== r.mt) {
+    if (r.horse && r.horse.parent) r.horse.parent.remove(r.horse);
+    const st = SPRITE_TEX[M.art];
+    r.horse = new THREE.Sprite(new THREE.SpriteMaterial({ map: st.tex, alphaTest: 0.5 })); r.horse.center.set(0.5, 0); r.horseKind = r.mt;
+    world.scene.add(r.horse);
+  }
+  const hgt = (M.art === 'elch' ? 2.3 : 1.75) * M.scale, heading = Math.atan2(-Math.sin(r.yaw), -Math.cos(r.yaw));
+  r.horse.position.set(r.x, 0, r.z);
+  applyMonView(r.horse, M.art, hgt, heading, r.x, r.z);
+  const tint = world.spriteTint || 1; r.horse.material.color.setRGB(M.tint[0] * tint, M.tint[1] * tint, M.tint[2] * tint);
+  return 0.78 * M.scale;
+}
+
+// ---------- Stallmeister ----------
+const STABLE_NAMES = ['Hrafn', 'Torgal', 'Eydis', 'Ketill', 'Solvi', 'Brana', 'Gisli', 'Asta'];
+function spawnStableMasters(w) {
+  for (const t of w.towns) {
+    if (t.kind !== 'city' && t.kind !== 'hjaldorf') continue;
+    const g = t.kind === 'hjaldorf' ? { x: t.x0 + 14, y: t.y0 + 1, ix: 0, iy: 1 } : (t.gates && t.gates[0]) ? { x: t.gates[0].gx, y: t.gates[0].gy, ix: -Math.sign(t.gates[0].x - t.gates[0].gx), iy: -Math.sign(t.gates[0].y - t.gates[0].gy) } : null;
+    if (!g) continue;
+    const c = findFree(w, g.x + g.ix * 3 + (g.iy ? 3 : 0), g.y + g.iy * 3 + (g.ix ? 3 : 0)); if (!c) continue;
+    const name = STABLE_NAMES[(t.id * 7 + G.seed) % STABLE_NAMES.length];
+    spawnNPC(w, 'buerger', c.x, c.y, { town: t.id, stationary: true, dir: 2, title: `Stallmeister ${name}`, name, stable: true });
+    // ein Pferd daneben
+    const h = findFree(w, c.x + 1, c.y);
+    if (h && SPRITE_TEX.pferd) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SPRITE_TEX.pferd.views.side.tex, alphaTest: 0.5 }));
+      const st = SPRITE_TEX.pferd.views.side, hgt = 1.75;
+      sp.center.set(0.5, 0); sp.scale.set(hgt * st.w / st.h * PIX_ASPECT * 0.85, hgt, 1); sp.position.set(cellX(h.x), 0, cellZ(h.y));
+      w.scene.add(sp); w.sprites.push(sp);
+    }
+  }
+}
+function stableMenu(n) {
+  G.pc.mounts = G.pc.mounts || [];
+  const D = mountDef(), owned = G.pc.mounts;
+  const opts = Object.keys(D).map(k => {
+    const M = D[k], pr = rabattPrice(M.price), has = owned.includes(k);
+    if (has) return { label: `${M.name} – euer${G.pc.mount === k ? ' (gewählt)' : ' – nehmen'}`, fn: () => { G.pc.mount = k; if (G.riding) recalc(); stableMenu(n); } };
+    return { label: `${M.name} kaufen (${fmtMoney(pr)}) – ${M.desc}, +${Math.round((M.speed - 1) * 100)}% Tempo`, fn: () => {
+      if (!pay(pr)) return;
+      owned.push(k); G.pc.mount = k; saveHero && saveHero();
+      say(`${n.name} reicht euch die Zügel: »${M.name}. Pfeift einmal – Taste H oder das Pferdesymbol in der Schnellleiste – und es ist da.«`, { title: n.title, onClose: () => stableMenu(n) });
+    } };
+  });
+  opts.push({ label: 'Lebt wohl', fn: () => { } });
+  ask(`${n.title} klopft einem Pferd auf den Hals. »Pony, Elch oder ein richtiges Pferd? Reiten dürft ihr überall unter freiem Himmel – in Häuser und Verliese bleibt das Tier draußen.«\nIhr habt ${fmtMoney(G.money)}.`, opts, { title: n.title, cancel: opts.length - 1 });
+}
+
+// ============================================================
+//  Schnellreise: In jeder Stadt und jedem Dorf steht ein Wegstein.
+//  Berührt ihn einmal, dann ist er freigeschaltet – von jedem
+//  freigeschalteten Wegstein reist ihr zu jedem anderen.
+// ============================================================
+function placeWaystones(ow) {
+  const { W, H, g } = ow; ow.waystones = [];
+  const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && WALK_OW.has(g[y][x]) && g[y][x] !== '=' && g[y][x] !== 'g';
+  for (const t of ow.towns) {
+    let best = null, bd = 1e9;
+    for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) {
+      if (!walk(x, y) || (ow.tmap[y * W + x] !== t.id + 1)) continue;
+      let ok = true; for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1; i++) if (!walk(x + i, y + j)) { ok = false; break; }
+      if (!ok) continue;
+      // nicht direkt vor einer Tür und nicht auf dem Marktplatz-Brunnen
+      const d = Math.hypot(x - t.cx, y - t.cy) + (g[y][x] === ':' ? -1.5 : 0);
+      if (d > 2 && d < bd) { bd = d; best = { x, y }; }
+    }
+    if (!best) continue;
+    g[best.y][best.x] = 'W';
+    ow.waystones.push({ town: t.id, x: best.x, y: best.y, name: t.name });
+  }
+}
+function wayKey() { return OW ? OW.seed : 0; }
+function myWays() { if (!G.pc) return []; G.pc.ways = G.pc.ways || {}; return (G.pc.ways[wayKey()] = G.pc.ways[wayKey()] || []); }
+const wayUnlocked = ws => myWays().includes(ws.town);
+function waystoneAt(x, y) { return (OW.waystones || []).find(w => w.x === x && w.y === y); }
+// Wegstein: hoher Runenstein, blaue Runen leuchten
+let WAY_TEX = null;
+function waystoneMesh(B, group, x, y, R) {
+  const X = cellX(x), Z = cellZ(y);
+  B.add(boxGeo(0.9, 2.9, 0.6, 1.5, 1.5), MAT.rock, M4(X, 1.45, Z, R() * 0.4));
+  B.add(boxGeo(1.4, 0.3, 1.1, 1.5, 1.5), MAT.rock, M4(X, 0.15, Z));
+  if (!WAY_TEX) {
+    // vier Runen untereinander
+    const p = new Pix(12, 36), c = [130, 210, 255], R2 = [[[2, 1, 2, 7], [2, 1, 8, 4], [2, 4, 8, 7]], [[5, 1, 5, 7], [2, 2, 8, 5], [8, 2, 2, 5]], [[2, 1, 2, 7], [8, 1, 8, 7], [2, 1, 8, 7]], [[5, 1, 5, 7], [5, 1, 8, 3], [5, 4, 2, 6]]];
+    R2.forEach((rn, i) => rn.forEach(([a, b, c2, d]) => p.line(a + 1, b + i * 9, c2 + 1, d + i * 9, c)));
+    WAY_TEX = new THREE.MeshBasicMaterial({ map: makeTex(p.done(), false), transparent: true, alphaTest: 0.3, fog: false, side: THREE.DoubleSide });
+  }
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.5 * 1.0), WAY_TEX); m.position.set(X, 1.75, Z + s * 0.31); if (s < 0) m.rotation.y = Math.PI; group.add(m); }
+}
+function waystoneTarget(x, y) { const ws = waystoneAt(x, y); return ws ? { kind: 'waystone', ws, verb: wayUnlocked(ws) ? 'Reisen' : 'Berühren', label: `Wegstein von ${ws.name}`, col: COL.cyan } : { kind: 'wall' }; }
+function travelCost(a, b) { return Math.round(20 + Math.hypot(a.x - b.x, a.y - b.y) * 0.45); }
+function waystoneMenu(ws) {
+  if (!wayUnlocked(ws)) {
+    myWays().push(ws.town); SFX.magic(); gainAP(10);
+    say(`Ihr legt die Hand auf den kalten Stein. Die Runen flammen blau auf und summen leise.\n\nDer Wegstein von ${ws.name} ist freigeschaltet. Von jedem freigeschalteten Wegstein aus könnt ihr hierher reisen. (+10 AP)`, { title: 'Wegstein', onClose: () => waystoneMenu(ws) });
+    return;
+  }
+  if (G.fight) { flash('Nicht mitten im Kampf!'); return; }
+  const others = (OW.waystones || []).filter(o => o !== ws && wayUnlocked(o)).sort((a, b) => Math.hypot(a.x - ws.x, a.y - ws.y) - Math.hypot(b.x - ws.x, b.y - ws.y));
+  const total = (OW.waystones || []).length;
+  if (!others.length) { say(`Die Runen summen. Noch kennt ihr keinen anderen Wegstein (${myWays().length}/${total} freigeschaltet). Berührt die Steine in anderen Städten und Dörfern, dann könnt ihr zwischen ihnen reisen.`, { title: `Wegstein von ${ws.name}` }); return; }
+  const opts = others.slice(0, 12).map(o => { const c = travelCost(ws, o); return { label: `${o.name} (${compassWord(o.x - ws.x, o.y - ws.y)}, ${fmtMoney(c)})`, fn: () => travelTo(o, c) }; });
+  opts.push({ label: 'Bleiben', fn: () => { } });
+  ask(`Die Runen leuchten. Wohin soll euch der Stein tragen? Eine kleine Opfergabe in Silber hält die Geister gnädig.\n(${myWays().length}/${total} Wegsteine freigeschaltet)`, opts, { title: `Wegstein von ${ws.name}`, cancel: opts.length - 1 });
+}
+function travelTo(o, cost) {
+  if (cost && !pay(cost)) return;
+  // freies Feld neben dem Zielstein
+  let to = null; for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) if (WORLDS.over.walkable(o.x + dx, o.y + dy)) { to = { x: o.x + dx, y: o.y + dy, d: dx ? (dx > 0 ? 3 : 1) : dy > 0 ? 0 : 2 }; break; }
+  if (!to) return;
+  SFX.magic(); G.gemFlash = 0.6;
+  enterWorld('over', to.x, to.y, to.d);
+  for (const m of G.mercs) placeMerc(m);
+  flash(o.name, 2.5);
+}
+// Karte: Wegsteine einzeichnen
+function drawMapWays(toX, toY, ex, w) {
+  for (const ws of OW.waystones || []) {
+    if (!ex[ws.y * w.w + ws.x] && !wayUnlocked(ws)) continue;
+    const x = Math.round(toX(ws.x)), y = Math.round(toY(ws.y)), on = wayUnlocked(ws);
+    fillR(x - 2, y - 3, 5, 7, '#000'); fillR(x - 1, y - 2, 3, 5, on ? '#40b0ff' : '#808890');
+  }
+}
+
+// ============================================================
+//  Cheat-Modus: wird pro Welt eingeschaltet (Einstellungen),
+//  danach gibt es im Menü ein Cheat-Menü. Helden, die Cheats
+//  benutzt haben, tragen das im Heldenbogen.
+// ============================================================
+const cheatsOn = () => !!(G.flags && G.flags.cheats);
+function setCheats(on) {
+  if (NET.role === 'client') { flash('Den Cheat-Modus schaltet der Host ein.'); return; }
+  G.flags.cheats = on;
+  if (NET.role === 'host') NET.broadcast({ t: 'cheats', on });
+  if (!on) { G.god = false; G.cheatSpeed = false; recalc(); }
+  flash(on ? 'Cheat-Modus an – im Menü gibt es jetzt »Cheats«.' : 'Cheat-Modus aus.', 3);
+}
+function cheatUsed() { if (G.pc && !G.pc.cheated) { G.pc.cheated = true; saveHero && saveHero(); } }
+function applyCheatStats(st) { if (G.cheatSpeed) st.speed *= 2; }
+// jedes Bild: Unverwundbar hält LE und AE voll
+function cheatTick() {
+  if (!G.god || !G.pc || !G.st) return;
+  G.pc.le = G.st.leMax; if (G.pc.down) { G.pc.down = false; G.downT = 0; }
+}
+function cheatMenu() {
+  if (!cheatsOn()) return;
+  const back = () => cheatMenu(), M = activeMark();
+  const opts = [
+    { label: `Unverwundbar: ${G.god ? 'an' : 'aus'}`, fn: () => { G.god = !G.god; cheatUsed(); back(); } },
+    { label: `Doppeltes Tempo: ${G.cheatSpeed ? 'an' : 'aus'}`, fn: () => { G.cheatSpeed = !G.cheatSpeed; recalc(); cheatUsed(); back(); } },
+    { label: '+100 Gold', fn: () => { G.money += 10000; SFX.coin(); cheatUsed(); back(); } },
+    { label: `Eine Stufe aufsteigen (jetzt ${G.pc.level})`, fn: () => { gainAP(Math.max(1, AP_NEXT(G.pc.level) - G.pc.ap)); cheatUsed(); back(); } },
+    { label: 'LE und AE auffüllen, Söldner heilen', fn: () => { healAll(true); G.pc.ae = G.st.aeMax; cheatUsed(); SFX.heal(); back(); } },
+    { label: 'Alle Zauber lernen', fn: () => { ensureSpells(G.pc); for (const k in SPELLS) if (!G.pc.spells[k]) G.pc.spells[k] = 1; cheatUsed(); flash('Alle Zauber im Zauberbuch.'); back(); } },
+    { label: 'Ganze Karte aufdecken', fn: () => { overExplored().fill(1); cheatUsed(); flash('Die Karte ist aufgedeckt.'); back(); } },
+    { label: 'Alle Wegsteine freischalten', fn: () => { const L = myWays(); for (const w of OW.waystones || []) if (!L.includes(w.town)) L.push(w.town); cheatUsed(); flash('Alle Wegsteine freigeschaltet.'); back(); } },
+    { label: M ? 'Zur Kartenmarkierung springen' : 'Zur Kartenmarkierung springen (keine gesetzt)', disabled: !M || !world || world.kind !== 'over', fn: () => { const x = Math.round(M.x), y = Math.round(M.y); let c = null; for (let r = 0; r < 8 && !c; r++) for (let j = -r; j <= r && !c; j++) for (let i = -r; i <= r; i++) if (WORLDS.over.walkable(x + i, y + j)) { c = { x: x + i, y: y + j }; break; } if (c) { cheatUsed(); enterWorld('over', c.x, c.y, 2); for (const m of G.mercs) placeMerc(m); } } },
+    { label: 'Werkzeug, 10 Schlüssel, 10 Dietriche, Tränke', fn: () => { addItem('holzfaelleraxt'); addItem('spitzhacke'); addItem('truhenschluessel', 10); addItem('dietrich', 10); addItem('heiltrank', 10); addItem('zaubertrank', 5); cheatUsed(); SFX.coin(); back(); } },
+    { label: 'Schlachtross schenken', fn: () => { G.pc.mounts = G.pc.mounts || []; if (!G.pc.mounts.includes('ross')) G.pc.mounts.push('ross'); G.pc.mount = 'ross'; cheatUsed(); flash('Ein Schlachtross wartet auf euren Pfiff (H).'); back(); } },
+    { label: 'Alle Gegner im Umkreis besiegen', fn: () => { let n = 0; for (const a of ACTORS.slice()) if (a.type === 'mob' && !a.passive && !a.dead && a.wid === world.id && Math.hypot(a.x - P.x, a.z - P.z) < 40) { NET.request('hit', { id: a.id, dmg: 9999 }); n++; } cheatUsed(); flash(`${n} Gegner besiegt.`); } },
+    { label: 'Fertig', fn: () => { } }
+  ];
+  ask('Cheats verändern das Spiel. Helden, die sie benutzen, bekommen im Heldenbogen den Vermerk »Cheats benutzt«.', opts, { title: 'Cheats', cancel: opts.length - 1 });
+}
+// Einstellungen (vorher alles im Hauptmenü)
+function settingsMenu() {
+  const back = () => settingsMenu();
+  ask('Einstellungen', [
+    { label: `Friendly Fire: ${G.flags.ff !== false ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.ff = G.flags.ff === false; flash(`Friendly Fire ${G.flags.ff ? 'an' : 'aus'}: Mitspieler ${G.flags.ff ? 'können' : 'können nicht'} getroffen werden.`, 3); } back(); } },
+    { label: `Uhrzeit: ${realClock() ? 'echte Zeit' : 'schnell (1 Tag = 36 Min.)'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.clock = realClock() ? 'schnell' : 'echt'; if (realClock()) G.time = realGameTime(G.flags.epoch); applyDaylight(world, G.time); } back(); } },
+    { label: `Maus: ${['langsam', 'mittel', 'schnell', 'sehr schnell'][G.sensIdx ?? 1]}`, fn: () => { G.sensIdx = ((G.sensIdx ?? 1) + 1) % 4; G.sens = [0.6, 1, 1.5, 2.1][G.sensIdx]; back(); } },
+    { label: `Musik ${AUDIO.musicOn ? 'an' : 'aus'} / Klänge ${AUDIO.sfxOn ? 'an' : 'aus'}`, fn: () => { if (AUDIO.musicOn && AUDIO.sfxOn) AUDIO.musicOn = false; else if (!AUDIO.musicOn && AUDIO.sfxOn) AUDIO.sfxOn = false; else { AUDIO.musicOn = AUDIO.sfxOn = true; } back(); } },
+    { label: `VGA-Dithering: ${G.dither ? 'an' : 'aus'}`, fn: () => { G.dither = !G.dither; back(); } },
+    { label: `Cheat-Modus: ${cheatsOn() ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (!cheatsOn() && NET.role !== 'client') ask('Cheat-Modus für diese Welt einschalten? Ihr bekommt dann Unverwundbarkeit, Gold, Stufen, Teleport und mehr. Benutzte Cheats stehen im Heldenbogen.', [{ label: 'Ja, einschalten', fn: () => { setCheats(true); back(); } }, { label: 'Nein', fn: back }], { title: 'Cheat-Modus', cancel: 1 }); else { setCheats(false); back(); } } },
+    { label: 'Steuerung', fn: () => say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung', onClose: back }) },
+    { label: 'Spritesheet (NPCs bemalen)', fn: () => sheetMenu() },
+    { label: 'Zurück', fn: () => openMenu() }
+  ], { title: 'Einstellungen', cancel: 8 });
 }
 
 </script>
