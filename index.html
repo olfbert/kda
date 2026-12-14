@@ -2348,6 +2348,8 @@ function applyDaylight(world, min, seasonal) {
   const sv = lerp(0.42, 1, f);
   for (const s of world.sprites) if (s.material) s.material.color.setRGB(sv, sv, lerp(0.55, 1, f));
   world.spriteTint = sv;
+  // Grundwerte merken – das Wetter verändert sie Bild für Bild
+  world.dl = { hemi: world.hemi.intensity, sun: world.sun.intensity, far: world.scene.fog.far, near: world.dl ? world.dl.near : world.scene.fog.near, fog: world.scene.fog.color.clone(), bg: world.scene.background.clone(), sky: tint, tint: sv };
 }
 
 // ============================================================
@@ -4717,7 +4719,7 @@ function updateMob(a, w, dt) {
   if (a.passive && !(a.bite && a.aggro)) return updateCritter(a, w, dt);
   if (!a.aggro) {
     a.look -= dt;
-    if (a.look <= 0) { a.look = 0.3; const t = pickTarget(a, w, a.sight * (w.kind === 'over' && (w.light ?? 1) < 0.3 && !a.night && !torchLit() ? 0.6 : 1)); if (t) aggroGroup(a); }
+    if (a.look <= 0) { a.look = 0.3; const t = pickTarget(a, w, a.sight * (w.kind === 'over' && (w.light ?? 1) < 0.3 && !a.night && !torchLit() ? 0.6 : 1) * (w.kind === 'over' ? 1 - WX.fog * 0.35 : 1)); if (t) aggroGroup(a); }
     // Fehde: gegen andere Monster, Tiere oder Bürger kämpfen
     if (feud && !a.aggro) { fightActor(a, w, dt); return false; }
     return false;
@@ -7146,10 +7148,11 @@ function drawBar() {
   const ts = timeStr();
   drawText(`Tag ${ts.day}`, I.x + 3, I.y + 2, COL.text);
   drawText(ts.hm, I.x + I.w - 3 - textW(ts.hm), I.y + 2, world && world.sky && world.light < 0.3 ? COL.blue : COL.hi);
+  if (world && world.kind === 'over') { const wx = I.x + I.w - 10, wy = I.y + (I.h >= 28 ? 20 : 11); drawWeatherIcon(wx, wy); if (over(wx - 1, wy - 1, 9, 9)) G.barTip = 'Wetter: ' + weatherName(); }
   if (I.h >= 19) drawMoney(I.x + 3, I.y + 11, G.money, 3);
   if (I.h >= 28) {
     const st = G.fight ? ['KAMPF', Math.floor(TIME * 3) % 2 ? COL.red : COL.orange] : G.pc.bounty ? ['GESUCHT', COL.red] : NET.role !== 'solo' ? ['Raum ' + (NET.room || ''), COL.cyan] : world.kind === 'dungeon' ? [world.name || '', COL.grey] : world.kind === 'unter' ? [UBIO_NAMES[world.biomeAt(G.px, G.py)], COL.grey] : [currentTownName() || (world.biomeAt ? BIOME_NAMES[world.biomeAt(G.px, G.py)] : 'Wildnis'), COL.grey];
-    drawText(st[0].slice(0, 12), I.x + 3, I.y + 20, st[1]);
+    drawText(st[0].slice(0, world && world.kind === 'over' ? 10 : 12), I.x + 3, I.y + 20, st[1]);
   } else if (G.fight) drawText('KAMPF', I.x + I.w - 33, I.y + 11, Math.floor(TIME * 3) % 2 ? COL.red : COL.orange);
   // Fertigkeiten / Schnellleiste
   const hb = hotbarList();
@@ -8257,6 +8260,7 @@ function update(dt) {
     }
   }
   for (const fn of world.anim) fn(TIME);
+  weatherTick(dt);
   if (world.water) world.water.material.map = TEX.water[Math.floor(TIME * 1.5) % 2];
   if (world.kind === 'over') updateSmoke(world, dt, TIME);
   if (world.torch) torchBoost(15 + Math.sin(TIME * 13) * 1.0 + Math.sin(TIME * 7.3) * 0.8);
@@ -8484,7 +8488,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -11190,6 +11194,7 @@ function settingsMenu() {
   ask('Einstellungen', [
     { label: `Friendly Fire: ${G.flags.ff !== false ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.ff = G.flags.ff === false; flash(`Friendly Fire ${G.flags.ff ? 'an' : 'aus'}: Mitspieler ${G.flags.ff ? 'können' : 'können nicht'} getroffen werden.`, 3); } back(); } },
     { label: `Uhrzeit: ${realClock() ? 'echte Zeit' : 'schnell (1 Tag = 36 Min.)'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.clock = realClock() ? 'schnell' : 'echt'; if (realClock()) G.time = realGameTime(G.flags.epoch); applyDaylight(world, G.time); } back(); } },
+    { label: `Wetter: ${weatherOn() ? 'an' : 'aus (immer klar)'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') G.flags.weather = !weatherOn(); back(); } },
     { label: `Maus: ${['langsam', 'mittel', 'schnell', 'sehr schnell'][G.sensIdx ?? 1]}`, fn: () => { G.sensIdx = ((G.sensIdx ?? 1) + 1) % 4; G.sens = [0.6, 1, 1.5, 2.1][G.sensIdx]; back(); } },
     { label: `Klang: Musik ${Math.round(KLANG.vol.musik * 100)} %, Klänge ${Math.round(KLANG.vol.klang * 100)} %, Umgebung ${Math.round(KLANG.vol.umgebung * 100)} % …`, fn: () => klangMenu() },
     { label: `VGA-Dithering: ${G.dither ? 'an' : 'aus'}`, fn: () => { G.dither = !G.dither; back(); } },
@@ -11197,7 +11202,7 @@ function settingsMenu() {
     { label: 'Steuerung', fn: () => say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung', onClose: back }) },
     { label: 'Spritesheet (NPCs bemalen)', fn: () => sheetMenu() },
     { label: 'Zurück', fn: () => openMenu() }
-  ], { title: 'Einstellungen', cancel: 8 });
+  ], { title: 'Einstellungen', cancel: 9 });
 }
 
 // ============================================================
@@ -12906,7 +12911,7 @@ function litTint(x, z) { const b = world.spriteTint || 1; return b + (1 - b) * t
 function torchTick(dt) {
   if (!G.pc) return;
   if (torchLit() && G.mode === 'game') {
-    G.pc.torchLeft -= dt;
+    G.pc.torchLeft -= dt * (1 + (world && world.kind === 'over' && !G.interior ? WX.rain : 0));   // im Regen brennt sie schneller ab
     if (G.pc.torchLeft <= 0) {
       G.pc.torchLeft = 0;
       if ((G.items.fackel || 0) > 0) { addItem('fackel', -1); G.pc.torchLeft = TORCH_BURN; toast('Die Fackel ist heruntergebrannt – ihr entzündet die nächste.', COL.orange, 3); }
@@ -13286,6 +13291,137 @@ function klangMenu() {
     { label: `Ton auch bei Lautlos-Schalter (iPhone): ${KLANG.lautlos ? 'ja' : 'nein'}`, fn: () => { KLANG.lautlos = !KLANG.lautlos; klangVolumes(); klangSave(); back(); } },
     { label: 'Zurück', fn: () => settingsMenu() }
   ], { title: 'Klang', cancel: 4 });
+}
+
+// ============================================================
+//  Wetter in der Oberwelt: klar, bewölkt, Regen, Gewitter, Nebel.
+//  Ergibt sich aus Weltsamen und Uhrzeit – damit haben alle Mitspieler
+//  dasselbe Wetter. Alle zwei Stunden kann es umschlagen (fließender
+//  Übergang), morgens ist Nebel häufiger. Regen und Gewitter mit
+//  Tropfen, Blitzen und Donner; Nebel verkürzt die Sicht – auch die der
+//  Monster; im Regen brennen Fackeln schneller ab.
+// ============================================================
+const WETTER_P = { klar: [0, 0, 0, 0], wolken: [0.6, 0, 0.08, 0], regen: [0.85, 0.7, 0.2, 0], gewitter: [1, 1, 0.25, 1], nebel: [0.3, 0, 1, 0] };
+const WETTER_NAME = { klar: 'Klar', wolken: 'Bewölkt', regen: 'Regen', gewitter: 'Gewitter', nebel: 'Nebel' };
+const WX = { cloud: 0, rain: 0, fog: 0, storm: 0, type: 'klar', flash: 0, nextBolt: 0, bolt: null };
+function weatherOn() { return G.flags && G.flags.weather !== false; }
+function weatherBlock(b) {
+  const h = cellHash((G.seed || 1) + 991, b, 17), hour = ((b * 2) % 24 + 24) % 24;
+  if (hour >= 4 && hour < 10 && h < 0.3) return 'nebel';
+  return h < 0.42 ? 'klar' : h < 0.62 ? 'wolken' : h < 0.8 ? 'regen' : h < 0.88 ? 'gewitter' : h < 0.95 ? 'nebel' : 'klar';
+}
+function weatherAt(min) {
+  if (!weatherOn()) return { type: 'klar', p: [0, 0, 0, 0] };
+  const b = Math.floor(min / 120), t = min - b * 120, a = weatherBlock(b), P0 = WETTER_P[a];
+  if (t < 95) return { type: a, p: P0 };
+  const n = weatherBlock(b + 1), k = smooth((t - 95) / 25), P1 = WETTER_P[n];
+  return { type: k > 0.5 ? n : a, p: P0.map((v, i) => v + (P1[i] - v) * k) };
+}
+function weatherName() { return WETTER_NAME[WX.type] || 'Klar'; }
+// Regentropfen als kurze Striche rund um den Helden
+function rainMesh(w) {
+  if (w.rain) return w.rain;
+  const n = 900, pos = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 40, y = Math.random() * 18, z = (Math.random() - 0.5) * 40; pos.set([x, y, z, x, y + 0.6, z], i * 6); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  w.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xa8b8d0, transparent: true, opacity: 0.55, fog: true }));
+  w.rain.frustumCulled = false; w.rain.visible = false; w.scene.add(w.rain);
+  return w.rain;
+}
+// Wolkendecke: graue Schicht vor dem Himmel, je nach Bewölkung mehr oder weniger deckend
+function overcastMesh(w) {
+  if (w.overcast) return w.overcast;
+  const p = new Pix(128, 32), n = fbm(77, 9), n2 = fbm(78, 4);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 128; x++) { const v = 150 + n(x, y * 2) * 70 - n2(x, y) * 30 + ((x + y) % 2) * 4; p.set(x, y, [v, v + 2, v + 6]); }
+  const tex = makeTex(p.done()); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(3, 1);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(106, 106, 90, 24, 1, true), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 0 }));
+  m.renderOrder = -9; m.frustumCulled = false; w.sky.add(m);
+  return (w.overcast = m);
+}
+function weatherTick(dt) {
+  const w = world;
+  const over = w && w.kind === 'over' && w.sky && w.dl;
+  const st = weatherAt(G.time || 0), p = st.p, k = Math.min(1, dt * 0.8);
+  WX.cloud += (p[0] - WX.cloud) * k; WX.rain += (p[1] - WX.rain) * k; WX.fog += (p[2] - WX.fog) * k; WX.storm += (p[3] - WX.storm) * k;
+  if (st.type !== WX.type) {
+    const was = WX.type; WX.type = st.type;
+    if (over && G.mode === 'game' && WX.announced !== undefined) {
+      const msg = { regen: 'Es beginnt zu regnen.', gewitter: 'Ein Gewitter zieht auf.', nebel: 'Nebel zieht auf.', wolken: was === 'klar' ? 'Wolken ziehen auf.' : 'Der Himmel klart etwas auf.', klar: 'Der Himmel klart auf.' }[st.type];
+      if (msg) toast(msg, COL.grey, 2.5);
+    }
+    WX.announced = true;
+  }
+  KLANG.rain = over && w.biomeAt(G.px, G.py) !== 3 ? WX.rain : 0;
+  if (!over) return;
+  const d = w.dl, snow = w.biomeAt(G.px, G.py) === 3 || w.biomeAt(G.px, G.py - 3) === 3;
+  // Blitze
+  WX.flash = Math.max(0, WX.flash - dt * 6);
+  if (WX.storm > 0.6 && TIME > WX.nextBolt) {
+    WX.nextBolt = TIME + 6 + Math.random() * 14;
+    WX.flash = 1; later(0.12, () => { WX.flash = Math.max(WX.flash, 0.7); });
+    const ang = Math.random() * 6.28, dist = 45 + Math.random() * 110;
+    lightningBolt(w, P.x + Math.cos(ang) * dist, P.z + Math.sin(ang) * dist);
+    later(dist / 340 * 3 + 0.2, () => thunder(dist));
+  }
+  if (WX.bolt) { WX.bolt.t -= dt; if (WX.bolt.t <= 0) { w.scene.remove(WX.bolt.m); WX.bolt.m.geometry.dispose(); WX.bolt = null; } }
+  // Licht, Nebel und Himmel
+  const c = WX.cloud, fg = WX.fog, f = WX.flash;
+  w.hemi.intensity = d.hemi * (1 - 0.3 * c) + f * 2.2;
+  w.sun.intensity = d.sun * (1 - 0.75 * c);
+  const lum = 0.2126 * d.fog.r + 0.7152 * d.fog.g + 0.0722 * d.fog.b, gray = lum * 0.9 + 0.04;
+  const mixFog = Math.min(1, c * 0.6 + fg * 0.75);
+  w.scene.fog.color.setRGB(lerp(d.fog.r, gray, mixFog) + f * 0.5, lerp(d.fog.g, gray * 1.02, mixFog) + f * 0.5, lerp(d.fog.b, gray * 1.06, mixFog) + f * 0.55);
+  w.scene.background.setRGB(lerp(d.bg.r, gray * 0.8, c * 0.75) + f * 0.45, lerp(d.bg.g, gray * 0.82, c * 0.75) + f * 0.45, lerp(d.bg.b, gray * 0.88, c * 0.75) + f * 0.5);
+  w.scene.fog.far = Math.max(14, d.far * (1 - 0.25 * c) * (1 - 0.62 * fg));
+  w.scene.fog.near = d.near * (1 - 0.6 * fg);
+  w.sky.material.color.setScalar(d.sky * (1 - 0.35 * c) + f * 0.6);
+  const oc = overcastMesh(w), og = (gray * 1.5 + 0.08) * (1 - 0.35 * WX.storm) + f * 0.8;
+  oc.material.opacity = Math.min(0.92, c * 0.95 + fg * 0.5); oc.visible = oc.material.opacity > 0.02;
+  oc.material.color.setRGB(og, og * 1.02, og * 1.07); oc.material.map.offset.x = (TIME * 0.004) % 1;
+  w.spriteTint = d.tint * (1 - 0.18 * c) + f * 0.3;
+  // Regen
+  const R = rainMesh(w), n = Math.round(900 * WX.rain);
+  R.visible = n > 8 && !snow && !G.interior;
+  if (R.visible) {
+    R.geometry.setDrawRange(0, n * 2);
+    const arr = R.geometry.attributes.position.array, sp = 16 + WX.storm * 6, slant = 0.12 + WX.storm * 0.25;
+    R.position.set(Math.floor(P.x / 40) * 40, 0, Math.floor(P.z / 40) * 40);
+    for (let i = 0; i < n; i++) {
+      const o = i * 6; let y = arr[o + 1] - sp * dt;
+      if (y < 0) y += 18;
+      let x = arr[o] + slant * sp * dt * 0.3, z = arr[o + 2];
+      const wx = x + R.position.x, wz = z + R.position.z;
+      if (wx - P.x > 20) x -= 40; else if (wx - P.x < -20) x += 40;
+      if (wz - P.z > 20) z -= 40; else if (wz - P.z < -20) z += 40;
+      arr[o] = x; arr[o + 1] = y; arr[o + 2] = z; arr[o + 3] = x - slant * 0.6; arr[o + 4] = y + 0.6; arr[o + 5] = z;
+    }
+    R.geometry.attributes.position.needsUpdate = true;
+  }
+}
+function lightningBolt(w, x, z) {
+  const pts = []; let px = x, pz = z, y = 60;
+  while (y > 0) { const ny = Math.max(0, y - 4 - Math.random() * 6), nx = px + (Math.random() - 0.5) * 6, nz = pz + (Math.random() - 0.5) * 6; pts.push(px, y, pz, nx, ny, nz); if (Math.random() < 0.25) pts.push(nx, ny, nz, nx + (Math.random() - 0.5) * 8, ny - 5, nz + (Math.random() - 0.5) * 8); px = nx; pz = nz; y = ny; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xf4f6ff, fog: false }));
+  if (WX.bolt) { w.scene.remove(WX.bolt.m); WX.bolt.m.geometry.dispose(); }
+  w.scene.add(m); WX.bolt = { m, t: 0.22 };
+}
+function thunder(dist) {
+  if (!KLANG.ready || !AUDIO.sfxOn || !world || world.kind !== 'over') return;
+  const v = clamp(1.3 - dist / 160, 0.25, 1);
+  aNoise(3.2, 0.22 * v, 'lowpass', 110, 0, rnd(-0.5, 0.5)); aNoise(2.2, 0.16 * v, 'lowpass', 260, 0.15, rnd(-0.5, 0.5));
+  if (dist < 90) aNoise(0.45, 0.14 * v, 'bandpass', 700, 0, 0, false, 0.7);
+}
+// kleines Wettersymbol (7×7) für die Leiste
+function drawWeatherIcon(x, y) {
+  const t = WX.type;
+  if (world && world.kind !== 'over') return;
+  const night = world && (world.light ?? 1) < 0.3;
+  if (t === 'klar') { if (night) { fillR(x + 2, y + 1, 3, 5, '#d8dcff'); fillR(x + 4, y + 1, 2, 5, '#1a1410'); } else { fillR(x + 2, y + 2, 3, 3, '#ffd85a'); fillR(x + 3, y, 1, 7, '#ffd85a'); fillR(x, y + 3, 7, 1, '#ffd85a'); } return; }
+  if (t === 'nebel') { for (let i = 0; i < 3; i++) fillR(x + (i % 2), y + 1 + i * 2, 6, 1, '#b8bcc4'); return; }
+  fillR(x + 1, y + 1, 5, 2, '#a8acb8'); fillR(x, y + 2, 7, 2, '#a8acb8'); fillR(x + 2, y, 3, 1, '#a8acb8');
+  if (t === 'regen' || t === 'gewitter') { fillR(x + 1, y + 5, 1, 2, '#6a9cff'); fillR(x + 3, y + 5, 1, 1, '#6a9cff'); fillR(x + 5, y + 5, 1, 2, '#6a9cff'); }
+  if (t === 'gewitter') { fillR(x + 3, y + 4, 1, 2, '#ffe060'); fillR(x + 4, y + 5, 1, 2, '#ffe060'); }
 }
 
 </script>
