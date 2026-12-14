@@ -21,6 +21,7 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Reittiere beim Stallmeister in den großen Städten: Pony, Elch, Reitpferd, Schlachtross – mit Taste H oder der Schnellleiste auf- und absitzen; Mitspieler sehen euer Tier
 - Schnellreise: in jeder Stadt und jedem Dorf ein Wegstein – berühren zum Freischalten, dann zwischen allen freigeschalteten Steinen reisen
 - Die Unterwelt: ein Höhlenreich so groß wie die Oberwelt, genau darunter – Tropfsteinhallen, Kristallgrotten, Pilzwälder, Unterseen, Glutspalten; fünf Schlünde führen hinab (erst ab Stufe 15), dort warten Tiefenspinnen, Steintrolle, Schattengeister, Glutschrate und der Tiefenkönig
+- Lebendige Tiefe: Lava mit treibenden Krustenschollen, glühenden Rissen und Blasen, Lavafälle an den Felswänden, Glut und Asche in der Luft; Lava, Kristalle und Leuchtpilze werfen farbiges Licht auf Boden, Wände und Decke; gewölbte Hallendecken, Glühwürmer über Pilzwald und Seen, Kristalle in den Wänden, Basaltsäulen, Sinterbecken, Geröll, Sporen, Tropfen und Fledermäuse – Nebel und Licht färben sich je nach Landschaft
 - Seltene Rohstoffe brauchen besseres Werkzeug: Stahlaxt/-hacke für Eiben, Riesenpilze, Gold, Mithril und Kristall; Mithrilaxt/-hacke für Glutbäume, Endurium und Toschkril; Steinabbau an Felsen, Geröll und Tropfsteinen
 - Neue Schmiede-Stufen: Toschkril-Waffen und -Rüstungen, Pilzholz- und Glutholz-Bögen und -Stäbe, Kristallschmuck
 - 24 weitere Unikate (6 davon nur aus der Tiefe) und astrale Gegenstände – weit stärker als jedes Unikat
