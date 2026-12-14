@@ -4167,7 +4167,7 @@ function openStall(x, y) {
   else ask('»Fackeln! Pech und Werg, brennen eine Viertelstunde! Und Äpfel, rote Äpfel aus dem Süden!«', [
     { label: `Fackel (${fmtMoney(ITEMS.fackel.price)}) – habt ${G.items.fackel || 0}`, fn: () => { if (pay(ITEMS.fackel.price)) addItem('fackel'); openStall(x, y); } },
     { label: `3 Fackeln (${fmtMoney(ITEMS.fackel.price * 3 - 10)})`, fn: () => { if (pay(ITEMS.fackel.price * 3 - 10)) addItem('fackel', 3); openStall(x, y); } },
-    { label: 'Einen Apfel kaufen', fn: () => say('Ihr kauft einen. Sauer. Sehr sauer.', { title: 'Obststand' }) },
+    { label: 'Einen Apfel kaufen', fn: () => { achEvent('apfel'); say('Ihr kauft einen. Sauer. Sehr sauer.', { title: 'Obststand' }); } },
     { label: 'Weitergehen', fn: () => { } }], { title: 'Fackel- und Obststand' });
 }
 
@@ -4990,6 +4990,7 @@ function killActor(a, pid, prefix) {
     return;
   }
   G.kills++;
+  if (pid === 'L' || (a.wid === world.id && Math.hypot(a.x - P.x, a.z - P.z) < 30)) achEvent('kill', { kind: a.kind, boss: !!a.boss });
   if (a.wid === world.id) clog(`${prefix}${a.name} fällt!`, COL.green);
   // Abenteuerpunkte (und Questfortschritt) für alle Spieler in der Nähe
   shareKill(a.wid, a.x, a.z, a.ap, a.kind, !!a.boss, pid);
@@ -5089,6 +5090,7 @@ function receiveItem(item) {
   if (item.key === 'runenschrift') { readRuneScript(); NET.fx({ k: 'pick', name: 'Runenschrift', col: COL.gold }); return true; }
   if (item.key) { addItem(item.key); SFX.chest(); toast(`${ITEMS[item.key].name} gefunden!`, COL.gold, 3); NET.fx({ k: 'pick', name: ITEMS[item.key].name, col: COL.gold }); return true; }
   if (!addToInventory(item)) { flash('Das Gepäck ist voll!'); return false; }
+  if (item.unique) achEvent('fund', { unique: item.unique });
   SFX.select(); toast(`${item.name}`, RARITY_COL[item.rarity], 3);
   NET.fx({ k: 'pick', name: item.name, col: RARITY_COL[item.rarity] });
   return true;
@@ -5487,7 +5489,7 @@ function alliesStanding() {
 function updateDowned(dt) {
   const pc = G.pc; if (!pc.down || G.mode !== 'game') return;
   G.downT = (G.downT || 0) + dt;
-  if (!alliesStanding()) { if (G.downT > 2.2) { G.mode = 'dead'; releasePointer(); } return; }
+  if (!alliesStanding()) { if (G.downT > 2.2) { G.mode = 'dead'; releasePointer(); achEvent('tod'); } return; }
   // Gefährten haben gesiegt → sie ziehen euch wieder auf die Beine
   if (!G.fight && G.downT > 1.5) { pc.down = false; pc.le = Math.max(1, Math.round(G.st.leMax * 0.25)); toast('Eure Gefährten helfen euch auf.', COL.green, 4); SFX.heal && SFX.heal(); NET.markLook(); }
 }
@@ -5946,7 +5948,7 @@ function clientOnMessage(msg) {
       break;
     }
     case 'atk': receiveAttack(msg.atk, msg.mid); break;
-    case 'kill': gainAP(msg.ap); toast(`+${msg.ap} AP`, COL.gold, 2); G.kills++; questOnKill(msg.kind, msg.wid, msg.boss); break;
+    case 'kill': gainAP(msg.ap); toast(`+${msg.ap} AP`, COL.gold, 2); G.kills++; achEvent('kill', { kind: msg.kind, boss: msg.boss }); questOnKill(msg.kind, msg.wid, msg.boss); break;
     case 'gem': awardGem(msg.gem, msg.tier); break;
     case 'fell': fellTree(msg.x, msg.y, msg.until, msg.wid || 'over'); break;
     case 'drop': if (!DROPS.some(d => d.id === msg.d.id)) spawnDrop(msg.d.wid, msg.d.x, msg.d.z, msg.d.item, msg.d.id); break;
@@ -6616,6 +6618,7 @@ function acceptQuest(id) {
 }
 function addMat(m, n) {
   qInit();
+  if (n > 0 && MATS[m] && (MATS[m].holz || MATS[m].erz || m === 'stein')) achEvent(MATS[m].holz ? 'holz' : 'erz', { n });
   G.pc.mats[m] = (G.pc.mats[m] || 0) + n;
   let need = '';
   for (const id of activeQuests()) for (const o of QDEFS[id].obj) if (o.t === 'collect' && o.item === m) need = ` (${Math.min(o.n, G.pc.mats[m])}/${o.n})`;
@@ -6696,6 +6699,7 @@ function turnIn(id, back) {
 }
 function finishQuest(id, chosen, back) {
   const q = QDEFS[id], st = qst(id), r = q.reward, got = [];
+  achEvent('quests');
   for (const o of q.obj) if (o.t === 'collect') G.pc.mats[o.item] = Math.max(0, (G.pc.mats[o.item] || 0) - o.n);
   st.s = 'fin'; delete st.choices;
   const money = Math.round((r.money || 0) * tierMul()), ap = Math.round((r.ap || 0) * tierMul());
@@ -7483,6 +7487,7 @@ function openMenu() {
     NET.role === 'solo' ? { label: `Briefkasten${nm ? ` (${nm} neu)` : ''}`, fn: () => openMailbox() } : { label: `Spieler, Gruppe, Handel, Briefe (P)${nm ? ` – ${nm} neu` : ''}`, fn: () => openPlayers() },
     { label: 'Rasten (Proviant)', fn: () => restMenu() },
     G.pc && G.pc.mount ? { label: G.riding ? 'Absitzen (H)' : `Aufsitzen: ${myMount().name} (H)`, fn: () => toggleMount() } : null,
+    G.pc ? { label: `Erfolge (${achCount()}/${ACH.length}) (O)`, fn: () => { G.dlg.length = 0; openAchievements(); } } : null,
     G.pc && ((G.items.fackel || 0) > 0 || G.pc.torchLeft > 0) ? { label: torchLit() ? 'Fackel löschen (T)' : `Fackel anzünden (T) – ${G.items.fackel || 0} übrig`, fn: () => toggleTorch() } : null,
     { label: 'Spiel speichern', fn: () => { saveGame(); } },
     { label: 'Welt oder Held wechseln', fn: () => { saveGame(true); if (NET.role !== 'solo') NET.leave(); openWorlds(); playMusic('town'); } },
@@ -7510,8 +7515,8 @@ async function startHosting(local) {
   G.known = G.known || {}; if (G.heroId) G.known[G.heroId] = { name: G.pc.name, last: Date.now() };
   say(`Raum ist offen (${maxLabel(NET.maxPlayers || 0)})!\n\nCode: ${local ? 'L-' : ''}${code}\n\nMitspieler wählen im Titelbild »Mitspielen« und geben den Code ein. Eine Gruppe bildet ihr danach über Menü → Spieler (P): einladen, annehmen.${local ? '\n\n(Lokal: in einem zweiten Tab dieses Browsers)' : ''}`, { title: 'Mehrspieler' });
 }
-const CONTROLS_TEXT = 'Maus: umsehen   WASD: gehen\nShift: sprinten   Leertaste: springen\nE: reden, Türen, Truhen, aufheben\nLinksklick: Angriff  Rechtsklick/Q: Block\n1-9: Zauber und Tränke\nI: Inventar  K: Fertigkeiten  C: Held\nL: Questlog  M: Karte  R: rasten  Esc: Menü\n\nRoter Pfeil im Kompass: euer Ziel.\nWer Bürger angreift, bekommt es mit den Wachen zu tun.';
-const CONTROLS_TOUCH = 'Linker Daumen: Stick zum Gehen\nRechts wischen: umsehen\nKnöpfe rechts: Angriff, Block, E, Sprung\nLeiste unten: Zauber, Tränke, Inventar,\nHeld, Quests, Karte, Menü\n\nRoter Pfeil im Kompass: euer Ziel.';
+const CONTROLS_TEXT = 'Maus: umsehen   WASD: gehen\nShift: sprinten   Leertaste: springen\nE: reden, Türen, Truhen, aufheben\nLinksklick: Angriff  Rechtsklick/Q: Block\n1-9: Zauber und Tränke\nI: Inventar  K: Fertigkeiten  C: Held\nL: Questlog  M: Karte  R: rasten  Esc: Menü\nH: Reittier  T: Fackel  O: Erfolge\n\nRoter Pfeil im Kompass: euer Ziel.\nWer Bürger angreift, bekommt es mit den Wachen zu tun.';
+const CONTROLS_TOUCH = 'Linker Daumen: Stick zum Gehen\nRechts wischen: umsehen\nKnöpfe rechts: Angriff, Block, E, Sprung\nLeiste unten: Zauber, Tränke, Fackel,\nReittier, Inventar, Held, Quests, Karte, Menü\n\nRoter Pfeil im Kompass: euer Ziel.';
 function openScreen(m) { G.mode = m; G.sel = null; if (m === 'map') G.mapFollow = true; releasePointer(); SFX.blip(); }
 function closeScreen() { G.mode = 'game'; G.trade = null; SFX.blip(); lockPointer(); }
 function screenTabs(active) {
@@ -7568,6 +7573,7 @@ function drawSheet() {
   drawText(`Besiegt: ${G.kills}`, 70, 44, INKL, null);
   const lt = myLandTitle(); if (lt) drawText(lt.slice(0, Math.floor((PW - 200) / 6)), 70, 54, '#206020', null); else drawText(`Spielzeit: ${Math.floor(G.playTime / 60)} Min.`, 70, 54, INKL, null);
   if (pc.cheated) drawText('Cheats benutzt', 70, 72, '#7030b0', null);
+  button(kx - 90, 64, 84, 12, `Erfolge ${achCount()}/${ACH.length}`, () => openAchievements());
   if (pc.bounty) drawText(`Kopfgeld: ${fmtMoney(pc.bounty)}`, 70, 64, '#a01010', null);
   else if (st.rabatt) drawText(`Händlerrabatt: ${st.rabatt}%`, 70, 64, '#206020', null);
   // Söldner (kompakt)
@@ -8040,7 +8046,7 @@ function isStandalone() { return navigator.standalone === true || (window.matchM
 function appHint() {
   if (!IS_TOUCH || isStandalone() || location.protocol !== 'https:') return '';
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  return ios ? 'Als App: Teilen  → „Zum Home-Bildschirm“' : 'Als App: Browsermenü → „App installieren“';
+  return ios ? 'Als App: Teilen → »Zum Home-Bildschirm«' : 'Als App: Browsermenü → »App installieren«';
 }
 function askJoin() {
   const code = prompt('Raum-Code des Hosts eingeben:');
@@ -8190,6 +8196,7 @@ function draw() {
   if (G.mode === 'inv') { inPanel(drawInventory, true, true); return; }
   if (G.mode === 'map') { inPanel(drawMap, true, true); return; }
   if (G.mode === 'quests') { inPanel(drawQuests, true, true); return; }
+  if (G.mode === 'ach') { inPanel(drawAchievements, true, true); return; }
   if (G.mode === 'players') { inPanel(drawPlayers, true, true); return; }
   if (G.mode === 'mail') { inPanel(drawMailbox, true, true); return; }
   if (G.mode === 'ptrade') { inPanel(drawPlayerTrade, true, true); return; }
@@ -8215,6 +8222,7 @@ function draw() {
   }
   drawPartyHUD();
   drawBar();
+  drawAchBanner();
   if (G.mode === 'dead') drawDead();
   if (G.dlg.length) drawDialog();
 }
@@ -8223,7 +8231,7 @@ function draw() {
 function canControl() { return G.mode === 'game' && !G.dlg.length && !G.interior; }
 function update(dt) {
   TIME += dt;
-  musicTick(); klangTick(dt);
+  musicTick(); klangTick(dt); achTick(dt);
   if (G.flash) { G.flash.t -= dt; if (G.flash.t <= 0) G.flash = null; }
   for (const t of G.toasts) t.t -= dt;
   G.toasts = G.toasts.filter(t => t.t > 0);
@@ -8346,6 +8354,7 @@ function keyDown(code, repeat = false) {
   if (code === 'KeyE' || code === 'KeyF' || code === 'Enter') { interact(lookTarget() || nearbyTarget()); return; }
   if (code === 'KeyH') { toggleMount(); return; }
   if (code === 'KeyT') { toggleTorch(); return; }
+  if (code === 'KeyO') { openAchievements(); return; }
   if (code === 'KeyL' || code === 'KeyJ') { openScreen('quests'); return; }
   if (code === 'KeyP') { openPlayers(); return; }
   if (code === 'Space') { jump(); return; }
@@ -8495,7 +8504,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -9426,7 +9435,7 @@ function doForge(b, bk, rc) {
   const it = rollItem(G.pc.level + tierBonus(), { base: bk, tier: rc.t, rarity });
   if (rc.stem) { const nb = matCompound(rc.stem, BASES[bk].name); it.name = it.name.replace(it.baseName, nb); it.baseName = nb; it.stem = rc.stem; }
   it.forged = true;
-  addToInventory(it);
+  addToInventory(it); achEvent('schmieden');
   SFX.hit(); setTimeout(() => SFX.hit(), 260); setTimeout(() => SFX.coin(), 560);
   const lines = itemLines(it).slice(0, 6).map(l => l.t).join('\n');
   const verdict = rarity === 2 ? '»Bei den Ahnen … das ist das Beste, was mir je gelungen ist!«' : rarity === 1 ? '»Ein gutes Stück – da steckt etwas Besonderes drin.«' : '»Solide Arbeit. Hält ein Leben lang.«';
@@ -9954,7 +9963,7 @@ function tryCommitTrade() {
   G.money += T.theirs.gold;
   for (const k in T.theirs.mats) G.pc.mats[k] = (G.pc.mats[k] || 0) + T.theirs.mats[k];
   const got = T.theirs.items.length + (T.theirs.gold ? 1 : 0) + Object.keys(T.theirs.mats).length;
-  toast(got ? `Handel mit ${T.name} abgeschlossen.` : `Ihr habt ${T.name} etwas geschenkt.`, COL.green, 4); SFX.coin();
+  toast(got ? `Handel mit ${T.name} abgeschlossen.` : `Ihr habt ${T.name} etwas geschenkt.`, COL.green, 4); SFX.coin(); achEvent('handel');
   closePlayerTrade(); saveHero();
 }
 function toggleOfferItem(it) {
@@ -10201,6 +10210,7 @@ function foodIcons() {
 }
 // essen: wenig LE, kurze Pause zwischen zwei Bissen
 function eatFood(k) {
+  if ((G.pc.mats[k] || 0) > 0) achEvent('essen');
   const f = FOOD[k]; if (!f) return;
   if (!(G.pc.mats[k] > 0)) { flash(`Keine ${MATS[k].pl} mehr im Beutel.`); return; }
   if (G.pc.le >= G.st.leMax) { flash('Ihr seid nicht hungrig – eure LE ist voll.'); return; }
@@ -10268,6 +10278,7 @@ function revealTown(t) {
 }
 function deliverJob(j) {
   const D = liefData();
+  achEvent('lief');
   D.active = D.active.filter(x => x !== j);
   D.done.unshift({ key: j.key, id: j.id, cargo: j.cargo, from: j.from, to: j.to, money: j.money, ap: j.ap }); if (D.done.length > 12) D.done.length = 12;
   G.money += j.money; gainAP(j.ap);
@@ -10484,13 +10495,13 @@ function openChest(c) {
   if (c.sword) { takeStarSword(); return; }
   if (c.open) { flash('Die Truhe ist leer.'); return; }
   const k = chestKey(c);
-  if (chestUnlocked(c)) { NET.request('chest', { wid: world.id, key: k }); return; }
+  if (chestUnlocked(c)) { NET.request('chest', { wid: world.id, key: k }); achEvent('truhen'); return; }
   const nk = G.items.truhenschluessel || 0, nd = G.items.dietrich || 0, jam = wflag('jam', k), lp = lockpickChance(), bc = breakChance();
   const opts = [
     { label: nk ? `Truhenschlüssel benutzen (habt ${nk})` : 'Truhenschlüssel benutzen (keiner da)', disabled: !nk, fn: () => { addItem('truhenschluessel', -1); unlockChest(c, 'Der Schlüssel dreht sich mit einem satten Klacken. Die Truhe springt auf!'); } },
     { label: jam ? 'Dietrich (Schloss verklemmt)' : nd ? `Dietrich ansetzen (FF-Probe ${lp}, habt ${nd})` : 'Dietrich ansetzen (keiner da)', disabled: !nd || jam, fn: () => {
       const r = W(20);
-      if (r <= lp) { unlockChest(c, `FF-Probe: ${r} ≤ ${lp}. Ein leises Klicken – das Schloss gibt nach!`); return; }
+      if (r <= lp) { unlockChest(c, `FF-Probe: ${r} ≤ ${lp}. Ein leises Klicken – das Schloss gibt nach!`); achEvent('dietrich'); return; }
       const broke = Math.random() < 0.55; if (broke) addItem('dietrich', -1);
       SFX.bump(); say(`FF-Probe: ${r} > ${lp}. ${broke ? 'Knack! Der Dietrich bricht im Schloss ab.' : 'Das Schloss widersteht. Der Dietrich ist noch ganz.'}`, { title: 'Verschlossene Truhe', onClose: () => openChest(c) });
     } }
@@ -12656,6 +12667,7 @@ function resolveRaid(L, s) {
     const lost = Math.round(r.n * clamp(def / atk * 0.5, 0.1, 0.6)), dlost = Math.round((ts.guards || 0) * 0.5);
     ts.guards = Math.max(0, (ts.guards || 0) - dlost); back = r.n - lost;
     s.store.gold += loot.gold; s.store.holz += loot.holz; s.store.stein += loot.stein;
+    if (s.owner === G.heroId) achEvent('raub');
     text = `Sieg! Eure Wachen haben ${T.name} überfallen und ${fmtMoney(loot.gold)}, ${loot.holz} Holz und ${loot.stein} Stein erbeutet. ${lost ? `${lost} Wache${lost > 1 ? 'n' : ''} ${lost > 1 ? 'sind' : 'ist'} gefallen.` : 'Keine Verluste.'} Die Beute liegt in eurer Lagerkiste.`;
     landMail(ts, `Wachhauptmann von ${T.name}`, `${s.oname} hat ${T.name} überfallen! Sie raubten ${fmtMoney(loot.gold)}, ${loot.holz} Holz und ${loot.stein} Stein. ${dlost} unserer Wachen sind gefallen.`);
   } else {
@@ -12856,7 +12868,7 @@ function boardMenu(bd) {
   const opts = [];
   if (b) opts.push({ label: `Kopfgeld bezahlen (${fmtMoney(b)})`, disabled: G.money < b, fn: () => {
     if (!pay(b)) return;
-    G.pc.bounty = 0; NET.request('bounty', { v: 0, calm: true }); saveHero();
+    G.pc.bounty = 0; NET.request('bounty', { v: 0, calm: true }); achEvent('busse'); saveHero();
     say(`Ihr reißt den Steckbrief ab und legt ${fmtMoney(b)} in den eisernen Kasten darunter. Ein Schreiber des Jarls trägt es ins Buch ein: Die Schuld ist beglichen.\n\nDie Wachen lassen euch jetzt in Ruhe.`, { title: 'Steckbrief', onClose: back });
   } });
   opts.push({ label: 'Aushänge lesen', fn: () => say(`»${pick(RUMORS)}«\n\n»${pick(RUMORS)}«`, { title: 'Aushänge', onClose: back }) });
@@ -12925,7 +12937,7 @@ function torchTick(dt) {
   if (torchLit() && G.mode === 'game') {
     G.pc.torchLeft -= dt * (1 + (world && world.kind === 'over' && !G.interior ? WX.rain : 0));   // im Regen brennt sie schneller ab
     if (G.pc.torchLeft <= 0) {
-      G.pc.torchLeft = 0;
+      G.pc.torchLeft = 0; achEvent('fackel');
       if ((G.items.fackel || 0) > 0) { addItem('fackel', -1); G.pc.torchLeft = TORCH_BURN; toast('Die Fackel ist heruntergebrannt – ihr entzündet die nächste.', COL.orange, 3); }
       else { G.torchOn = false; toast('Die Fackel ist erloschen.', COL.grey, 3); }
     }
@@ -13296,7 +13308,7 @@ function klangTick(dt) {
 // ---------- Einstellungen ----------
 function klangMenu() {
   const back = () => klangMenu(), pc = v => Math.round(v * 100) + ' %', step = v => v >= 1 ? 0 : Math.round((v + 0.2) * 10) / 10;
-  ask('Lautstärken einstellen. Antippen erhöht in Schritten von 20 %, nach 100 % kommt „aus“.', [
+  ask('Lautstärken einstellen. Antippen erhöht in Schritten von 20 %, nach 100 % kommt »aus«.', [
     { label: `Musik: ${KLANG.vol.musik ? pc(KLANG.vol.musik) : 'aus'}`, fn: () => { KLANG.vol.musik = step(KLANG.vol.musik); AUDIO.musicOn = true; klangVolumes(); klangSave(); back(); } },
     { label: `Klänge: ${KLANG.vol.klang ? pc(KLANG.vol.klang) : 'aus'}`, fn: () => { KLANG.vol.klang = step(KLANG.vol.klang); AUDIO.sfxOn = true; klangVolumes(); klangSave(); SFX.select(); back(); } },
     { label: `Umgebung (Wind, Vögel …): ${KLANG.vol.umgebung ? pc(KLANG.vol.umgebung) : 'aus'}`, fn: () => { KLANG.vol.umgebung = step(KLANG.vol.umgebung); klangVolumes(); klangSave(); back(); } },
@@ -13502,7 +13514,7 @@ function stoneLabel(k, cls) { const m = stoneMod(k, cls); return m && MODS[m.k] 
     const R0 = RUNES[r], k = runeKey(r), rows = [];
     for (let y = 0; y < 12; y++) { let s = ''; for (let x = 0; x < 12; x++) s += x >= 2 && x <= 9 && y >= 1 && y <= 10 ? (y === 1 || x === 2 ? 'S' : 's') : '.'; rows.push(s); }
     R0.gl.forEach((row, gy) => { const arr = rows[gy + 3].split(''); [...row].forEach((ch, gx) => { if (ch === 'k') arr[gx + 4] = 'k'; }); rows[gy + 3] = arr.join(''); });
-    ITEMS[k] = { name: `Rune ${R0.n}`, price: 60 + R0.lvl * 45, desc: `Rune „${R0.d}“` };
+    ITEMS[k] = { name: `Rune ${R0.n}`, price: 60 + R0.lvl * 45, desc: `Rune »${R0.d}«` };
     ITEM_ICONS[k] = rows;
   }
 }
@@ -13552,8 +13564,8 @@ function randomRune(lvl) {
 // lange Auswahllisten seitenweise
 function pagedAsk(title, text, entries, back, page = 0) {
   const per = 8, pages = Math.max(1, Math.ceil(entries.length / per)), opts = entries.slice(page * per, page * per + per).map(e => ({ label: e.label, fn: e.fn, disabled: e.disabled }));
-  if (page < pages - 1) opts.push({ label: `Weiter ▶ (${page + 2}/${pages})`, fn: () => pagedAsk(title, text, entries, back, page + 1) });
-  if (page > 0) opts.push({ label: '◀ Vorherige Seite', fn: () => pagedAsk(title, text, entries, back, page - 1) });
+  if (page < pages - 1) opts.push({ label: `Weiter ► (${page + 2}/${pages})`, fn: () => pagedAsk(title, text, entries, back, page + 1) });
+  if (page > 0) opts.push({ label: '◄ Vorherige Seite', fn: () => pagedAsk(title, text, entries, back, page - 1) });
   opts.push({ label: 'Zurück', fn: back });
   ask(text, opts, { title, cancel: opts.length - 1 });
 }
@@ -13567,7 +13579,7 @@ function socketMenu(it, back) {
   if (!ks.length) { say('Ihr habt keine Edelsteine oder Runen. Man findet sie bei Monstern, in Truhen und besonders in der Unterwelt.', { title: 'Sockeln', onClose: back }); return; }
   const hint = (it.preRar ?? it.rarity) <= 1 ? 'Runen in der richtigen Reihenfolge ergeben hier ein Runenwort.' : 'Seltene Gegenstände tragen keine Runenwörter – Steine und Runen wirken aber einzeln.';
   pagedAsk('Sockeln', `${it.name}: ${free} freie${free > 1 ? '' : 'r'} Sockel. ${hint}\nEingesetztes kann nur der Schmied wieder herauslösen.`,
-    ks.map(k => ({ label: `${ITEMS[k].name} ×${G.items[k]}: ${stoneLabel(k, cls)}`, fn: () => {
+    ks.map(k => ({ label: `${ITEMS[k].name} x${G.items[k]}: ${stoneLabel(k, cls)}`, fn: () => {
       it.socks = it.socks || []; it.socks.push(k); addItem(k, -1);
       const rw = recomputeSockets(it); recalc(); SFX.chest();
       if (rw) { SFX.win(); say(`Die Runen glühen auf und verbinden sich: Runenwort «${RUNEWORDS[it.rw].n}»!\n\n${RUNEWORDS[it.rw].mods.map(([mk, v]) => MODS[mk].label(v)).join('\n')}`, { title: 'Runenwort', onClose: back }); if (typeof achEvent === 'function') achEvent('runenwort'); }
@@ -13659,7 +13671,157 @@ function sockLines(it) {
 // Übersicht aller Steine und Runen im Beutel
 function stonesList() {
   const ks = allStones();
-  say(ks.length ? ks.map(k => `${ITEMS[k].name} ×${G.items[k]}  –  Waffe: ${stoneLabel(k, 'w')} · Rüstung: ${stoneLabel(k, 'a')}`).join('\n') : 'Keine Edelsteine oder Runen.', { title: 'Edelsteine und Runen' });
+  say(ks.length ? ks.map(k => `${ITEMS[k].name} x${G.items[k]}  –  Waffe: ${stoneLabel(k, 'w')} · Rüstung: ${stoneLabel(k, 'a')}`).join('\n') : 'Keine Edelsteine oder Runen.', { title: 'Edelsteine und Runen' });
+}
+
+// ============================================================
+//  Erfolge: je Held gespeichert, mit Fortschritt, Meldung beim
+//  Freischalten und eigener Übersicht (Menü oder Heldenbogen).
+//  Mit eingeschaltetem Cheat-Modus gibt es keine Erfolge.
+// ============================================================
+const ACH_CATS = ['Kampf', 'Erkundung', 'Besitz', 'Gegenstände', 'Handwerk', 'Gesellschaft', 'Kurioses'];
+// n: Zielwert (Fortschritt), v: aktueller Wert, ok: erfüllt (für Ja/Nein-Erfolge)
+const ACH = [
+  ['erstblut', 'Kampf', 'Erstes Blut', 'Besiegt euren ersten Gegner.', 1, s => s.kills],
+  ['jaeger', 'Kampf', 'Jäger', 'Besiegt 50 Gegner.', 50, s => s.kills],
+  ['schlaechter', 'Kampf', 'Schlächter', 'Besiegt 500 Gegner.', 500, s => s.kills],
+  ['wolfsbann', 'Kampf', 'Wolfsbann', 'Besiegt 25 Wölfe.', 25, s => s.k.wolf || 0],
+  ['grabwaechter', 'Kampf', 'Grabesruhe', 'Besiegt 30 Untote.', 30, s => s.undead || 0],
+  ['himmelsjaeger', 'Kampf', 'Himmelsjäger', 'Holt 10 Flieger vom Himmel.', 10, s => s.flyer || 0],
+  ['bezwinger', 'Kampf', 'Bezwinger', 'Besiegt den Wächter eines Verlieses.', 1, s => s.boss || 0],
+  ['tiefenkoenig', 'Kampf', 'Königsmörder der Tiefe', 'Besiegt den Tiefenkönig.', 1, s => s.k.tiefenkoenig || 0],
+  ['sternentraeger', 'Kampf', 'Sternenträger', 'Besiegt Skaldur, den Aschenfürsten.', 1, s => s.k.aschenfuerst || 0],
+  ['sturmerprobt', 'Kampf', 'Sturmerprobt', 'Besiegt einen Gegner mitten im Gewitter.', 1, s => s.stormKill || 0],
+  ['erwacht', 'Erkundung', 'Erwacht', 'Findet den Weg aus der Höhle.', 1, () => story() >= 1 ? 1 : 0],
+  ['wanderer', 'Erkundung', 'Wanderer', 'Legt 10 km zurück.', 10, () => Math.floor((G.dist || 0) / 1000)],
+  ['weltenbummler', 'Erkundung', 'Weltenbummler', 'Legt 50 km zurück.', 50, () => Math.floor((G.dist || 0) / 1000)],
+  ['wegkundig', 'Erkundung', 'Wegkundig', 'Schaltet 5 Wegsteine frei.', 5, () => (typeof myWays === 'function' ? myWays().length : 0)],
+  ['verliesgaenger', 'Erkundung', 'Verliesgänger', 'Betretet 5 verschiedene Verliese.', 5, s => Object.keys(s.dungeons || {}).length],
+  ['tiefe', 'Erkundung', 'Hinab in die Tiefe', 'Betretet die Unterwelt.', 1, s => Object.keys(s.ubio || {}).length ? 1 : 0],
+  ['hoehlenforscher', 'Erkundung', 'Höhlenforscher', 'Seht alle fünf Landschaften der Unterwelt.', 5, s => Object.keys(s.ubio || {}).length],
+  ['wetterfest', 'Erkundung', 'Wetterfest', 'Erlebt jedes Wetter: klar, bewölkt, Regen, Gewitter und Nebel.', 5, s => Object.keys(s.wetter || {}).length],
+  ['lichtbringer', 'Erkundung', 'Lichtbringer', 'Lasst 5 Fackeln herunterbrennen.', 5, s => s.fackel || 0],
+  ['wohlhabend', 'Besitz', 'Wohlhabend', 'Besitzt 50 Gold auf einmal.', 5000, () => G.money],
+  ['pfeffersack', 'Besitz', 'Pfeffersack', 'Besitzt 500 Gold auf einmal.', 50000, () => G.money],
+  ['aufgesessen', 'Besitz', 'Aufgesessen', 'Kauft euch ein Reittier.', 1, () => (G.pc.mounts || []).length],
+  ['stallmeister', 'Besitz', 'Herr der Ställe', 'Besitzt alle vier Reittiere.', 4, () => (G.pc.mounts || []).length],
+  ['grundbesitzer', 'Besitz', 'Grundbesitzer', 'Kauft Land.', 1, () => (typeof myLand === 'function' && myLand() ? 1 : 0)],
+  ['baron', 'Besitz', 'Baron', 'Werdet Baron oder Baronin eures Landes.', 1, () => landRank() >= 2 ? 1 : 0],
+  ['koenig', 'Besitz', 'Krone der Nordlande', 'Werdet König oder Königin.', 1, () => landRank() >= 4 ? 1 : 0],
+  ['pluenderer', 'Besitz', 'Plünderer', 'Gewinnt einen Raubzug mit euren Wachen.', 1, s => s.raub || 0],
+  ['unikat', 'Gegenstände', 'Legendär', 'Findet ein Unikat.', 1, s => Object.keys(s.uniq || {}).length],
+  ['sammler', 'Gegenstände', 'Sammler', 'Findet 10 verschiedene Unikate.', 10, s => Object.keys(s.uniq || {}).length],
+  ['sternenlicht', 'Gegenstände', 'Sternenlicht', 'Erhaltet einen astralen Gegenstand.', 1, () => hasAstral() ? 1 : 0],
+  ['schatzsucher', 'Gegenstände', 'Schatzsucher', 'Öffnet 25 Truhen.', 25, s => s.truhen || 0],
+  ['langfinger', 'Gegenstände', 'Langfinger', 'Knackt eine Truhe mit dem Dietrich.', 1, s => s.dietrich || 0],
+  ['schmiedekunst', 'Handwerk', 'Schmiedekunst', 'Lasst euch etwas schmieden.', 1, s => s.schmieden || 0],
+  ['fassung', 'Handwerk', 'Gut gefasst', 'Setzt einen Edelstein oder eine Rune in einen Sockel.', 1, s => s.sockel || 0],
+  ['juwelier', 'Handwerk', 'Juwelier', 'Lasst einen Edelstein veredeln.', 1, s => s.veredeln || 0],
+  ['runenmeister', 'Handwerk', 'Runenmeister', 'Erschafft ein Runenwort.', 1, s => s.runenwort || 0],
+  ['holzfaeller', 'Handwerk', 'Holzfäller', 'Sammelt 100 Holz.', 100, s => s.holz || 0],
+  ['bergmann', 'Handwerk', 'Bergmann', 'Baut 100 Erz oder Stein ab.', 100, s => s.erz || 0],
+  ['waldlaeufer', 'Handwerk', 'Waldläufer', 'Esst 30 gesammelte Beeren oder Pilze.', 30, s => s.essen || 0],
+  ['anfuehrer', 'Gesellschaft', 'Anführer', 'Führt drei Söldner gleichzeitig.', 3, () => (G.mercs || []).length],
+  ['hilfsbereit', 'Gesellschaft', 'Hilfsbereit', 'Erledigt 10 Aufträge.', 10, s => s.quests || 0],
+  ['bote', 'Gesellschaft', 'Bote der Nordlande', 'Erledigt 5 Lieferungen.', 5, s => s.lief || 0],
+  ['gefaehrten', 'Gesellschaft', 'Gefährten', 'Spielt in einer Gruppe mit anderen.', 1, s => s.gruppe || 0],
+  ['haendler', 'Gesellschaft', 'Handel und Wandel', 'Handelt mit einem anderen Spieler.', 1, s => s.handel || 0],
+  ['erfahren', 'Kurioses', 'Erfahren', 'Erreicht Stufe 10.', 10, () => G.pc.level],
+  ['veteran', 'Kurioses', 'Veteran', 'Erreicht Stufe 20.', 20, () => G.pc.level],
+  ['gesucht', 'Kurioses', 'Gesucht', 'Habt 10 Gold Kopfgeld auf dem Hals.', 1000, () => G.pc.bounty || 0],
+  ['reineweste', 'Kurioses', 'Reine Weste', 'Bezahlt euer Kopfgeld am schwarzen Brett.', 1, s => s.busse || 0],
+  ['sauer', 'Kurioses', 'Sauer macht lustig', 'Kauft einen Apfel am Marktstand.', 1, s => s.apfel || 0],
+  ['wiedergeboren', 'Kurioses', 'Nicht totzukriegen', 'Fallt im Kampf und steht wieder auf.', 1, s => s.tod || 0]
+].map(([id, cat, name, desc, n, v]) => ({ id, cat, name, desc, n, v }));
+function achStats() { const pc = G.pc; pc.astat = pc.astat || { kills: 0, k: {} }; pc.astat.k = pc.astat.k || {}; return pc.astat; }
+function landRank() { if (typeof myLand !== 'function') return 0; const L = myLand(); if (!L) return 0; const t = landTitle(landState(L.id), false); return ({ Freiherr: 1, Baron: 2, Graf: 3, 'König': 4 })[t] || 0; }
+function hasAstral() { const pc = G.pc; return SLOTS.some(s => pc.equip[s] && pc.equip[s].astral) || pc.inv.some(it => it.astral); }
+function achAllowed() { return !!G.pc && !(typeof cheatsOn === 'function' && cheatsOn()); }
+// Ereignisse zählen
+function achEvent(type, d = {}) {
+  if (!achAllowed()) return;
+  const s = achStats();
+  if (type === 'kill') {
+    s.kills = (s.kills || 0) + 1; s.k[d.kind] = (s.k[d.kind] || 0) + 1;
+    const M = MONSTERS[d.kind] || {};
+    if (M.undead) s.undead = (s.undead || 0) + 1;
+    if (M.flyer) s.flyer = (s.flyer || 0) + 1;
+    if (d.boss || M.boss) s.boss = (s.boss || 0) + 1;
+    if (world && world.kind === 'over' && typeof WX !== 'undefined' && WX.type === 'gewitter') s.stormKill = (s.stormKill || 0) + 1;
+  } else if (type === 'fund') { if (d.unique) { s.uniq = s.uniq || {}; s.uniq[d.unique] = 1; } }
+  else if (type === 'holz' || type === 'erz') s[type] = (s[type] || 0) + (d.n || 1);
+  else s[type] = (s[type] || 0) + 1;
+  achCheck();
+}
+let ACH_T = 0;
+function achTick(dt) {
+  if (G.achBanner) { G.achBanner.t -= dt; if (G.achBanner.t <= 0) G.achBanner = null; }
+  if (!achAllowed() || G.mode === 'title' || !world) return;
+  ACH_T -= dt; if (ACH_T > 0) return; ACH_T = 2;
+  const s = achStats();
+  if (world && world.kind === 'dungeon') { s.dungeons = s.dungeons || {}; s.dungeons[world.id] = 1; }
+  if (world && world.kind === 'unter' && world.biomeAt) { s.ubio = s.ubio || {}; s.ubio[world.biomeAt(G.px, G.py)] = 1; }
+  if (world && world.kind === 'over' && typeof WX !== 'undefined' && !G.interior && weatherOn()) { s.wetter = s.wetter || {}; s.wetter[WX.type] = 1; }
+  if (NET.role !== 'solo' && typeof groupOf === 'function' && groupOf(NET.role === 'host' ? 'L' : NET.pid)) s.gruppe = 1;
+  for (const it of G.pc.inv.concat(SLOTS.map(k => G.pc.equip[k]).filter(Boolean))) if (it.unique) { s.uniq = s.uniq || {}; s.uniq[it.unique] = 1; }
+  achCheck();
+}
+function achValue(a) { try { return a.v(achStats()) || 0; } catch (e) { return 0; } }
+function achCheck() {
+  const pc = G.pc; pc.ach = pc.ach || {};
+  for (const a of ACH) {
+    if (pc.ach[a.id]) continue;
+    if (achValue(a) >= a.n) { pc.ach[a.id] = Date.now(); achUnlocked(a); }
+  }
+}
+function achUnlocked(a) {
+  G.achBanner = { a, t: 5 };
+  if (AUDIO.ctx) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i === 4 ? 0.5 : 0.12, 'triangle', 0.08, 0, i * 0.08));
+  clog(`Erfolg: ${a.name} – ${a.desc}`, COL.gold);
+}
+function achCount() { const pc = G.pc; return pc && pc.ach ? ACH.filter(a => pc.ach[a.id]).length : 0; }
+// Meldung oben in der Mitte
+function drawAchBanner() {
+  const B = G.achBanner; if (!B || B.t <= 0) return;
+  const al = Math.min(1, B.t * 2, (5 - B.t) * 4), w = Math.min(VIEW.w - 20, 220), x = Math.round(VIEW.x + (VIEW.w - w) / 2), y = VIEW.y + 26;
+  ctx.globalAlpha = al;
+  panel(x, y, w, 24, 'rgba(28,18,8,0.94)'); ctx.strokeStyle = '#e8c060'; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, 21);
+  drawTrophy(x + 5, y + 5, true);
+  drawText('Erfolg: ' + B.a.name, x + 22, y + 4, COL.gold);
+  drawText(B.a.desc.slice(0, Math.floor((w - 26) / 6)), x + 22, y + 13, COL.text);
+  ctx.globalAlpha = 1;
+}
+function drawTrophy(x, y, on) {
+  const c = on ? '#f0c040' : '#4a4038', d = on ? '#a07020' : '#2a2420';
+  fillR(x + 2, y, 9, 1, c); fillR(x + 1, y + 1, 11, 2, c); fillR(x, y + 1, 1, 3, c); fillR(x + 12, y + 1, 1, 3, c);
+  fillR(x + 2, y + 3, 9, 3, c); fillR(x + 3, y + 6, 7, 1, d); fillR(x + 5, y + 7, 3, 3, c); fillR(x + 3, y + 10, 7, 2, d);
+  if (on) fillR(x + 4, y + 2, 2, 2, '#fff0b0');
+}
+// Übersicht
+function openAchievements() { G.mode = 'ach'; G.achPage = G.achPage || 0; G.sel = null; SFX.blip(); }
+function drawAchievements() {
+  screenBG(true);
+  const pc = G.pc, done = achCount();
+  drawText(`Erfolge – ${done} von ${ACH.length}`, 10, 9, COL.gold);
+  button(PW - 50, 7, 44, 12, 'Zurück', () => closeScreen());
+  if (!achAllowed()) drawText('Mit Cheat-Modus gibt es keine neuen Erfolge.', 10, 20, COL.red);
+  const cols = PW >= 420 ? 2 : 1, cw = Math.floor((PW - 20 - (cols - 1) * 8) / cols), rows = Math.floor((SH - 52) / 21), per = rows * cols;
+  const pages = Math.ceil(ACH.length / per); G.achPage = clamp(G.achPage || 0, 0, pages - 1);
+  ACH.slice(G.achPage * per, G.achPage * per + per).forEach((a, i) => {
+    const x = 10 + Math.floor(i / rows) * (cw + 8), y = 30 + (i % rows) * 21, got = pc.ach && pc.ach[a.id], v = Math.min(a.n, achValue(a));
+    fillR(x, y, cw, 19, got ? 'rgba(70,52,20,0.85)' : 'rgba(30,22,16,0.85)');
+    drawTrophy(x + 3, y + 3, !!got);
+    drawText(a.name, x + 20, y + 2, got ? COL.gold : COL.text);
+    const pct = a.n >= 1000, right = got ? a.cat : a.n > 1 ? (pct ? `${Math.floor(v / a.n * 100)} %` : `${v}/${a.n}`) : a.cat;
+    drawText(right, x + cw - 4 - textW(right), y + 2, got || a.n <= 1 ? COL.dgrey : '#c89a40');
+    drawText(a.desc.slice(0, Math.floor((cw - 24) / 6)), x + 20, y + 10, got ? '#d8c8a0' : COL.grey);
+    if (a.n > 1 && !got) { fillR(x + 20, y + 17, cw - 24, 1, '#1a1410'); fillR(x + 20, y + 17, Math.round((cw - 24) * v / a.n), 1, '#c89a40'); }
+  });
+  if (pages > 1) {
+    drawText(`Seite ${G.achPage + 1}/${pages}`, PW / 2 - 24, SH - 14, COL.grey);
+    button(10, SH - 17, 60, 12, '◄ Zurück', () => { G.achPage = Math.max(0, G.achPage - 1); SFX.blip(); }, { disabled: G.achPage === 0 });
+    button(PW - 70, SH - 17, 60, 12, 'Weiter ►', () => { G.achPage = Math.min(pages - 1, G.achPage + 1); SFX.blip(); }, { disabled: G.achPage >= pages - 1 });
+  }
 }
 
 </script>
