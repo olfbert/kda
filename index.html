@@ -6,6 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Ahnenklinge">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon-32.png">
 <title>Die Klinge der Ahnen – Ein Nordland-Abenteuer</title>
 <style>
   html, body { margin: 0; padding: 0; background: #000; height: 100%; overflow: hidden; }
@@ -48,6 +53,10 @@
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+</script>
+<script>
+  // als App (Home-Bildschirm): Seite und Bibliotheken zwischenspeichern, damit es auch offline startet
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </head>
 <body>
@@ -8008,10 +8017,18 @@ function drawTitleMenu(t) {
     wrapText(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, 46).forEach((l, i) => drawText(l, 20, 94 + i * 9, COL.text));
     hit(14, 90, 292, 106, () => { G.showControls = false; });
   } else {
-    drawTextC('Ein Rollenspiel im Stil der frühen 90er', 160, 168, COL.grey);
+    const hint = appHint();
+    if (hint) drawTextC(hint, 160, 168, Math.floor(t * 0.5) % 2 ? COL.gold : COL.grey); else drawTextC('Ein Rollenspiel im Stil der frühen 90er', 160, 168, COL.grey);
     drawTextC(G.mode === 'connecting' ? NET.status || 'Verbinde…' : 'Leertaste / Tippen zum Starten', 160, 182, Math.floor(t * 2) % 2 ? COL.text : COL.grey);
   }
   if (G.flash && G.flash.t > 0) drawTextC(G.flash.text, 160, 86, COL.red);
+}
+// Hinweis auf dem Titelbild: als App auf den Home-Bildschirm legen
+function isStandalone() { return navigator.standalone === true || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)); }
+function appHint() {
+  if (!IS_TOUCH || isStandalone() || location.protocol !== 'https:') return '';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return ios ? 'Als App: Teilen  → „Zum Home-Bildschirm“' : 'Als App: Browsermenü → „App installieren“';
 }
 function askJoin() {
   const code = prompt('Raum-Code des Hosts eingeben:');

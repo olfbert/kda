@@ -49,6 +49,15 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Koop für bis zu 4 Spieler per Raum-Code (WebRTC über PeerJS), mit Friendly Fire
 - Währung: Gold, Silber, Kupfer
 
+## Als App aufs Handy
+
+Das Spiel lässt sich wie eine App auf den Home-Bildschirm legen – mit eigenem Symbol, im Vollbild ohne Browserleisten und auch ohne Internet startbar (Mitspielen braucht natürlich Netz):
+
+- **iPhone/iPad (Safari):** Teilen-Knopf → „Zum Home-Bildschirm“
+- **Android (Chrome):** Browsermenü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“
+
+Neue Versionen kommen automatisch an, sobald das Handy online ist.
+
 ## Eigene Sprites
 
 `sprites.png` enthält alle NPCs, Söldner, Monster und Tiere (seit v9 auch Wanderhändler und Packesel; ältere Bögen werden weiter erkannt) (Figuren 16×32 Pixel: vorne, Seite, hinten je 3 Laufphasen; Monster und Tiere in Feldern zu 48×48, je Art eine Zeile mit vorne, Seite, hinten). Datei bemalen, hier wieder hochladen – das Spiel lädt sie beim Start und übernimmt nur die veränderten Figuren. `sprites-vorlage.png` zeigt, wo welche Figur liegt.
