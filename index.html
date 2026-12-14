@@ -1779,7 +1779,8 @@ const CHUNK = 16;
 function buildOverworld(ow) {
   const W = ow.W, H = ow.H, scene = new THREE.Scene();
   const world = { kind: 'over', id: 'over', name: 'Nordland', scene, w: W, h: H, g: ow.g, ow, buildings: ow.buildings, towns: ow.towns, entrances: ow.entrances,
-    chunks: new Map(), anim: [], smoke: [], sprites: [], bgrid: new Int16Array(W * H) };
+    chunks: new Map(), anim: [], smoke: [], sprites: [], bgrid: new Int16Array(W * H), chests: {} };
+  for (const k in ow.chests || {}) world.chests[k] = Object.assign({}, ow.chests[k]);
   const at = (x, y) => (y >= H ? '~' : (x < 0 || x >= W || y < 0) ? '*' : ow.g[y][x]);
   world.at = at;
   world.walkable = (x, y) => WALK_OW.has(at(x, y));
@@ -1795,6 +1796,7 @@ function buildOverworld(ow) {
     if (c === 'k') return { t: 'c', r: 0.75 };
     if (c === 'm') return { t: 'c', r: 0.55 };
     if (c === 'h') return { t: 'c', r: 1.05 };
+    if (c === 'C') return { t: 'b', hx: 0.6, hz: 0.6 };
     if (c === 'p') return { t: 'c', r: 0.25 };
     if (c === 'l') return (x + y) % 2 ? { t: 'b', hx: 1.35, hz: 0.4 } : { t: 'b', hx: 0.4, hz: 1.35 };
     // Ruinen: nur so dick wie die sichtbare Mauer (sonst kommt man zwischen den Mauerstücken nicht durch)
@@ -2101,6 +2103,8 @@ function buildChunk(world, ccx, ccy) {
       B.add(boxGeo(CELL, 0.25, CELL, 1.5, 1.5), MAT.planks, M4(X, -0.12, Z));
       if (world.ow.riv && world.ow.riv[y * world.w + x]) for (const sd of [-1, 1]) B.add(boxGeo(ns ? 0.12 : CELL, 0.5, ns ? CELL : 0.12), MAT.darkPlanks, M4(X + (ns ? sd * 1.4 : 0), 0.35, Z + (ns ? 0 : sd * 1.4)));
       for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) B.add(new THREE.CylinderGeometry(0.12, 0.12, 1.4, 6), MAT.darkPlanks, M4(X + ox, -0.7, Z + oz));
+    } else if (c === 'C') {
+      owChestMesh(group, world, x, y);
     } else if (c === 'B' || c === 'b') {
       const b = world.buildingAt(x, y);
       if (b && b.x0 === x && b.y0 === y) buildHouse(B, world, b, R);
@@ -2167,12 +2171,8 @@ function buildDungeon(def) {
       B.add(new THREE.PlaneGeometry(CELL * 0.9, 1.6), MAT.daylight, M4(X - vx * (CELL / 2 - 0.05), WH - 0.4, Z - vz * (CELL / 2 - 0.05), DIR_ROT[od]));
       const pl = new THREE.PointLight(0xfff0d0, 6, 9, 1.5); pl.position.set(X, WH - 0.5, Z); scene.add(pl);
     } else if (c === 'C') {
-      const g = new THREE.Group();
-      const base = new THREE.Mesh(boxGeo(1.1, 0.6, 0.7, 0.8, 0.8), MAT.chest); base.position.y = 0.3; g.add(base);
-      const lidP = new THREE.Group(); lidP.position.set(0, 0.6, -0.35); g.add(lidP);
-      const lid = new THREE.Mesh(boxGeo(1.1, 0.22, 0.7, 0.8, 0.8), MAT.chest); lid.position.set(0, 0.11, 0.35); lidP.add(lid);
       let od = 2; for (let d = 0; d < 4; d++) if (isWalk(at(x + DX[d], y + DY[d]))) od = d;
-      g.rotation.y = DIR_ROT[od]; g.position.set(X, 0, Z); scene.add(g);
+      const { g, lidP } = chestModel(x, y, od); scene.add(g);
       world.chests[x + ',' + y] = Object.assign({ x, y, open: false, lid: lidP }, (def.chests && def.chests[x + ',' + y]) || { tier: world.tier });
     } else if (c === 'X') {
       const g = new THREE.Mesh(new THREE.PlaneGeometry(CELL, WH), MAT.bars);
@@ -2204,6 +2204,7 @@ function buildDungeon(def) {
   world.torch = new THREE.PointLight(0xffb060, 16, 20, 1.3); scene.add(world.torch);
   scene.fog = new THREE.Fog(0x000000, 2, 17);
   scene.background = new THREE.Color(0x000000);
+  lockDungeonChests(world);
   return world;
 }
 
@@ -2834,7 +2835,9 @@ function genOverworld(seed, opts = {}) {
     if (t.mask) { const M = t.mask; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.m[y * M.w + x]) tmap[(M.y0 + y) * W + M.x0 + x] = t.id + 1; }
     else for (let y = Math.max(0, t.y0 - 1); y <= Math.min(H - 1, t.y1 + 1); y++) for (let x = Math.max(0, t.x0 - 1); x <= Math.min(W - 1, t.x1 + 1); x++) tmap[y * W + x] = t.id + 1;
   }
-  return { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
+  const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
+  placeOwChests(ow);
+  return ow;
 }
 
 // ---------- Dungeon ----------
@@ -3720,6 +3723,8 @@ function lookTarget() {
   }
   if (best) return { kind: 'npc', npc: best, verb: best.qg ? (giverMark(best.qg) === '?' ? 'Abgeben' : 'Reden') : 'Reden', label: best.title || best.name };
   const nd = nodeTarget(); if (nd) return nd;
+  const ct = nearChestTarget(2.3, 1.0); if (ct) return ct;
+  const kt = koTarget(); if (kt) return kt;
   const [fx, fz] = fwdVec();
   let px = G.px, py = G.py;
   for (let t = 0.1; t <= 2.8; t += 0.08) {
@@ -3742,12 +3747,13 @@ function cellTarget(nx, ny, d) {
     if (c === '&') return { kind: 'well', verb: 'Trinken', label: 'Brunnen' };
     if (c === '^') return { kind: 'water', verb: 'Ansehen', label: 'Ein Drachenboot' };
     if (c === 'E') { const e = world.entrances.find(e => e.x === nx && e.y === ny); return { kind: 'entrance', e, verb: 'Hinabsteigen', label: `${e.name} (Stufe ${e.tier + tierBonus()})` }; }
+    if (c === 'C' && world.chests[nx + ',' + ny]) return chestTarget(world.chests[nx + ',' + ny]);
     if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
     if (WALK_OW.has(c) || c === '~') return { kind: 'free' };
     return { kind: 'wall' };
   } else {
     const key = nx + ',' + ny;
-    if (c === 'C') return { kind: 'chest', chest: world.chests[key], verb: 'Öffnen', label: world.chests[key].open ? 'Leere Truhe' : 'Alte Truhe' };
+    if (c === 'C') return chestTarget(world.chests[key]);
     if (c === 'U') return { kind: 'stairs', verb: 'Hinaufsteigen', label: 'Treppe nach oben' };
     if (c === 'X' && !world.gates[key].open) return { kind: 'bars', gate: world.gates[key], verb: 'Untersuchen', label: 'Eisengitter' };
     if (c === '#') return { kind: 'wall' };
@@ -3798,7 +3804,8 @@ function interact(f) {
         { label: 'Lieber nicht', fn: () => { } }], { title: e.name });
       break;
     }
-    case 'chest': if (f.chest.open) flash('Die Truhe ist leer.'); else NET.request('chest', { wid: world.id, key: f.chest.x + ',' + f.chest.y }); break;
+    case 'chest': openChest(f.chest); break;
+    case 'ko': koLook(f.npc); break;
     case 'stairs':
       if (G.fight) { flash('Nicht mitten im Kampf!'); return; }
       ask('Die Treppe führt zurück an die Oberfläche.', [
@@ -3991,7 +3998,8 @@ function shopMenu(b) {
   ask(`»Tränke, Kräuter, Proviant – und Schmuck!« Ihr habt ${fmtMoney(G.money)}.`, goods.map(k => ({
     label: `${ITEMS[k].name} (${fmtMoney(rabattPrice(ITEMS[k].price))}) – habt ${G.items[k] || 0}`,
     fn: () => { if (pay(rabattPrice(ITEMS[k].price))) { addItem(k); flash(`${ITEMS[k].name} gekauft.`); } shopMenu(b); } }))
-    .concat(toolOptions(() => shopMenu(b)))
+    .concat([{ label: 'Werkzeug, Truhenschlüssel, Dietriche…', fn: () => gearMenu(b.name, () => shopMenu(b)) },
+      { label: 'Karten der Umgebung…', fn: () => { const t = OW.towns[b.town]; mapShopMenu(b.name, t ? { x: t.cx, y: t.cy } : null, () => shopMenu(b)); } }])
     .concat([{ label: `Lieferaufträge${liefData().active.some(j => j.to === b.town) ? ' – ✓ Ladung für hier!' : ''}`, fn: () => liefMenu(b, () => shopMenu(b)) }])
     .concat([{ label: 'Schmuck und Umhänge ansehen', fn: () => { G.interior = null; openTrade(b.name, getStock(b, 'kraemer'), 'Schmuck, Umhänge'); } },
       { label: `Felle, Kräuter, Holz verkaufen (${fmtMoney(matSaleValue())})`, fn: () => { const v = sellMats(); say(v ? `Der Krämer zählt die Münzen ab: ${fmtMoney(v)}. (Was eure Quests noch brauchen, behaltet ihr.)` : 'Ihr habt nichts, was der Krämer kaufen würde – oder eure Quests brauchen es noch.', { title: b.name }); if (v) SFX.coin(); shopMenu(b); } },
@@ -4164,7 +4172,7 @@ const worldList = () => loadList(WORLD_KEY).sort((a, b) => (b.played || 0) - (a.
 function newId() { return Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
 function createHero(data) {
   G.pc = makePC(data); G.mercs = [];
-  G.money = 600; G.items = { heiltrank: 3, zaubertrank: 1, proviant: 3 };
+  G.money = 600; G.items = { heiltrank: 3, zaubertrank: 1, proviant: 3, dietrich: 2 };
   G.blessing = 0; G.steps = 0; G.kills = 0; G.playTime = 0; G.dist = 0;
   G.pc.quests = {}; G.pc.mats = {}; G.pc.qw = {}; G.pc.gems = {}; G.pc.maxTier = 1;
   G.heroId = newId();
@@ -4360,7 +4368,8 @@ function spawnTownNPCs(w) {
     for (const key in GIVERS) {
       const g = GIVERS[key]; if (!g.npc || g.town !== t.id) continue;
       const c = giverSpot(key); if (!c) continue;
-      add(g.npc, c.x, c.y, { stationary: true, dir: c.dir ?? 2, title: g.name, name: g.short, qg: key });
+      const n = add(g.npc, c.x, c.y, { stationary: true, dir: c.dir ?? 2, title: g.name, name: g.short, qg: key });
+      if (n && G.flags.ko && G.flags.ko[key] > G.time) knockOut(n, G.flags.ko[key]);
     }
     const types = t.kind === 'hjaldorf' ? ['buerger', 'buergerin', 'magd', 'seemann', 'krieger', 'fischer', 'buerger', 'buergerin', 'seemann', 'magd'] : t.kind === 'city' ? ['buerger', 'buergerin', 'magd', 'krieger', 'buerger', 'buergerin', 'haendler', 'magd', 'buerger', 'buergerin', 'krieger', 'priester', 'buerger', 'magd'] : ['buerger', 'buergerin', 'magd', 'krieger', 'fischer'];
     // Bürger mit Tagesablauf: mehr in den Städten
@@ -4553,10 +4562,12 @@ function updateWorldActors(dt) {
     const a = ACTORS[i];
     if (a.gone) { removeActor(a); continue; }
     if (a.dead > 1.2) {
-      if (a.type === 'npc') { if (!a.respawnAt) { a.respawnAt = TIME + 240; a.sp.visible = false; a.corpse = true; } continue; }
+      if (a.type === 'npc') { if (a.ko) continue; if (!a.respawnAt) { a.respawnAt = TIME + 240; a.sp.visible = false; a.corpse = true; } continue; }
       removeActor(a);
     }
   }
+  // Bewusstlose Auftraggeber kommen wieder zu sich
+  for (const a of ACTORS) if (a.ko && !a.proxy && G.time >= a.koUntil) wakeUp(a);
   // Wiederbelebung toter Stadtbewohner
   for (const a of ACTORS) if (a.type === 'npc' && a.dead && a.respawnAt && TIME > a.respawnAt && Math.hypot(a.x - P.x, a.z - P.z) > 40) {
     Object.assign(a, { dead: 0, corpse: false, respawnAt: 0, le: a.leMax, hostileTo: {}, hostile: false, flee: 0, cx: a.homeX, cy: a.homeY, tx: a.homeX, ty: a.homeY, x: cellX(a.homeX), z: cellZ(a.homeY), walking: false });
@@ -4865,7 +4876,9 @@ function killActor(a, pid, prefix) {
   a.dead = 0.001; a.flee = 0;
   if (a.type === 'npc') {
     addBounty(pid, a.guard ? 500 : 250);
-    if (a.wid === world.id) clog(`${prefix}${a.name} ist tot.`, COL.red);
+    // Auftraggeber sterben nicht: sie gehen bewusstlos zu Boden und stehen später wieder auf
+    if (a.qg) { knockOut(a, G.time + gameMin(480)); if (a.wid === world.id) clog(`${prefix}${a.name} bricht bewusstlos zusammen.`, COL.orange); }
+    else if (a.wid === world.id) clog(`${prefix}${a.name} ist tot.`, COL.red);
     spawnDrop(a.wid, a.x, a.z, { gold: 5 + Math.floor(Math.random() * 30) });
     // Wachen derselben Stadt eilen herbei; andere Orte erfahren es erst, wenn sie euch sehen
     for (const o of ACTORS) if (o.type === 'npc' && o.guard && !o.dead && o.wid === a.wid && o.homeTownId === a.homeTownId && Math.hypot(o.x - a.x, o.z - a.z) < 60) { o.hostileTo[pid] = 'fight'; o.warned = true; }
@@ -4929,13 +4942,16 @@ function dropLoot(a) {
   if (Math.random() < (a.boss ? 1 : 0.12)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { potion: Math.random() < 0.7 ? 'heiltrank' : 'zaubertrank' }); }
   // Zauberrollen: selten, bei Bossen öfter; höhere Zauber nur in höheren Welten
   if (Math.random() < (a.boss ? 0.35 : 0.025)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, scrollItem()); }
+  keyDrop(a, pos);
 }
 function scrollItem() { const k = scrollFor((G.flags && G.flags.tier) || 1); return { scroll: k, name: `Zauberrolle: ${SPELLS[k].name}`, rarity: SPELLS[k].tier >= 2 ? 2 : 1 }; }
 function chestLoot(w, ch) {
-  const ml = (ch.tier || w.tier || 1) * 2, X = cellX(ch.x), Z = cellZ(ch.y);
-  const n = ch.boss ? 3 : 1 + Math.floor(Math.random() * 2);
-  for (let i = 0; i < n; i++) spawnDrop(w.id, X + (Math.random() - 0.5) * 1.6, Z + (Math.random() - 0.5) * 1.6, rollItem(ml, { boss: ch.boss, mf: G.st ? G.st.mf : 0 }));
-  spawnDrop(w.id, X + 0.4, Z + 0.3, { gold: 30 + Math.floor(Math.random() * 60 * ml) });
+  // verschlossene Truhen: ein Teil mehr, bessere Funde, mehr Gold
+  const lk = ch.lock ? 1 : 0, ml = (ch.tier || w.tier || 1) * 2 + (ch.ow ? tierBonus() : 0) + lk * 2, X = cellX(ch.x), Z = cellZ(ch.y);
+  const n = (ch.boss ? 3 : 1 + Math.floor(Math.random() * 2)) + lk;
+  for (let i = 0; i < n; i++) spawnDrop(w.id, X + (Math.random() - 0.5) * 1.6, Z + (Math.random() - 0.5) * 1.6, rollItem(ml, { boss: ch.boss, mf: (G.st ? G.st.mf : 0) + lk * 80 }));
+  spawnDrop(w.id, X + 0.4, Z + 0.3, { gold: Math.round((30 + Math.floor(Math.random() * 60 * ml)) * (1 + lk * 0.8)) });
+  chestExtra(w, ch, X, Z);
   if (Math.random() < 0.6) spawnDrop(w.id, X - 0.5, Z + 0.2, { potion: 'heiltrank' });
   if (ch.key) spawnDrop(w.id, X, Z - 0.5, { key: 'schluessel' });
   if (Math.random() < (ch.boss ? 0.5 : 0.08)) spawnDrop(w.id, X + 0.5, Z - 0.4, scrollItem());
@@ -4948,7 +4964,7 @@ function spawnDrop(wid, x, z, item, id) {
 }
 function showDrop(d) {
   const w = WORLDS[d.wid]; if (!w) return;
-  const tex = d.item.key ? makeTex(iconCanvas('schwert'), false) : dropTexture(d.item);
+  const tex = d.item.key ? makeTex(iconCanvas(ITEM_ICONS[d.item.key] ? d.item.key : 'schwert'), false) : dropTexture(d.item);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, alphaTest: 0.4, fog: true }));
   sp.scale.set(0.55, 0.55, 1); sp.position.set(d.x, 0.3, d.z); w.scene.add(sp); d.sp = sp;
 }
@@ -5285,14 +5301,19 @@ function updateMercs(dt) {
         }
       }
     } else {
-      const [fx, fz] = fwdVec(), [ox, oz] = fmt[i] || [0, 3];
-      gx = P.x - fx * oz + (-fz) * ox; gz = P.z - fz * oz + fx * ox; stop = 0.4;
-      if (Math.hypot(P.x - a.x, P.z - a.z) > 28) { [a.x, a.z] = collideCircle(world, gx, gz, 0.35); }
+      // kein Feind: in 2–3 m Abstand um den Helden herumschlendern (nicht in ihm stehen)
+      const dp = Math.hypot(P.x - a.x, P.z - a.z);
+      if (dp > 28) { const [fx, fz] = fwdVec(), [ox, oz] = fmt[i] || [0, 3]; [a.x, a.z] = collideCircle(world, P.x - fx * oz + (-fz) * ox, P.z - fz * oz + fx * ox, 0.35); a.idleGoal = null; }
+      a.idleT = (a.idleT || 0) - dt;
+      const gd = a.idleGoal ? Math.hypot(a.idleGoal.x - P.x, a.idleGoal.z - P.z) : 0;
+      if (!a.idleGoal || a.idleT <= 0 || gd > 3.4 || gd < 1.5 || dp < 1.2) a.idleGoal = mercIdleGoal(a, i);
+      gx = a.idleGoal.x; gz = a.idleGoal.z; stop = 0.25;
+      a.stroll = dp < 4.5;
     }
     if (gx !== undefined) {
       const d = Math.hypot(gx - a.x, gz - a.z);
       if (d > stop + 0.05) {
-        const sp = d > 7 ? 6.6 : 4.0;
+        const sp = d > 7 ? 6.6 : foe || !a.stroll ? 4.0 : P.moving > 0.1 ? 3.6 : 1.7;
         const tmp = { x: a.x, z: a.z, speed: sp, id: a.id };
         chaseStep(Object.assign(a, { speed: sp }), world, gx, gz, dt, stop);
         a.walking = a.moved > 0.002; a.phase = (a.phase || 0) + dt * 2.2;
@@ -5305,6 +5326,27 @@ function updateMercs(dt) {
   });
   // Kampf vorbei → Bewusstlose stehen auf
   if (!G.fight) for (const m of G.mercs) if (m.down) { m.down = false; m.le = Math.max(1, Math.round(m.leMax * 0.2)); toast(`${m.name} rappelt sich auf.`, COL.green); }
+}
+// neuer Bummelplatz rund um den Helden: 2–3 m entfernt, nicht direkt vor ihm (sonst steht er im Bild), nicht auf einem anderen Söldner
+function mercIdleGoal(a, i) {
+  const vb = viewBearing(), moving = P.moving > 0.1;
+  let best = null, bs = -1e9;
+  for (let k = 0; k < 10; k++) {
+    const ang = Math.random() * Math.PI * 2, r = 2 + Math.random();
+    const rel = Math.abs(angDiff(ang, vb));
+    const x = P.x + Math.sin(ang) * r, z = P.z - Math.cos(ang) * r;
+    const cx = Math.round(x / CELL), cy = Math.round(z / CELL);
+    if (!world.walkable(cx, cy) && world.shape(cx, cy)) continue;
+    if (!los(world, P.x, P.z, x, z)) continue;
+    let sc = rel > 0.7 ? 1 : -2;                     // nicht vors Gesicht
+    if (moving) sc += rel > 1.9 ? 1.5 : rel > 1.2 ? 0.8 : -1;   // beim Gehen eher hinterher
+    for (const m of G.mercs) { const o = m.actor; if (!o || o === a) continue; const og = o.idleGoal || o; if (Math.hypot(og.x - x, og.z - z) < 1.5) sc -= 2; }
+    sc -= Math.hypot(x - a.x, z - a.z) * 0.08;       // lieber nahe am jetzigen Platz
+    if (sc > bs) { bs = sc; best = { x, z }; }
+  }
+  a.idleT = 3 + Math.random() * 5;
+  if (!best) { const [fx, fz] = fwdVec(); best = { x: P.x - fx * 2.2 + (i - 1) * 1.2 * -fz, z: P.z - fz * 2.2 + (i - 1) * 1.2 * fx }; }
+  return best;
 }
 // Stehen noch Gefährten (Söldner oder Mitspieler in derselben Welt)?
 function alliesStanding() {
@@ -5419,6 +5461,7 @@ function renderActors(dt) {
     const sp = a.sp; if (!sp) continue;
     if (a.proxy) { a.x = lerp(a.x, a.nx, Math.min(1, dt * 10)); a.z = lerp(a.z, a.nz, Math.min(1, dt * 10)); }
     if (a.dead && a.alt > 0) { a.alt = Math.max(0, a.alt - dt * 6); sp.position.y = a.alt; }
+    if (a.ko) { sp.material.opacity = 1; sp.material.rotation = Math.PI / 2; sp.scale.set(0.95, 1.9, 1); sp.position.set(a.x, 0.42, a.z); sp.material.color.setScalar(0.62 * (world.spriteTint || 1)); continue; }
     if (a.dead) { sp.material.opacity = Math.max(0, 1 - a.dead * 1.4); sp.scale.y = (a.type === 'mob' ? a.h : 1.9) * Math.max(0.15, 1 - a.dead * 0.9); if (a.proxy) a.dead += dt; continue; }
     const dx = P.x - a.x, dz = P.z - a.z, d = Math.hypot(dx, dz) || 1, l = Math.sin((a.lunge || 0) * Math.PI) * 0.5;
     let y = a.sleep > 0 ? -0.05 : (a.aggro || a.hostile) ? Math.abs(Math.sin(TIME * 7 + a.id)) * 0.04 : 0;
@@ -5470,6 +5513,7 @@ function updateCombat(dt) {
   setFight(fighting);
   updateDowned(dt);
   updateMercs(dt); updateMinions(dt); updateZones(dt);
+  checkMarks();
   updateShots(dt); updateFx(dt);
   renderActors(dt);
   // Gold automatisch aufsammeln
@@ -5671,7 +5715,7 @@ function hostRequest(pid, type, d) {
     removeDrop(dr); NET.broadcast({ t: 'undrop', id: dr.id });
   } else if (type === 'chest') {
     const w = WORLDS[d.wid], ch = w && w.chests[d.key]; if (!ch || ch.open) return;
-    ch.open = true; ch.lid.rotation.x = -1.3; setWorldFlag('chests', d.wid, d.key);
+    ch.open = true; if (ch.lid) ch.lid.rotation.x = -1.3; setWorldFlag('chests', d.wid, d.key);
     if (d.wid === world.id) SFX.chest();
     chestLoot(w, ch);
     NET.broadcast({ t: 'flag', name: 'chests', wid: d.wid, key: d.key });
@@ -5692,7 +5736,7 @@ function hostRequest(pid, type, d) {
 function applyFlagLocal(name, wid, key) {
   const w = WORLDS[wid]; if (!w) return;
   if (name === 'gates' && w.gates && w.gates[key]) { w.gates[key].open = true; w.gates[key].mesh.visible = false; FLOWS.clear(); }
-  if (name === 'chests' && w.chests && w.chests[key]) { w.chests[key].open = true; w.chests[key].lid.rotation.x = -1.3; }
+  if (name === 'chests' && w.chests && w.chests[key]) { w.chests[key].open = true; if (w.chests[key].lid) w.chests[key].lid.rotation.x = -1.3; }
   if (name === 'traps' && w.traps && w.traps[key]) w.traps[key].sprung = true;
   if (name === 'cleared' && w.enc && w.enc[key]) w.enc[key].cleared = true;
 }
@@ -5700,9 +5744,9 @@ function snapshotFor(pid) {
   const r = REMOTES[pid], acts = [];
   for (const a of ACTORS) {
     if (a.proxy || a.type === 'merc' || a.wid !== r.wid) continue;
-    if (Math.hypot(a.x - r.x, a.z - r.z) > 80 || (a.dead && a.dead > 1.2)) continue;
+    if (Math.hypot(a.x - r.x, a.z - r.z) > 80 || (a.dead && a.dead > 1.2 && !a.ko)) continue;
     let f = 0;
-    if (a.aggro) f |= 1; if (a.lunge > 0.5) f |= 2; if (a.flash > 0) f |= 4; if (a.sleep > 0) f |= 8; if (a.dead) f |= 16; if (a.walking) f |= 32; if (a.slowT > 0 || a.stunT > 0) f |= 256;
+    if (a.aggro) f |= 1; if (a.lunge > 0.5) f |= 2; if (a.flash > 0) f |= 4; if (a.sleep > 0) f |= 8; if (a.dead) f |= 16; if (a.walking) f |= 32; if (a.slowT > 0 || a.stunT > 0) f |= 256; if (a.ko) f |= 512;
     if (a.type === 'npc' && a.hostileTo[pid]) f |= 64; if (a.flee > 0) f |= 128;
     if (a.type === 'npc' && !a.sp.visible) continue;
     acts.push({ i: a.id, y: a.type === 'mob' ? 'm' : 'n', k: a.type === 'mob' ? a.kind : a.typeKey, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +(a.heading || 0).toFixed(2), f, l: a.le, m: a.leMax, n: a.name, t: a.title || '', p: a.pa, r: a.rs || 0, u: (a.undead ? 1 : 0) | (a.boss ? 2 : 0), g: a.guard ? 1 : 0, a: a.alt ? +a.alt.toFixed(2) : 0, q: a.qg || 0 });
@@ -5756,6 +5800,7 @@ function clientOnMessage(msg) {
         a.nx = s.x; a.nz = s.z; a.heading = s.h; a.le = s.l; a.leMax = s.m; a.name = s.n; a.title = s.t; a.pa = s.p; a.rs = s.r;
         a.aggro = !!(s.f & 1); if (s.f & 2) a.lunge = 1; if (s.f & 4) a.flash = 0.15; a.sleep = (s.f & 8) ? 1 : 0; a.slowT = (s.f & 256) ? 1 : 0;
         if ((s.f & 16) && !a.dead) a.dead = 0.001;
+        if (s.f & 512) a.ko = true; else if (a.ko) { a.ko = false; a.dead = 0; a.sp.material.rotation = 0; a.sp.material.color.setScalar(1); }
         a.walking = !!(s.f & 32); a.hostile = a.hostileMe = !!(s.f & 64); a.flee = (s.f & 128) ? 1 : 0; a.nalt = s.a || 0;
         if (a.walking) a.phase = (a.phase || 0) + 0.025;
       }
@@ -5772,6 +5817,7 @@ function clientOnMessage(msg) {
     case 'flag': setWorldFlag(msg.name, msg.wid, msg.key); applyFlagLocal(msg.name, msg.wid, msg.key); break;
     case 'rabe': later(1.4, onBossRabe); break;
     case 'quest': G.flags.quest = Math.max(G.flags.quest || 0, msg.q); break;
+    case 'ko': G.flags.ko = G.flags.ko || {}; if (msg.until) G.flags.ko[msg.key] = msg.until; else delete G.flags.ko[msg.key]; break;
     case 'bounty': G.pc.bounty = msg.v; if (msg.v) toast(`Kopfgeld: ${fmtMoney(msg.v)}`, COL.red); break;
     case 'confront': guardConfront({ title: msg.name }); break;
     case 'fx': if (msg.pid !== NET.pid) showRemoteFx(msg.pid, msg); break;
@@ -6223,6 +6269,8 @@ function nearbyTarget() {
     if (!n.sp || !nodeReady(n)) continue;
     const d = Math.hypot(n.wx - P.x, n.wz - P.z); if (d < Math.min(bd, 1.9)) { bd = d; best = { kind: 'node', node: n, verb: NODE_TYPES[n.type].verb || 'Sammeln', label: NODE_TYPES[n.type].name }; }
   }
+  // Truhen gleich nebenan (auch ohne genau hinzusehen – wichtig am Handy)
+  if (!best || bd > 1.6) { const ct = nearChestTarget(2.2); if (ct) return ct; }
   return best;
 }
 // Werkzeug: Bäume fällen geht nur mit einer Axt (Holzfälleraxt oder Beil/Streitaxt/Doppelaxt), Erz nur mit Spitzhacke
@@ -6452,6 +6500,8 @@ function giverMark(key) {
     if (questAvailable(id)) m = '!';
     else if (qst(id) && qst(id).s === 'active' && m !== '!') m = 'g';
   }
+  // Vertretung für einen bewusstlosen Auftraggeber im selben Ort
+  if (m !== '?' && GIVERS[key] && activeQuests().some(id => { const gv = QDEFS[id].giver; return gv !== key && GIVERS[gv] && GIVERS[gv].town === GIVERS[key].town && questComplete(id) && giverDown(gv); })) return '?';
   return m;
 }
 function giverMenuLabel(key) { const m = giverMark(key); return m === '?' ? '? Auftrag abgeben' : m === '!' ? '! Aufträge' : m === 'g' ? 'Aufträge (laufend)' : null; }
@@ -6460,7 +6510,7 @@ function giverMenuLabel(key) { const m = giverMark(key); return m === '?' ? '? A
 const GIVER_IDLE = { jaeger: '»Der Wald gibt, der Wald nimmt.«', pfeil: '»Gerade gefiedert, sauber gespitzt – so muss ein Pfeil sein.«', hauptmann: '»Haltet die Augen offen, Kämpe.«', wirt: '»Was darf’s sein?«', tempel: '»Die Ahnen wachen über euch.«' };
 function questDialog(key, title, back) {
   qInit();
-  const g = GIVERS[key], opts = [];
+  const g = GIVERS[key], opts = orphanTurnIns(key, back);
   for (const id of QORDER) {
     const q = QDEFS[id]; if (q.giver !== key) continue;
     if (questComplete(id)) opts.push({ label: `? ${q.title} – abgeben`, fn: () => turnIn(id, back) });
@@ -6606,7 +6656,8 @@ function drawQuestTracker(top) {
 
 // ---------- Questlog-Bildschirm ----------
 function drawQuests() {
-  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190); screenTabs('quests');
+  screenBG(); screenTabs('quests');
+  const LW = PW > 400 ? 150 : 104, tch = Math.floor((LW - 12) / 6);
   qInit();
   const LD = liefData();
   const mq = mainQuestEntry();
@@ -6628,23 +6679,23 @@ function drawQuests() {
   drawText('Quests', 10, 22, INKR, null);
   rows.slice(G.qscroll, G.qscroll + VIS).forEach((e, i) => {
     const y = 33 + i * 10;
-    if (e.hdr) { fillR(9, y + 8, 104, 1, INKL); drawText(e.hdr, 11, y, e.hdr.startsWith('Offen') ? INKR : '#206020', null); return; }
-    const sel = G.qsel === e.id, hov = over(9, y - 1, 104, 10);
-    if (sel || hov) fillR(9, y - 1, 104, 10, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
+    if (e.hdr) { fillR(9, y + 8, LW, 1, INKL); drawText(e.hdr, 11, y, e.hdr.startsWith('Offen') ? INKR : '#206020', null); return; }
+    const sel = G.qsel === e.id, hov = over(9, y - 1, LW, 10);
+    if (sel || hov) fillR(9, y - 1, LW, 10, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
     drawText(e.mark, 11, y, e.mark === '?' ? '#b07a00' : e.done ? INKL : INKR, null);
-    drawText(e.title.slice(0, 16), 19, y, e.done ? INKL : INK, null);
-    hit(9, y - 1, 104, 10, () => { G.qsel = e.id; SFX.blip(); });
+    drawText(e.title.slice(0, tch), 19, y, e.done ? INKL : INK, null);
+    hit(9, y - 1, LW, 10, () => { G.qsel = e.id; SFX.blip(); });
   });
   // Blättern, wenn die Liste länger ist
   if (maxS > 0) {
-    button(114, 32, 8, 10, '▲', () => { G.qscroll = Math.max(0, G.qscroll - 6); }, { disabled: G.qscroll === 0 });
-    button(114, 141, 8, 10, '▼', () => { G.qscroll = Math.min(maxS, G.qscroll + 6); }, { disabled: G.qscroll >= maxS });
+    button(LW + 10, 32, 8, 10, '▲', () => { G.qscroll = Math.max(0, G.qscroll - 6); }, { disabled: G.qscroll === 0 });
+    button(LW + 10, 141, 8, 10, '▼', () => { G.qscroll = Math.min(maxS, G.qscroll + 6); }, { disabled: G.qscroll >= maxS });
     const th = Math.max(8, 96 * VIS / rows.length), ty = 44 + (96 - th) * G.qscroll / maxS;
-    fillR(117, ty, 2, th, INKL);
+    fillR(LW + 13, ty, 2, th, INKL);
   }
-  fillR(123, 22, 1, 130, INKL);
+  fillR(LW + 19, 22, 1, 130, INKL);
   // Details
-  const x0 = 128, cpl = 30;
+  const x0 = LW + 24, cpl = cplFor(PW - x0 - 10);
   let y = 22;
   const selL = list.find(e => e.id === G.qsel && e.lief);
   if (selL) {
@@ -6655,7 +6706,7 @@ function drawQuests() {
     y += 3;
     for (const l of wrapText(`Lohn: ${fmtMoney(j.money)}, ${j.ap} AP`, cpl)) { drawText(l, x0, y, '#6a4a10', null); y += 9; }
     if (selL.done) drawText('Abgeliefert.', x0, 172, '#206020', null);
-    else button(258, 182, 52, 12, 'Aufgeben', () => { dropJob(j.id); SFX.blip(); });
+    else button(PW - 62, 182, 52, 12, 'Aufgeben', () => { dropJob(j.id); SFX.blip(); });
   } else if (G.qsel === 'gems') {
     drawText('Die fünf Edelsteine', x0, y, INKR, null); y += 10;
     drawText(`Weltstufe ${G.flags.tier || 1}: ${tierName(G.flags.tier || 1)}`, x0, y, INKL, null); y += 12;
@@ -6686,16 +6737,16 @@ function drawQuests() {
     y += 3;
     for (const l of wrapText('Belohnung: ' + rewardText(q), cpl).slice(0, 3)) { drawText(l, x0, y, '#6a4a10', null); y += 9; }
     if (st.s === 'active') {
-      if (questComplete(G.qsel)) drawText(`Erfüllt! Zurück zu ${g.short || g.name}.`.slice(0, cpl), x0, 172, '#206020', null);
-      button(258, 182, 52, 12, 'Aufgeben', () => { ask(`»${q.title}« wirklich aufgeben? Der Fortschritt geht verloren.`, [{ label: 'Ja, aufgeben', fn: () => { delete G.pc.quests[q.id]; G.mode = 'quests'; } }, { label: 'Nein', fn: () => { G.mode = 'quests'; } }], { cancel: 1 }); G.mode = 'game'; });
+      if (questComplete(G.qsel)) drawText((giverDown(q.giver) ? `Erfüllt! ${g.short || g.name} ist bewusstlos – bei einem anderen Auftraggeber abgeben.` : `Erfüllt! Zurück zu ${g.short || g.name}.`).slice(0, cpl), x0, 172, '#206020', null);
+      button(PW - 62, 182, 52, 12, 'Aufgeben', () => { ask(`»${q.title}« wirklich aufgeben? Der Fortschritt geht verloren.`, [{ label: 'Ja, aufgeben', fn: () => { delete G.pc.quests[q.id]; G.mode = 'quests'; } }, { label: 'Nein', fn: () => { G.mode = 'quests'; } }], { cancel: 1 }); G.mode = 'game'; });
     } else drawText('Abgeschlossen.', x0, 172, '#206020', null);
   }
   // Beutel mit Materialien
-  fillR(9, 156, 112, 1, INKL);
+  fillR(9, 156, LW + 8, 1, INKL);
   drawText('Beutel', 10, 159, INKR, null);
   const mats = Object.keys(G.pc.mats).filter(k => G.pc.mats[k] > 0);
   if (!mats.length) drawText('leer', 52, 159, INKL, null);
-  mats.slice(0, 6).forEach((k, i) => { const t = `${MATS[k].ab} ${G.pc.mats[k]}`; drawText(t, 10 + (i % 2) * 56, 169 + Math.floor(i / 2) * 9, INK, null); });
+  mats.slice(0, 6).forEach((k, i) => { const t = `${MATS[k].ab} ${G.pc.mats[k]}`; drawText(t, 10 + (i % 2) * Math.floor((LW + 8) / 2), 169 + Math.floor(i / 2) * 9, INK, null); });
   if (mats.length > 6) drawText(`+${mats.length - 6} weitere`, 52, 159, INKL, null);
 }
 
@@ -6709,12 +6760,24 @@ let HITS = [];
 const OFF = { x: 0, y: 0 }, PANEL = { x: 0, y: 0 };
 function hit(x, y, w, h, fn) { HITS.push({ x: x + OFF.x, y: y + OFF.y, w, h, fn }); }
 const over = (x, y, w, h) => MOUSE.x - OFF.x >= x && MOUSE.x - OFF.x < x + w && MOUSE.y - OFF.y >= y && MOUSE.y - OFF.y < y + h;
-function inPanel(fn, bg = true) {
+// PW = Breite des Menüs: breite Menüs (Inventar, Karte …) füllen den ganzen Bildschirm (ohne Notch-Ränder)
+let PW = 320;
+function inPanel(fn, bg = true, wide = false) {
   if (bg) brickFill(0, 0, SW, SH, 0.35);
-  OFF.x = PANEL.x; OFF.y = PANEL.y;
-  ctx.save(); ctx.translate(PANEL.x, PANEL.y);
-  try { fn(); } finally { ctx.restore(); OFF.x = OFF.y = 0; }
+  const L = Math.round(SAFE.l), avail = SW - L - Math.round(SAFE.r);
+  const ox = wide && avail > 320 ? L : PANEL.x;
+  PW = wide && avail > 320 ? avail : 320;
+  OFF.x = ox; OFF.y = PANEL.y;
+  ctx.save(); ctx.translate(ox, PANEL.y);
+  try { fn(); } finally { ctx.restore(); OFF.x = OFF.y = 0; PW = 320; }
 }
+// Hintergrund der breiten Menüs: Mauerwerk über die ganze Breite, darauf Pergament oder dunkles Feld
+function screenBG(dark) {
+  for (let x = 0; x < PW; x += 320) ctx.drawImage(FRAME, x, 0);
+  if (dark) { fillR(6, 6, PW - 12, 190, '#1c140e'); bevel(6, 6, PW - 12, 190, true); }
+  else parchment(6, 6, PW - 12, 190);
+}
+const cplFor = w => Math.max(20, Math.floor(w / 6.1));   // Zeichen pro Zeile für eine Breite in Pixeln
 function fillR(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
 function bevel(x, y, w, h, inset = false, g = ctx) {
   g.fillStyle = inset ? COL.frameD : COL.frameH; g.fillRect(x, y, w, 1); g.fillRect(x, y, 1, h);
@@ -6754,7 +6817,7 @@ function portraitOf(h) {
 }
 function parchment(x, y, w, h) {
   fillR(x, y, w, h, COL.parch);
-  const pr = mulberry32(77); for (let i = 0; i < 260; i++) fillR(x + Math.floor(pr() * w), y + Math.floor(pr() * h), 1, 1, COL.parchD);
+  const pr = mulberry32(77), n = Math.round(260 * w * h / (308 * 190)); for (let i = 0; i < n; i++) fillR(x + Math.floor(pr() * w), y + Math.floor(pr() * h), 1, 1, COL.parchD);
   bevel(x, y, w, h, true);
 }
 const INK = '#3a2410', INKL = '#6a4a28', INKR = '#7a1a08';
@@ -7092,6 +7155,7 @@ function drawCompass() {
     const a = angDiff(bearingTo(q.x, q.z), vb); if (Math.abs(a) > range) continue;
     drawTextC(q.ch, Math.round(cx + a / range * (w / 2 - 6)), y + 2, q.col, '#000');
   }
+  drawCompassMarks(cx, w, y, range, vb);
   const o = objective();
   if (o) {
     const a = angDiff(bearingTo(o.x, o.z), vb), cl = clamp(a, -range, range);
@@ -7296,9 +7360,10 @@ const CONTROLS_TOUCH = 'Linker Daumen: Stick zum Gehen\nRechts wischen: umsehen\
 function openScreen(m) { G.mode = m; G.sel = null; if (m === 'map') G.mapFollow = true; releasePointer(); SFX.blip(); }
 function closeScreen() { G.mode = 'game'; G.trade = null; SFX.blip(); lockPointer(); }
 function screenTabs(active) {
-  const tabs = [['sheet', 'Held'], ['inv', 'Inventar'], ['skills', 'Fertigk.'], ['quests', 'Quests'], ['map', 'Karte']];
-  tabs.forEach(([m, l], i) => button(8 + i * 52, 7, 50, 12, l, () => { G.mode = m; G.sel = null; SFX.blip(); }, { active: active === m }));
-  button(270, 7, 44, 12, 'Zurück', () => closeScreen());
+  const tabs = [['sheet', 'Held'], ['inv', 'Inventar'], ['skills', PW > 360 ? 'Fertigkeiten' : 'Fertigk.'], ['quests', 'Quests'], ['map', 'Karte']];
+  const tw = Math.min(84, Math.floor((PW - 66) / 5)) - 2;
+  tabs.forEach(([m, l], i) => button(8 + i * (tw + 2), 7, tw, 12, l, () => { G.mode = m; G.sel = null; SFX.blip(); }, { active: active === m }));
+  button(PW - 50, 7, 44, 12, 'Zurück', () => closeScreen());
 }
 
 // ---------- Held ----------
@@ -7338,7 +7403,8 @@ function sheetRow(x, y, w, key) {
   hit(x, y - 1, w, 10, () => { G.sheetPin = G.sheetPin === key ? null : key; SFX.blip(); });
 }
 function drawSheet() {
-  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190); screenTabs('sheet');
+  screenBG(); screenTabs('sheet');
+  const mx = PW - 128, kx = 166 + Math.floor((PW - 320) / 2), kw = PW - kx - 12;
   const pc = G.pc, st = G.st;
   G.sheetHov = null;
   fillR(12, 24, 52, 52, INK); ctx.drawImage(portraitOf(pc), 14, 26, 48, 48);
@@ -7349,16 +7415,16 @@ function drawSheet() {
   if (pc.bounty) drawText(`Kopfgeld: ${fmtMoney(pc.bounty)}`, 70, 64, '#a01010', null);
   else if (st.rabatt) drawText(`Händlerrabatt: ${st.rabatt}%`, 70, 64, '#206020', null);
   // Söldner (kompakt)
-  drawText('Söldner', 192, 24, INKR, null);
-  if (!G.mercs.length) { drawText('Keine – in', 192, 34, INKL, null); drawText('Tavernen anheuern', 192, 43, INKL, null); }
+  drawText('Söldner', mx, 24, INKR, null);
+  if (!G.mercs.length) { drawText('Keine – in', mx, 34, INKL, null); drawText('Tavernen anheuern', mx, 43, INKL, null); }
   G.mercs.forEach((m, i) => {
     const y = 34 + i * 15;
-    ctx.drawImage(portraitOf(m), 192, y, 13, 13);
-    drawText(m.name.slice(0, 12), 208, y, INK, null);
-    drawText(`${m.cls.slice(0, 7)} ${m.level} LE ${Math.round(m.le)}/${m.leMax}`, 208, y + 7, INKL, null);
-    button(288, y, 22, 10, 'Ent', () => { ask(`${m.name} wirklich entlassen?`, [{ label: 'Ja, entlassen', fn: () => { dismissMerc(m); G.mode = 'game'; } }, { label: 'Nein', fn: () => { G.mode = 'sheet'; } }]); G.mode = 'game'; }, { tip: 'Entlassen' });
+    ctx.drawImage(portraitOf(m), mx, y, 13, 13);
+    drawText(m.name.slice(0, 12), mx + 16, y, INK, null);
+    drawText(`${m.cls.slice(0, 7)} ${m.level} LE ${Math.round(m.le)}/${m.leMax}`, mx + 16, y + 7, INKL, null);
+    button(mx + 96, y, 22, 10, 'Ent', () => { ask(`${m.name} wirklich entlassen?`, [{ label: 'Ja, entlassen', fn: () => { dismissMerc(m); G.mode = 'game'; } }, { label: 'Nein', fn: () => { G.mode = 'sheet'; } }]); G.mode = 'game'; }, { tip: 'Entlassen' });
   });
-  fillR(10, 80, 300, 1, INKL);
+  fillR(10, 80, PW - 20, 1, INKL);
   // Eigenschaften mit vollem Namen
   drawText('Eigenschaften', 12, 84, INKR, null);
   if (pc.attrPts) drawText(`Punkte: ${pc.attrPts}`, 98, 84, '#206020', null);
@@ -7370,9 +7436,9 @@ function drawSheet() {
     if (pc.attrPts > 0 && pc.attr[a] < 20) button(146, y - 1, 10, 9, '+', () => { pc.attr[a]++; pc.attrPts--; recalc(); SFX.select(); NET.markLook(); });
   });
   // Kampfwerte
-  drawText('Kampfwerte', 166, 84, INKR, null);
+  drawText('Kampfwerte', kx, 84, INKR, null);
   const cell = (col, row, label, val, key, w = 70) => {
-    const x = 166 + col * 74, y = 94 + row * 9;
+    const x = kx + col * 74, y = 94 + row * 9;
     sheetRow(x, y, w, key);
     drawText(label, x, y, INKL, null); drawText(val, x + w - textW(val), y, INK, null);
   };
@@ -7387,47 +7453,49 @@ function drawSheet() {
   if (st.gold) ex.push(`Gold +${st.gold}%`); if (st.mf) ex.push(`Funde +${st.mf}%`); if (st.untot) ex.push(`gg. Untote +${st.untot}%`); if (st.tier) ex.push(`gg. Tiere +${st.tier}%`);
   if (st.stealth) ex.push('Schleichen'); if (st.aura) ex.push('Heilaura'); if (st.sprung) ex.push('Federleicht');
   if (st.pFrost) ex.push(`Frost ${st.pFrost}%`); if (st.pBlitz) ex.push(`Blitz ${st.pBlitz}%`); if (st.pDoppel) ex.push(`Doppelschlag ${st.pDoppel}%`); if (st.pFurcht) ex.push(`Panik ${st.pFurcht}%`);
-  if (ex.length) { const t = ex.join(', '); sheetRow(166, 148, 144, 'extra'); drawText((t.length > 24 ? t.slice(0, 23) + '…' : t), 166, 148, '#2040a0', null); }
-  if (st.offOff) drawText('Nebenhand passt nicht!', 166, 148 + (ex.length ? 9 : 0), '#a02010', null);
+  if (ex.length) { const t = ex.join(', '), n = cplFor(kw); sheetRow(kx, 148, kw, 'extra'); drawText((t.length > n ? t.slice(0, n - 1) + '…' : t), kx, 148, '#2040a0', null); }
+  if (st.offOff) drawText('Nebenhand passt nicht!', kx, 148 + (ex.length ? 9 : 0), '#a02010', null);
   // Erklärung unten
-  fillR(10, 160, 300, 1, INKL);
+  fillR(10, 160, PW - 20, 1, INKL);
   const key = G.sheetHov || G.sheetPin;
   let txt = 'Tippe auf eine Eigenschaft oder einen Wert, um zu sehen, was er bewirkt.';
   if (key && key.startsWith('a:')) txt = attrInfo(key.slice(2), pc, st);
   else if (key === 'extra') txt = 'Besonderes: ' + ex.join(', ') + '.';
   else if (key) txt = STAT_INFO[key];
-  wrapText(txt, 49).slice(0, 4).forEach((l, i) => drawText(l, 12, 163 + i * 8, key ? INK : INKL, null));
+  wrapText(txt, cplFor(PW - 24)).slice(0, 4).forEach((l, i) => drawText(l, 12, 163 + i * 8, key ? INK : INKL, null));
 }
 
 // ---------- Fertigkeiten ----------
 function drawSkills() {
-  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190); screenTabs('skills');
+  screenBG(); screenTabs('skills');
+  const cw = Math.floor((PW - 24) / 2);
   const pc = G.pc; ensureSpells(pc);
   const tab = G.skillTab || 'fert';
   button(12, 21, 70, 12, 'Fertigkeiten', () => { G.skillTab = 'fert'; G.sel = null; }, { active: tab === 'fert' });
   button(84, 21, 70, 12, 'Zauberbuch', () => { G.skillTab = 'zauber'; G.sel = null; }, { active: tab === 'zauber' });
-  drawText(`Punkte: ${pc.skillPts}`, 238, 24, pc.skillPts ? '#206020' : INKL, null);
+  drawText(`Punkte: ${pc.skillPts}`, PW - 82, 24, pc.skillPts ? '#206020' : INKL, null);
   if (tab === 'zauber') return drawSpellbook();
   const keys = Object.keys(SKILLS);
   keys.forEach((k, i) => {
     const s = SKILLS[k], col = i < 4 ? 0 : 1, row = i < 4 ? i : i - 4;
-    const x = 12 + col * 152, y = 40 + row * 20, r = pc.skills[k] || 0;
-    const hov = over(x, y - 2, 146, 18);
-    if (hov || G.sel === k) fillR(x - 2, y - 2, 148, 18, 'rgba(120,90,40,0.25)');
+    const x = 12 + col * cw, y = 40 + row * 20, r = pc.skills[k] || 0;
+    const hov = over(x, y - 2, cw - 6, 18);
+    if (hov || G.sel === k) fillR(x - 2, y - 2, cw - 4, 18, 'rgba(120,90,40,0.25)');
     drawText(s.name, x, y, r ? INK : INKL, null);
     drawText(`${r}/${s.max}`, x, y + 8, INKL, null);
-    if (pc.skillPts > 0 && r < s.max) button(x + 126, y, 16, 12, '+', () => { pc.skills[k] = r + 1; pc.skillPts--; recalc(); SFX.level(); });
-    hit(x, y - 2, 120, 18, () => { G.sel = k; });
+    if (pc.skillPts > 0 && r < s.max) button(x + cw - 26, y, 16, 12, '+', () => { pc.skills[k] = r + 1; pc.skillPts--; recalc(); SFX.level(); });
+    hit(x, y - 2, cw - 32, 18, () => { G.sel = k; });
     if (hov) G.sel = k;
   });
   const sk = SKILLS[G.sel];
-  fillR(10, 158, 300, 1, INKL);
-  if (sk) wrapText(`${sk.name}: ${sk.desc}`, 49).slice(0, 3).forEach((l, i) => drawText(l, 12, 162 + i * 9, INK, null));
-  else wrapText('Fertigkeitspunkte gibt es bei jedem Stufenaufstieg. Ihr könnt sie hier oder im Zauberbuch für Zauberränge ausgeben.', 49).forEach((l, i) => drawText(l, 12, 162 + i * 9, INKL, null));
+  fillR(10, 158, PW - 20, 1, INKL);
+  if (sk) wrapText(`${sk.name}: ${sk.desc}`, cplFor(PW - 24)).slice(0, 3).forEach((l, i) => drawText(l, 12, 162 + i * 9, INK, null));
+  else wrapText('Fertigkeitspunkte gibt es bei jedem Stufenaufstieg. Ihr könnt sie hier oder im Zauberbuch für Zauberränge ausgeben.', cplFor(PW - 24)).forEach((l, i) => drawText(l, 12, 162 + i * 9, INKL, null));
 }
 // Zauberbuch: bekannte Zauber, Zauberplätze, Ränge
 function drawSpellbook() {
   const pc = G.pc, nSlots = slotsFor(pc.level), known = Object.keys(SPELLS).filter(k => pc.spells[k]);
+  const cols = Math.max(2, Math.floor((PW - 24) / 150)), cw = Math.floor((PW - 24) / cols);
   drawText(`Zauberplätze ${pc.slots.length}/${nSlots}`, 12, 38, INKR, null);
   for (let i = 0; i < 5; i++) {
     const x = 112 + i * 25, y = 35, k = pc.slots[i], locked = i >= nSlots, sel = G.slotSel === i;
@@ -7436,12 +7504,12 @@ function drawSpellbook() {
     else if (locked) drawTextC(String([0, 0, 0, 5, 10][i]), x + 11, y + 8, '#4a3a20', null);
     if (!locked) hit(x, y, 22, 22, () => { G.slotSel = G.slotSel === i ? null : i; if (k) G.sel = k; SFX.blip(); });
   }
-  wrapText(G.slotSel !== null && G.slotSel !== undefined ? 'Jetzt Zauber antippen' : 'Erst Platz, dann Zauber antippen', 11).slice(0, 3).forEach((l, i) => drawText(l, 240, 36 + i * 8, INKL, null));
+  wrapText(G.slotSel !== null && G.slotSel !== undefined ? 'Jetzt Zauber antippen' : 'Erst Platz, dann Zauber antippen', PW > 400 ? 34 : 11).slice(0, 3).forEach((l, i) => drawText(l, 240, 36 + i * 8, INKL, null));
   // bekannte Zauber (seitenweise)
-  const per = 12, pages = Math.max(1, Math.ceil(known.length / per)), pg = clamp(G.sbPage || 0, 0, pages - 1);
+  const per = 6 * cols, pages = Math.max(1, Math.ceil(known.length / per)), pg = clamp(G.sbPage || 0, 0, pages - 1);
   if (pages > 1) { button(12, 49, 30, 10, '▲', () => { G.sbPage = Math.max(0, pg - 1); }); button(44, 49, 30, 10, '▼', () => { G.sbPage = Math.min(pages - 1, pg + 1); }); drawText(`Seite ${pg + 1}/${pages}`, 80, 50, INKL, null); }
   known.slice(pg * per, pg * per + per).forEach((k, i) => {
-    const sp = SPELLS[k], col = i % 2, row = Math.floor(i / 2), x = 12 + col * 150, y = 62 + row * 14;
+    const sp = SPELLS[k], col = i % cols, row = Math.floor(i / cols), x = 12 + col * cw, y = 62 + row * 14;
     const hov = over(x - 1, y - 2, 146, 14), on = pc.slots.includes(k);
     if (hov || G.sel === k) fillR(x - 2, y - 2, 148, 14, 'rgba(120,90,40,0.25)');
     ctx.drawImage(BAR_ICONS[k] || BAR_ICONS.flammenpfeil, x, y - 1);
@@ -7454,16 +7522,16 @@ function drawSpellbook() {
     });
   });
   if (!known.length) drawText('Noch keine Zauber bekannt.', 12, 64, INKL, null);
-  fillR(10, 146, 300, 1, INKL);
+  fillR(10, 146, PW - 20, 1, INKL);
   const sp = SPELLS[G.sel];
   if (sp) {
     const r = pc.spells[G.sel] || 0;
     drawText(`${sp.name} – ${SCHOOLS[sp.school]}, Rang ${r}/${SPELL_MAX_RANK}`, 12, 150, INKR, null);
     drawText(`${sp.ae} AE${sp.cd ? ` · Abklingzeit ${sp.cd} Sek.` : ''} · Probe ${sp.probe.join('/')} · ab Welt ${sp.tier}`, 12, 159, INKL, null);
-    wrapText(sp.desc, 49).slice(0, 2).forEach((l, i) => drawText(l, 12, 168 + i * 9, INK, null));
+    wrapText(sp.desc, cplFor(PW - 110)).slice(0, 2).forEach((l, i) => drawText(l, 12, 168 + i * 9, INK, null));
     const on = pc.slots.includes(G.sel);
-    button(238, 182, 72, 12, on ? 'Entfernen' : 'Einsetzen', () => { if (on) { pc.slots = pc.slots.filter(x => x !== G.sel); SFX.blip(); } else equipSpell(G.sel); });
-  } else wrapText(`Bekannt: ${known.length} von ${Object.keys(SPELLS).length} Zaubern. Neue Zauber: Zauberrollen (Beute) oder im Magierturm. Mächtige Zauber gibt es erst in höheren Welten.`, 49).slice(0, 4).forEach((l, i) => drawText(l, 12, 152 + i * 9, INKL, null));
+    button(PW - 82, 182, 72, 12, on ? 'Entfernen' : 'Einsetzen', () => { if (on) { pc.slots = pc.slots.filter(x => x !== G.sel); SFX.blip(); } else equipSpell(G.sel); });
+  } else wrapText(`Bekannt: ${known.length} von ${Object.keys(SPELLS).length} Zaubern. Neue Zauber: Zauberrollen (Beute) oder im Magierturm. Mächtige Zauber gibt es erst in höheren Welten.`, cplFor(PW - 24)).slice(0, 4).forEach((l, i) => drawText(l, 12, 152 + i * 9, INKL, null));
 }
 
 // ---------- Inventar & Handel ----------
@@ -7514,10 +7582,12 @@ function drawItemTip(it, ax, ay, side, maxR = 312) {
 }
 function openTrade(title, stock, sub) { G.trade = { title, stock, sub }; G.mode = 'inv'; G.sel = null; releasePointer(); }
 function drawInventory() {
-  ctx.drawImage(FRAME, 0, 0);
-  fillR(6, 6, 308, 190, '#1c140e'); bevel(6, 6, 308, 190, true);
+  screenBG(true);
+  const cols = PW >= 400 ? Math.min(16, Math.floor((PW - 132) / 23)) : 8, gridR = 124 + cols * 23;
+  // breit: Infobereich rechts unter dem Gepäck, sonst unten über die ganze Breite
+  const IX = cols > 8 ? 124 : 10, IY = cols > 8 ? 36 + Math.ceil(INV_MAX / cols) * 23 : 128, IW = PW - IX - 10;
   const trade = G.trade;
-  if (!trade) screenTabs('inv'); else { drawText(trade.title.slice(0, 30), 10, 9, COL.gold); button(270, 7, 44, 12, 'Zurück', () => closeScreen()); }
+  if (!trade) screenTabs('inv'); else { drawText(trade.title.slice(0, 30), 10, 9, COL.gold); button(PW - 50, 7, 44, 12, 'Zurück', () => closeScreen()); }
   const pc = G.pc;
   let hovered = null, hx = 0, hy = 0, hside = 1;
   const sel = G.sel;
@@ -7541,28 +7611,29 @@ function drawInventory() {
     });
   }
   drawText(`Gepäck ${pc.inv.length}/${INV_MAX}`, 124, 22, COL.grey);
-  drawMoney(230, 22, G.money);
+  drawMoney(gridR - 78, 22, G.money);
   for (let i = 0; i < INV_MAX; i++) {
-    const x = 124 + (i % 8) * 23, y = 32 + Math.floor(i / 8) * 23, it = pc.inv[i];
+    const x = 124 + (i % cols) * 23, y = 32 + Math.floor(i / cols) * 23, it = pc.inv[i];
     slotBox(x, y, it, !!(sel && it && sel.inv === it), () => { G.sel = it && !(sel && sel.it === it) ? { inv: it, it, x, y, side: -1 } : null; SFX.blip(); }, onHover(it, -1));
   }
   // Info & Aktionen
-  fillR(8, 128, 304, 1, COL.frame);
+  fillR(IX - 2, IY, IW + 4, 1, COL.frame);
   const show = hovered || (sel && sel.it);
   if (!show && !trade) {
     const mats = Object.keys(G.pc.mats || {}).filter(k => G.pc.mats[k] > 0);
-    drawText('Beutel (Felle, Kräuter, Federn …)', 10, 132, COL.gold);
-    if (!mats.length) drawText('leer – Tiere jagen, Nester und Kräuter sammeln', 10, 142, COL.dgrey);
-    wrapText(mats.map(k => `${matName(k, G.pc.mats[k])} ${G.pc.mats[k]}`).join(', '), 48).slice(0, 4).forEach((l, i) => drawText(l, 10, 142 + i * 9, COL.text));
+    drawText('Beutel (Felle, Kräuter, Federn …)', IX, IY + 4, COL.gold);
+    if (!mats.length) drawText('leer – Tiere jagen, Nester und Kräuter sammeln', IX, IY + 14, COL.dgrey);
+    wrapText(mats.map(k => `${matName(k, G.pc.mats[k])} ${G.pc.mats[k]}`).join(', '), cplFor(IW)).slice(0, 4).forEach((l, i) => drawText(l, IX, IY + 14 + i * 9, COL.text));
     // Werkzeug
     const tools = [hasTool('axt') ? (G.items.holzfaelleraxt ? 'Holzfälleraxt' : 'Axt (Waffe)') : null, hasTool('hacke') ? 'Spitzhacke' : null].filter(Boolean);
-    drawText(`Werkzeug: ${tools.length ? tools.join(', ') : 'keins (Axt, Spitzhacke beim Schmied)'}`, 10, 180, tools.length ? COL.cyan : COL.dgrey);
-  } else if (!show) drawText('Fahre über einen Gegenstand oder tippe ihn an.', 10, 132, COL.dgrey);
+    drawText(`Werkzeug: ${tools.length ? tools.join(', ') : 'keins (Axt, Spitzhacke beim Schmied)'}`, IX, 180, tools.length ? COL.cyan : COL.dgrey);
+    const kl = keysLine(); if (kl) drawText(kl, IX, 171, COL.gold);
+  } else if (!show) drawText('Fahre über einen Gegenstand oder tippe ihn an.', IX, IY + 4, COL.dgrey);
   if (sel && sel.it) {
-    const it = sel.it, bx = 222; let by = 132;
-    drawText(it.name.slice(0, 34), 10, 132, RARITY_COL[it.rarity]);
+    const it = sel.it, bx = PW - 98; let by = IY + 4;
+    drawText(it.name.slice(0, 34), IX, IY + 4, RARITY_COL[it.rarity]);
     const cmp = compareItem(it);
-    cmp.slice(0, 6).forEach((c, k) => drawText(c.t, 10 + (k % 2) * 102, 142 + Math.floor(k / 2) * 9, c.col));
+    cmp.slice(0, 6).forEach((c, k) => drawText(c.t, IX + (k % 2) * 102, IY + 14 + Math.floor(k / 2) * 9, c.col));
     const b = (l, fn, o) => { button(bx, by, 88, 13, l, fn, o); by += 15; };
     if (sel.inv) {
       const tooLow = it.req > pc.level;
@@ -7578,17 +7649,17 @@ function drawInventory() {
     if (cur && cur !== it) { drawText('Angelegt:', bx, by + 2, COL.dgrey); drawText(cur.name.slice(0, 14), bx, by + 11, RARITY_COL[cur.rarity]); }
   }
   // schwebende Beschreibung (Maus darüber, sonst das gewählte Teil)
-  const maxR = sel && sel.it ? 218 : 312;
+  const maxR = sel && sel.it ? PW - 102 : PW - 8;
   if (hovered) drawItemTip(hovered, hx, hy, hside, maxR);
   else if (sel && sel.it && sel.x !== undefined) drawItemTip(sel.it, sel.x, sel.y, sel.side, maxR);
-  if (G.invMsg && G.invMsg.t > 0) { G.invMsg.t -= 1 / 60; drawTextC(G.invMsg.text, 160, 118, COL.hi); }
+  if (G.invMsg && G.invMsg.t > 0) { G.invMsg.t -= 1 / 60; drawTextC(G.invMsg.text, Math.round(PW / 2), 118, COL.hi); }
 }
 function invMsg(text) { G.invMsg = { text, t: 2.5 }; }
 
 // ---------- Karte ----------
 let MAPCANVAS = null, MAPKEY = '';
 function drawMap() {
-  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190); screenTabs('map');
+  screenBG(); screenTabs('map');
   const w = world, ex = exploredSet();
   if (w.kind === 'over') {
     // Karte der großen Welt: zoom- und verschiebbar (Tippen zentriert)
@@ -7606,7 +7677,7 @@ function drawMap() {
       }
       g.putImageData(img, 0, 0);
     }
-    const MX = 10, MY = 22, MW = 176, MH = 170;
+    const MX = 10, MY = 22, MW = PW - 144, MH = 170, ox = OFF.x, oy = OFF.y;
     const zooms = [0.39, 0.8, 1.5, 3], zi = G.mapZoom ?? 2, sc = zooms[zi];
     if (!G.mapC || G.mapC.seed !== OW.seed || G.mapFollow) G.mapC = { x: P.x / CELL, y: P.z / CELL, seed: OW.seed };
     const vw = MW / sc, vh = MH / sc;
@@ -7625,26 +7696,29 @@ function drawMap() {
     for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === w.id) fillR(toX(r.x / CELL) - 1, toY(r.z / CELL) - 1, 3, 3, inMyGroup(pid) ? '#10a010' : '#9090a0'); }
     for (const a of ACTORS) if (isMerchant(a) && a.wid === w.id && !a.dead) { fillR(toX(a.x / CELL) - 2, toY(a.z / CELL) - 2, 5, 5, '#000'); fillR(toX(a.x / CELL) - 1, toY(a.z / CELL) - 1, 3, 3, '#ff9020'); }
     for (const q of questTargets()) drawText(q.ch, Math.round(toX(q.x / CELL) - 3), Math.round(toY(q.z / CELL) - 8), q.col === COL.gold ? '#c08000' : q.col === COL.orange ? '#c04000' : '#707070', null);
+    if (sc >= 0.8) for (const k in w.chests || {}) { const c = w.chests[k]; if (ex[c.y * w.w + c.x]) { fillR(toX(c.x) - 2, toY(c.y) - 2, 5, 4, '#000'); fillR(toX(c.x) - 1, toY(c.y) - 1, 3, 2, c.open ? '#806a40' : '#e8b030'); } }
     const o = objective(); if (o && Math.floor(TIME * 3) % 2) drawText('▼', Math.round(toX(o.x / CELL) - 3), Math.round(toY(o.z / CELL) - 8), '#ff2010', null);
+    drawMapMarks(toX, toY);
     drawArrow(toX(P.x / CELL), toY(P.z / CELL), 4);
     ctx.restore();
     // Tippen auf die Karte: dort zentrieren
-    hit(MX, MY, MW, MH, () => { G.mapFollow = false; G.mapC = { x: x0 + (MOUSE.x - PANEL.x - MX) / sc, y: y0 + (MOUSE.y - PANEL.y - MY) / sc, seed: OW.seed }; });
-    const lx = 192;
+    hit(MX, MY, MW, MH, () => mapTap(x0 + (MOUSE.x - ox - MX) / sc, y0 + (MOUSE.y - oy - MY) / sc, sc));
+    const lx = MX + MW + 6;
     button(lx, 24, 24, 12, '+', () => { G.mapZoom = Math.min(3, zi + 1); });
     button(lx + 26, 24, 24, 12, '−', () => { G.mapZoom = Math.max(0, zi - 1); });
     button(lx + 52, 24, 66, 12, G.mapFollow ? 'folgt dir' : 'Zu mir', () => { G.mapFollow = true; });
-    drawText('Legende', lx, 42, INKR, null);
-    [['#a01010', 'Verlies'], ['#d02040', 'Edelstein ◆'], ['#7030b0', 'Schwarzer Turm'], ['#e8c050', 'Tür'], ['#10a010', 'Gruppe/Spieler'], ['#ff9020', 'Wanderhändler']].forEach(([c, t], i) => { fillR(lx, 54 + i * 10, 7, 7, c); drawText(t, lx + 11, 54 + i * 10, INK, null); });
-    drawText('! ?', lx - 1, 115, '#c08000', null); drawText('Quests  ▼ Ziel', lx + 22, 115, INK, null);
+    button(lx, 38, 118, 12, G.markMode ? '◆ Marker: an' : '◆ Marker setzen', () => { G.markMode = !G.markMode; SFX.blip(); }, { active: !!G.markMode });
+    // Legende zweispaltig
+    [['#d02040', 'Edelstein'], ['#a01010', 'Verlies'], ['#7030b0', 'Turm'], ['#10a010', 'Spieler'], ['#ff9020', 'Händler'], ['#c09030', 'Truhe']].forEach(([c, t], i) => { const x = lx + (i % 2) * 66, y = 54 + Math.floor(i / 2) * 9; fillR(x, y, 7, 7, c); drawText(t, x + 10, y, INK, null); });
+    drawText('! ?', lx - 1, 82, '#c08000', null); drawText('Quests  ▼ Ziel', lx + 22, 82, INK, null);
     const found = OW.entrances.filter(e => ex[e.y * w.w + e.x]).length;
-    drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 127, INK, null);
-    drawText(`Edelsteine: ${heroGems().length}/5`, lx, 136, INK, null);
-    drawText(`Weltstufe ${G.flags.tier || 1}`, lx, 145, INKR, null);
-    drawText(tierName(G.flags.tier || 1), lx, 154, INK, null);
+    drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 93, INK, null);
+    drawText(`Edelsteine: ${heroGems().length}/5`, lx, 102, INK, null);
+    drawText(`Welt ${G.flags.tier || 1}: ${tierName(G.flags.tier || 1)}`.slice(0, 21), lx, 111, INKR, null);
     const exn = (() => { let n = 0; for (let i = 0; i < ex.length; i += 16) n += ex[i]; return Math.round(n * 1600 / ex.length); })();
-    drawText(`Erkundet: ${exn}%`, lx, 166, INKL, null);
-    drawText('Karte antippen', lx, 178, INKL, null); drawText('= dorthin schauen', lx, 187, INKL, null);
+    drawText(`Erkundet: ${exn}%`, lx, 120, INKL, null);
+    const my = drawMarkList(lx, 132, 122);
+    if (my < 180) { drawText(G.markMode ? 'Karte antippen =' : 'Karte antippen =', lx, 178, INKL, null); drawText(G.markMode ? 'Marker setzen/weg' : 'dorthin schauen', lx, 187, INKL, null); }
   } else {
     const cs = w.w > 25 ? 4.6 : 8, ox = 12, oy = 26;
     drawText(w.name, 12, 24 - 2, INKR, null);
@@ -7655,7 +7729,7 @@ function drawMap() {
       fillR(ox + x * cs, oy + y * cs + 6, Math.ceil(cs), Math.ceil(cs), col);
     }
     drawArrow(ox + (P.x / CELL + 0.5) * cs, oy + (P.z / CELL + 0.5) * cs + 6, 4);
-    const lx = 190;
+    const lx = PW - 130;
     [['#e8c050', 'Truhe'], ['#707080', 'Gitter'], ['#f0f0e0', 'Treppe']].forEach(([c, t], i) => { fillR(lx, 40 + i * 11, 8, 8, c); drawText(t, lx + 12, 40 + i * 11, INK, null); });
     drawText(`Gefahrenstufe ${w.tier}`, lx, 90, INKR, null);
   }
@@ -7938,14 +8012,14 @@ function draw() {
     for (let i = 0; i < 40 + SW * SH / 600; i++) { const x = Math.floor(i * 73 + TIME * 6 * (i % 3 + 1)) % SW, y = (i * 41 + (i * i) % 17) % SH; fillR(x, y, 1, 1, '#8890c0'); }
     inPanel(() => drawEndScreen(TIME, true), false); return;
   }
-  if (G.mode === 'sheet') { inPanel(drawSheet); return; }
-  if (G.mode === 'skills') { inPanel(drawSkills); return; }
-  if (G.mode === 'inv') { inPanel(drawInventory); return; }
-  if (G.mode === 'map') { inPanel(drawMap); return; }
-  if (G.mode === 'quests') { inPanel(drawQuests); return; }
-  if (G.mode === 'players') { inPanel(drawPlayers); return; }
-  if (G.mode === 'mail') { inPanel(drawMailbox); return; }
-  if (G.mode === 'ptrade') { inPanel(drawPlayerTrade); return; }
+  if (G.mode === 'sheet') { inPanel(drawSheet, true, true); return; }
+  if (G.mode === 'skills') { inPanel(drawSkills, true, true); return; }
+  if (G.mode === 'inv') { inPanel(drawInventory, true, true); return; }
+  if (G.mode === 'map') { inPanel(drawMap, true, true); return; }
+  if (G.mode === 'quests') { inPanel(drawQuests, true, true); return; }
+  if (G.mode === 'players') { inPanel(drawPlayers, true, true); return; }
+  if (G.mode === 'mail') { inPanel(drawMailbox, true, true); return; }
+  if (G.mode === 'ptrade') { inPanel(drawPlayerTrade, true, true); return; }
   if (G.interior) {
     // Innenraumbild (208x128) so groß wie möglich ins 3D-Feld
     brickFill(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.55);
@@ -8244,6 +8318,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  mapSections, mapShopMenu, sectionKnown, buySection, mapTap, myMarks, activeMark, openChest, nearChestTarget, chestLoot, knockOut, wakeUp, giverDown, orphanTurnIns, killActor, koTarget, gearMenu, keysLine, mercIdleGoal, shopMenu, merchantMenu,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
 
 // ============================================================
@@ -8979,7 +9054,8 @@ function merchantMenu(n) {
       readScroll(k);
     } });
   }
-  opts.push(...toolOptions(() => merchantMenu(n)));
+  opts.push({ label: 'Werkzeug, Truhenschlüssel, Dietriche…', fn: () => gearMenu(`${n.name}, Wanderhändler`, () => merchantMenu(n), 1.2) });
+  opts.push({ label: 'Karten (Gegend hier)…', fn: () => mapShopMenu(`${n.name}, Wanderhändler`, { x: Math.round(n.x / CELL), y: Math.round(n.z / CELL) }, () => merchantMenu(n), 1.25) });
   opts.push({ label: `Ein Gerücht kaufen (${fmtMoney(rumorPrice())})`, fn: () => buyRumor(n) });
   opts.push({ label: `Rohstoffe verkaufen (${fmtMoney(mats)})`, fn: () => {
     // sellMats zahlt den vollen Preis – der Händler zieht ein Viertel ab
@@ -9700,9 +9776,9 @@ function matsLine(m) { const k = Object.keys(m); return k.length ? k.map(x => `$
 function drawPlayerTrade() {
   const T = TRADE; if (!T) { G.mode = 'game'; return; }
   if (T.with !== 'L' && !REMOTES[T.with]) { closePlayerTrade(); toast('Der Handelspartner ist nicht mehr da.', COL.grey); return; }
-  ctx.drawImage(FRAME, 0, 0); fillR(6, 6, 308, 190, '#1c140e'); bevel(6, 6, 308, 190, true);
+  screenBG(true);
   drawText(`Handel mit ${T.name}`.slice(0, 34), 10, 9, COL.gold);
-  button(256, 7, 58, 12, 'Abbrechen', () => { social(T.with, { k: 'tcancel' }); closePlayerTrade(); });
+  button(PW - 64, 7, 58, 12, 'Abbrechen', () => { social(T.with, { k: 'tcancel' }); closePlayerTrade(); });
   let hovered = null, hx = 0, hy = 0;
   const hov = it => (x, y) => { hovered = it; hx = x; hy = y; };
   // eigenes Angebot
@@ -9721,17 +9797,18 @@ function drawPlayerTrade() {
   if (!T.theirs.items.length && !T.theirs.gold && !tl) drawText('(nichts – ein Geschenk?)', 124, 96, COL.dgrey);
   fillR(118, 22, 1, 100, COL.frame);
   // Status und Annehmen
-  drawText(T.myAcc && T.theirAcc ? 'Tausch läuft…' : T.myAcc ? `Warte auf ${T.name}…` : T.theirAcc ? `${T.name} hat angenommen.` : 'Beide müssen annehmen.', 222, 31, T.theirAcc ? COL.green : COL.grey);
-  button(222, 44, 88, 16, T.myAcc ? 'Angenommen ✓' : 'Annehmen', () => { if (!T.myAcc) acceptTrade(); }, { active: T.myAcc });
-  drawText('Ändert jemand etwas,', 222, 66, COL.dgrey); drawText('muss neu angenommen', 222, 75, COL.dgrey); drawText('werden.', 222, 84, COL.dgrey);
+  drawText(T.myAcc && T.theirAcc ? 'Tausch läuft…' : T.myAcc ? `Warte auf ${T.name}…` : T.theirAcc ? `${T.name} hat angenommen.` : 'Beide müssen annehmen.', PW - 98, 31, T.theirAcc ? COL.green : COL.grey);
+  button(PW - 98, 44, 88, 16, T.myAcc ? 'Angenommen ✓' : 'Annehmen', () => { if (!T.myAcc) acceptTrade(); }, { active: T.myAcc });
+  drawText('Ändert jemand etwas,', PW - 98, 66, COL.dgrey); drawText('muss neu angenommen', PW - 98, 75, COL.dgrey); drawText('werden.', PW - 98, 84, COL.dgrey);
   // eigenes Gepäck
-  fillR(8, 124, 304, 1, COL.frame);
+  fillR(8, 124, PW - 16, 1, COL.frame);
+  const ic = Math.floor((PW - 20) / 23);
   drawText('Gepäck – antippen zum Anbieten', 10, 127, COL.grey);
-  G.pc.inv.slice(0, 26).forEach((it, i) => {
-    const x = 10 + (i % 13) * 23, y = 137 + Math.floor(i / 13) * 23, on = T.mine.items.some(o => o.uid === it.uid);
+  G.pc.inv.slice(0, ic * 2).forEach((it, i) => {
+    const x = 10 + (i % ic) * 23, y = 137 + Math.floor(i / ic) * 23, on = T.mine.items.some(o => o.uid === it.uid);
     slotBox(x, y, it, on, () => toggleOfferItem(it), hov(it));
   });
-  if (hovered) drawItemTip(hovered, hx, hy, 1);
+  if (hovered) drawItemTip(hovered, hx, hy, 1, PW - 8);
 }
 
 // ---------- Briefkasten ----------
@@ -9809,37 +9886,38 @@ function writeMailOverlay(pre) {
   setTimeout(() => { const t = box.querySelector('#mText'); if (t && !IS_TOUCH) t.focus(); }, 50);
 }
 function drawMailbox() {
-  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190);
+  screenBG();
+  const LW = PW > 400 ? 150 : 112, dx = LW + 16, cpl = cplFor(PW - dx - 10);
   drawText('Briefkasten', 10, 9, INKR);
-  button(194, 7, 72, 12, 'Neuer Brief', () => writeMailOverlay());
-  button(270, 7, 44, 12, 'Zurück', () => { G.mode = NET.role === 'solo' ? 'game' : 'players'; if (G.mode === 'game') lockPointer(); });
+  button(PW - 126, 7, 72, 12, 'Neuer Brief', () => writeMailOverlay());
+  button(PW - 50, 7, 44, 12, 'Zurück', () => { G.mode = NET.role === 'solo' ? 'game' : 'players'; if (G.mode === 'game') lockPointer(); });
   const M = myMail();
-  if (!M.length) { drawText('Keine Briefe.', 10, 30, INKL); for (const [i, l] of wrapText('Andere Spieler können euch schreiben – auch wenn ihr nicht da seid. Der Brief wartet dann beim Host, bis ihr wieder beitretet. Briefe können Geld und einen Gegenstand enthalten.', 48).entries()) drawText(l, 10, 46 + i * 9, INK); return; }
+  if (!M.length) { drawText('Keine Briefe.', 10, 30, INKL); for (const [i, l] of wrapText('Andere Spieler können euch schreiben – auch wenn ihr nicht da seid. Der Brief wartet dann beim Host, bis ihr wieder beitretet. Briefe können Geld und einen Gegenstand enthalten.', cplFor(PW - 20)).entries()) drawText(l, 10, 46 + i * 9, INK); return; }
   if (!G.msel || !M.some(m => m.id === G.msel)) G.msel = M[0].id;
   M.slice(0, 15).forEach((m, i) => {
     const y = 24 + i * 11, sel = G.msel === m.id;
-    if (sel || over(9, y - 1, 112, 11)) fillR(9, y - 1, 112, 11, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
-    drawText(`${m.read ? ' ' : '•'}${m.from}`.slice(0, 14), 11, y, m.read ? INKL : INKR, null);
-    if (m.gold || m.item) drawText('◇', 113, y, '#8a6a10', null);
-    hit(9, y - 1, 112, 11, () => { G.msel = m.id; if (!m.read) { m.read = true; saveHero(); } SFX.blip(); });
+    if (sel || over(9, y - 1, LW, 11)) fillR(9, y - 1, LW, 11, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
+    drawText(`${m.read ? ' ' : '•'}${m.from}`.slice(0, Math.floor(LW / 7)), 11, y, m.read ? INKL : INKR, null);
+    if (m.gold || m.item) drawText('◇', LW + 1, y, '#8a6a10', null);
+    hit(9, y - 1, LW, 11, () => { G.msel = m.id; if (!m.read) { m.read = true; saveHero(); } SFX.blip(); });
   });
-  fillR(123, 22, 1, 170, INKL);
+  fillR(LW + 11, 22, 1, 170, INKL);
   const m = M.find(x => x.id === G.msel); if (!m) return;
   if (!m.read) { m.read = true; saveHero(); }
   let y = 24;
-  drawText(`Von ${m.from}`.slice(0, 30), 128, y, INKR, null); y += 9;
-  drawText(new Date(m.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), 128, y, INKL, null); y += 12;
-  for (const l of wrapText(m.text || '(ohne Text)', 30).slice(0, 12)) { drawText(l, 128, y, INK, null); y += 9; }
+  drawText(`Von ${m.from}`.slice(0, cpl), dx, y, INKR, null); y += 9;
+  drawText(new Date(m.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), dx, y, INKL, null); y += 12;
+  for (const l of wrapText(m.text || '(ohne Text)', cpl).slice(0, 12)) { drawText(l, dx, y, INK, null); y += 9; }
   if (m.gold || m.item) {
     y = Math.max(y + 4, 150);
-    drawText(`Anhang: ${m.gold ? fmtMoney(m.gold) : ''}${m.gold && m.item ? ', ' : ''}${m.item ? m.item.name : ''}`.slice(0, 31), 128, y, '#6a4a10', null);
-    button(128, 168, 90, 12, 'Anhang nehmen', () => {
+    drawText(`Anhang: ${m.gold ? fmtMoney(m.gold) : ''}${m.gold && m.item ? ', ' : ''}${m.item ? m.item.name : ''}`.slice(0, cpl), dx, y, '#6a4a10', null);
+    button(dx, 168, 90, 12, 'Anhang nehmen', () => {
       if (m.item && G.pc.inv.length >= INV_MAX) { toast('Das Gepäck ist voll.', COL.red); return; }
       if (m.item) G.pc.inv.push(m.item); G.money += m.gold || 0; m.item = null; m.gold = 0; SFX.coin(); saveHero();
     });
   }
-  button(198, 182, 62, 12, 'Antworten', () => writeMailOverlay(m.fromKey));
-  button(262, 182, 50, 12, 'Löschen', () => {
+  button(PW - 122, 182, 62, 12, 'Antworten', () => writeMailOverlay(m.fromKey));
+  button(PW - 58, 182, 50, 12, 'Löschen', () => {
     if (m.gold || m.item) { toast('Erst den Anhang nehmen.', COL.red); return; }
     G.pc.mail = M.filter(x => x !== m); saveHero(); SFX.blip();
   });
@@ -9850,28 +9928,29 @@ function openPlayers() { if (NET.role === 'solo') { openMailbox(); return; } G.m
 function openMailbox() { G.mode = 'mail'; releasePointer(); SFX.blip(); }
 const WORLD_LABEL = wid => wid === 'over' ? 'Oberwelt' : /^d\d+$/.test(wid) ? ((OW.entrances[+wid.slice(1)] || {}).name || 'Verlies') : wid;
 function drawPlayers() {
-  ctx.drawImage(FRAME, 0, 0); parchment(6, 6, 308, 190);
+  screenBG();
+  const LW = PW > 400 ? 200 : 150;
   drawText(`Spieler (${allPlayers().length}${NET.maxPlayers ? '/' + NET.maxPlayers : ''})`, 10, 9, INKR);
   const nm = unreadMail();
-  button(168, 7, 98, 12, nm ? `Briefkasten (${nm})` : 'Briefkasten', () => openMailbox(), { color: nm ? COL.gold : null });
-  button(270, 7, 44, 12, 'Zurück', () => closeScreen());
+  button(PW - 152, 7, 98, 12, nm ? `Briefkasten (${nm})` : 'Briefkasten', () => openMailbox(), { color: nm ? COL.gold : null });
+  button(PW - 50, 7, 44, 12, 'Zurück', () => closeScreen());
   const L = allPlayers(), g = myGroup();
   if (!G.psel || !L.some(p => p.pid === G.psel)) G.psel = (L[1] || L[0]).pid;
   L.slice(0, 14).forEach((p, i) => {
     const y = 24 + i * 11, sel = G.psel === p.pid, grp = g && g.members.includes(p.pid);
-    if (sel || over(9, y - 1, 150, 11)) fillR(9, y - 1, 150, 11, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
+    if (sel || over(9, y - 1, LW, 11)) fillR(9, y - 1, LW, 11, sel ? 'rgba(140,100,40,0.35)' : 'rgba(140,100,40,0.18)');
     drawText(grp ? (g.leader === p.pid ? '★' : '•') : ' ', 11, y, '#206020', null);
     drawText(`${p.name}${p.me ? ' (ihr)' : ''}`.slice(0, 15), 19, y, p.me ? INKR : INK, null);
-    drawText(`St.${p.level}`, 112, y, INKL, null);
-    drawText(p.pid === 'L' ? 'Host' : '', 140, y, INKL, null);
-    hit(9, y - 1, 150, 11, () => { G.psel = p.pid; SFX.blip(); });
+    drawText(`St.${p.level}`, LW - 38, y, INKL, null);
+    drawText(p.pid === 'L' ? 'Host' : '', LW - 10, y, INKL, null);
+    hit(9, y - 1, LW, 11, () => { G.psel = p.pid; SFX.blip(); });
   });
-  fillR(162, 22, 1, 140, INKL);
+  fillR(LW + 12, 22, 1, 140, INKL);
   // Aktionen für den gewählten Spieler
-  const p = L.find(x => x.pid === G.psel), x0 = 168; let y = 24;
+  const p = L.find(x => x.pid === G.psel), x0 = LW + 18, bw = Math.min(180, PW - x0 - 12); let y = 24;
   drawText(p.name.slice(0, 22), x0, y, INKR, null); y += 9;
   drawText(`Stufe ${p.level} · ${WORLD_LABEL(p.wid)}`.slice(0, 24), x0, y, INKL, null); y += 14;
-  const B = (label, fn, o) => { button(x0, y, 140, 13, label, fn, o); y += 16; };
+  const B = (label, fn, o) => { button(x0, y, bw, 13, label, fn, o); y += 16; };
   if (p.me) {
     if (g) B('Gruppe verlassen', () => { NET.request('grp', { op: 'leave' }); toast('Ihr habt die Gruppe verlassen.', COL.grey); });
     else drawText('Wählt links einen Spieler.', x0, y, INKL, null);
@@ -9882,8 +9961,8 @@ function drawPlayers() {
     B('Brief schreiben', () => writeMailOverlay(REMOTES[p.pid] && REMOTES[p.pid].heroId));
   }
   // Gruppe
-  fillR(9, 168, 302, 1, INKL);
-  drawText(g ? `Gruppe: ${g.members.map(m => playerName(m) + (m === g.leader ? '★' : '')).join(', ')}`.slice(0, 50) : 'Keine Gruppe – ladet jemanden ein. In der Gruppe teilt ihr AP, Quests und Edelsteine.', 10, 172, g ? '#206020' : INKL, null);
+  fillR(9, 168, PW - 18, 1, INKL);
+  drawText(g ? `Gruppe: ${g.members.map(m => playerName(m) + (m === g.leader ? '★' : '')).join(', ')}`.slice(0, cplFor(PW - 20)) : 'Keine Gruppe – ladet jemanden ein. In der Gruppe teilt ihr AP, Quests und Edelsteine.', 10, 172, g ? '#206020' : INKL, null);
   if (NET.role === 'host') button(10, 182, 156, 12, `Max. Spieler: ${maxLabel(NET.maxPlayers || 0)}`, () => { const i = MAX_CHOICES.indexOf(NET.maxPlayers || 0); NET.maxPlayers = MAX_CHOICES[(i + 1) % MAX_CHOICES.length]; SFX.blip(); });
   else drawText(`Raum ${NET.room || ''}`, 10, 184, INKL, null);
 }
@@ -10100,6 +10179,334 @@ function savesMenu(back) {
   opts.push({ label: 'Spielstand importieren…', fn: () => pickSaveFile() });
   opts.push({ label: 'Zurück', fn: () => { if (back) back(); } });
   ask('Spielstände werden als Datei gesichert. Damit könnt ihr sie aufheben oder auf einem anderen Gerät (Handy, PC) weiterspielen.', opts, { title: 'Spielstände', cancel: opts.length - 1 });
+}
+
+// ============================================================
+//  Truhen: verschlossene Truhen, Truhenschlüssel und Dietriche,
+//  Truhen in der Oberwelt (bei Ruinen, Steinkreisen und in der Wildnis)
+// ============================================================
+Object.assign(ITEMS, {
+  truhenschluessel: { name: 'Truhenschlüssel', price: 80, desc: 'Öffnet eine verschlossene Truhe (bleibt im Schloss stecken)' },
+  dietrich: { name: 'Dietrich', price: 30, desc: 'Schloss knacken mit einer FF-Probe – bricht dabei leicht ab' }
+});
+Object.assign(ITEM_ICONS, {
+  truhenschluessel: ['............', '............', '..ggg.......', '.gG.gg......', '.g...g......', '.gg.Gg......', '..gggGggggg.', '.......g.g.g', '.......g...g', '............', '............', '............'],
+  dietrich: ['............', '...........S', '..........Ss', '.........Ss.', '........Ss..', '.......Ss...', '......Ss....', '.....Ss.....', '..WWWs......', '.WWWW.......', '.WWW........', '............']
+});
+const KEY_ITEMS = ['truhenschluessel', 'dietrich'];
+// gleichmäßige Pseudo-Zufallszahl 0..1 für eine Zelle (gleich bei allen Mitspielern)
+function cellHash(seed, x, y) {
+  let h = (Math.imul(seed | 0, 374761393) + Math.imul(x, 668265263) + Math.imul(y, 2246822519)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// Truhen eines Verlieses: ein Teil ist verschlossen (nicht die Boss- und Schlüsseltruhen)
+function lockDungeonChests(w) {
+  const s = (G.seed || 1) + w.id.length * 977 + (w.id.charCodeAt(1) || 0) * 31;
+  for (const k in w.chests) { const c = w.chests[k]; if (c.lock === undefined) c.lock = !c.boss && !c.key && cellHash(s, c.x, c.y) < 0.42; }
+}
+
+// ---------- Truhen in der Oberwelt ----------
+function placeOwChests(ow) {
+  const { W, H, g } = ow, R = mulberry32(ow.seed * 13 + 77);
+  ow.chests = {};
+  if (W < 200) return;
+  // erreichbare Felder (vom Starthafen aus)
+  const reach = new Uint8Array(W * H), gt = ow.towns[0].gate, q = [gt.x + gt.y * W]; reach[q[0]] = 1;
+  for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % W, y = (i / W) | 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k], j = nx + ny * W; if (nx < 0 || ny < 0 || nx >= W || ny >= H || reach[j] || !WALK_OW.has(g[ny][nx])) continue; reach[j] = 1; q.push(j); } }
+  const hj = ow.towns[0], hx = (hj.x0 + hj.x1) / 2, hy = (hj.y0 + hj.y1) / 2;
+  const ok = (x, y) => {
+    if (x < 4 || y < 4 || x >= W - 4 || y >= H - 4 || g[y][x] !== ' ' || ow.tmap[y * W + x]) return false;
+    let free = 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k]; if (reach[nx + ny * W]) free++; if (g[ny][nx] === ',' || g[ny][nx] === 'C' || g[ny][nx] === 'E') return false; }
+    if (free < 3) return false;
+    for (const k in ow.chests) { const c = ow.chests[k]; if (Math.abs(c.x - x) + Math.abs(c.y - y) < 14) return false; }
+    return true;
+  };
+  const add = (x, y, why) => {
+    const d = Math.hypot(x - hx, y - hy);
+    g[y][x] = 'C';
+    ow.chests[x + ',' + y] = { x, y, ow: true, why, tier: Math.min(5, 1 + Math.floor(d / 70)), lock: cellHash(ow.seed, x, y) < 0.55, open: false, lid: null };
+  };
+  // neben Ruinenmauern, Menhiren und toten Bäumen – und versteckt im Wald
+  const spots = { r: [], m: [], t: [], '%': [] };
+  for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) {
+    if (g[y][x] !== ' ') continue;
+    for (let k = 0; k < 4; k++) { const c = g[y + DY[k]][x + DX[k]]; if (spots[c]) { spots[c].push([x, y]); break; } }
+  }
+  const take = (list, n, why) => { for (let i = 0, t = 0; i < n && t < n * 40 && list.length; t++) { const [x, y] = list[Math.floor(R() * list.length)]; if (ok(x, y)) { add(x, y, why); i++; } } };
+  take(spots.r, 26, 'ruine'); take(spots.m, 14, 'steinkreis'); take(spots.t, 8, 'moor'); take(spots['%'], 26, 'wald');
+}
+// Truhenmodell (Kiste mit klappbarem Deckel), in Verliesen und der Oberwelt
+function chestModel(x, y, od) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(boxGeo(1.1, 0.6, 0.7, 0.8, 0.8), MAT.chest); base.position.y = 0.3; g.add(base);
+  const lidP = new THREE.Group(); lidP.position.set(0, 0.6, -0.35); g.add(lidP);
+  const lid = new THREE.Mesh(boxGeo(1.1, 0.22, 0.7, 0.8, 0.8), MAT.chest); lid.position.set(0, 0.11, 0.35); lidP.add(lid);
+  // Eisenbeschläge
+  for (const ox of [-0.42, 0.42]) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.63, 0.74), MAT.iron); band.position.set(ox, 0.31, 0); g.add(band); }
+  g.rotation.y = DIR_ROT[od]; g.position.set(cellX(x), 0, cellZ(y));
+  return { g, lidP };
+}
+function owChestMesh(group, world, x, y) {
+  const c = world.chests && world.chests[x + ',' + y]; if (!c) return;
+  let od = 2; for (let d = 0; d < 4; d++) if (world.walkable(x + DX[d], y + DY[d])) { od = d; break; }
+  const { g, lidP } = chestModel(x, y, od);
+  const fo = G.flags && G.flags.chests && G.flags.chests.over;
+  if (fo && fo[x + ',' + y]) c.open = true;
+  lidP.rotation.x = c.open ? -1.3 : 0; c.lid = lidP;
+  group.add(g);
+}
+
+// ---------- Öffnen ----------
+const chestKey = c => c.x + ',' + c.y;
+const wflag = (name, k) => { const f = G.flags[name]; return !!(f && f[world.id] && f[world.id][k]); };
+function chestUnlocked(c) { return !c.lock || wflag('unlocked', chestKey(c)); }
+function chestLabel(c) { return c.open ? 'Leere Truhe' : chestUnlocked(c) ? (c.ow ? 'Truhe' : 'Alte Truhe') : 'Verschlossene Truhe'; }
+function chestTarget(c) { return { kind: 'chest', chest: c, verb: c.open ? 'Ansehen' : chestUnlocked(c) ? 'Öffnen' : 'Aufschließen', label: chestLabel(c), col: !c.open && !chestUnlocked(c) ? COL.orange : undefined }; }
+// Truhe in Reichweite, auch wenn man fast davor (oder schon in ihrer Zelle) steht
+function nearChestTarget(maxD, cone) {
+  if (!world.chests) return null;
+  const vb = viewBearing(); let best = null, bd = maxD;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const c = world.chests[(G.px + i) + ',' + (G.py + j)]; if (!c) continue;
+    const d = Math.hypot(cellX(c.x) - P.x, cellZ(c.y) - P.z); if (d > bd) continue;
+    if (cone && d > 0.9 && Math.abs(angDiff(bearingTo(cellX(c.x), cellZ(c.y)), vb)) > cone) continue;
+    best = c; bd = d;
+  }
+  return best ? chestTarget(best) : null;
+}
+function lockpickChance() { return clamp(G.st.A.FF - 3 + Math.floor(G.pc.level / 3), 2, 18); }
+function breakChance() { return clamp(G.st.A.KK - 7, 1, 16); }
+function openChest(c) {
+  if (c.open) { flash('Die Truhe ist leer.'); return; }
+  const k = chestKey(c);
+  if (chestUnlocked(c)) { NET.request('chest', { wid: world.id, key: k }); return; }
+  const nk = G.items.truhenschluessel || 0, nd = G.items.dietrich || 0, jam = wflag('jam', k), lp = lockpickChance(), bc = breakChance();
+  const opts = [
+    { label: nk ? `Truhenschlüssel benutzen (habt ${nk})` : 'Truhenschlüssel benutzen (keiner da)', disabled: !nk, fn: () => { addItem('truhenschluessel', -1); unlockChest(c, 'Der Schlüssel dreht sich mit einem satten Klacken. Die Truhe springt auf!'); } },
+    { label: jam ? 'Dietrich (Schloss verklemmt)' : nd ? `Dietrich ansetzen (FF-Probe ${lp}, habt ${nd})` : 'Dietrich ansetzen (keiner da)', disabled: !nd || jam, fn: () => {
+      const r = W(20);
+      if (r <= lp) { unlockChest(c, `FF-Probe: ${r} ≤ ${lp}. Ein leises Klicken – das Schloss gibt nach!`); return; }
+      const broke = Math.random() < 0.55; if (broke) addItem('dietrich', -1);
+      SFX.bump(); say(`FF-Probe: ${r} > ${lp}. ${broke ? 'Knack! Der Dietrich bricht im Schloss ab.' : 'Das Schloss widersteht. Der Dietrich ist noch ganz.'}`, { title: 'Verschlossene Truhe', onClose: () => openChest(c) });
+    } }
+  ];
+  if (!jam) opts.push({ label: `Aufbrechen (KK-Probe ${bc}, nur ein Versuch)`, fn: () => {
+    const r = W(20);
+    if (r <= bc) { unlockChest(c, `KK-Probe: ${r} ≤ ${bc}. Mit einem Krachen reißt das Schloss aus dem Holz!`); return; }
+    setWorldFlag('jam', world.id, k); NET.request('flag', { name: 'jam', wid: world.id, key: k });
+    const d = roll(1, 3); G.pc.le = Math.max(1, G.pc.le - d); SFX.hurt();
+    say(`KK-Probe: ${r} > ${bc}. Das Schloss verbiegt sich und klemmt (${d} SP). Jetzt hilft nur noch ein Truhenschlüssel.`, { title: 'Verschlossene Truhe' });
+  } });
+  opts.push({ label: 'Lassen', fn: () => { } });
+  ask(`Eine schwere Truhe mit Eisenbeschlägen – fest verschlossen.${jam ? ' Das Schloss ist verklemmt.' : ''}\n\nTruhenschlüssel und Dietriche gibt es beim Krämer und bei Wanderhändlern. Manchmal tragen auch Banditen und Schmuggler welche bei sich.`, opts, { title: 'Verschlossene Truhe', cancel: opts.length - 1 });
+}
+function unlockChest(c, msg) {
+  const k = chestKey(c);
+  setWorldFlag('unlocked', world.id, k); NET.request('flag', { name: 'unlocked', wid: world.id, key: k });
+  NET.request('chest', { wid: world.id, key: k });
+  SFX.door(); flash(msg, 3);
+}
+// Beute: verschlossene Truhen sind reicher; Schlüssel und Dietriche findet man auch
+function chestExtra(w, ch, X, Z) {
+  if (Math.random() < (ch.lock ? 0.18 : 0.3)) spawnDrop(w.id, X - 0.4, Z - 0.5, { key: 'truhenschluessel' });
+  if (Math.random() < 0.22) spawnDrop(w.id, X + 0.45, Z + 0.5, { key: 'dietrich' });
+}
+// Monster tragen manchmal Schlüssel oder Dietriche
+const KEY_CARRIERS = new Set(['bandit', 'goblin', 'ork', 'skelett', 'kultist', 'schmuggler', 'dieb', 'raeuber']);
+function keyDrop(a, pos) {
+  const p = a.boss ? 0.5 : KEY_CARRIERS.has(a.kind) ? 0.07 : 0.015;
+  if (Math.random() < p) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { key: Math.random() < 0.6 ? 'truhenschluessel' : 'dietrich' }); }
+}
+function keysLine() {
+  const k = G.items.truhenschluessel || 0, d = G.items.dietrich || 0;
+  return k || d ? `Schlüssel: ${[k ? `${k} Truhenschlüssel` : '', d ? `${d} Dietrich${d > 1 ? 'e' : ''}` : ''].filter(Boolean).join(', ')}` : '';
+}
+// Kaufen beim Krämer und Wanderhändler
+function keyShopOptions(back, mul = 1) {
+  return KEY_ITEMS.map(k => {
+    const pr = Math.round(rabattPrice(ITEMS[k].price) * mul);
+    return { label: `${ITEMS[k].name} (${fmtMoney(pr)}) – habt ${G.items[k] || 0}`, fn: () => { if (pay(pr)) { addItem(k); flash(`${ITEMS[k].name} gekauft.`); } back(); } };
+  });
+}
+function gearMenu(title, back, mul = 1) {
+  const again = () => gearMenu(title, back, mul);
+  const opts = toolOptions(again).concat(keyShopOptions(again, mul)).concat([{ label: 'Zurück', fn: back }]);
+  ask(`Werkzeug und Schlüssel. Ihr habt ${fmtMoney(G.money)}.`, opts, { title, cancel: opts.length - 1 });
+}
+
+// ============================================================
+//  Karte: eigene Markierungen (auch im Kompass) und käufliche
+//  Kartenabschnitte beim Krämer und bei Wanderhändlern
+// ============================================================
+const MARK_COLS = ['#ff3030', '#2f8fff', '#20c040', '#ffd020', '#c040ff', '#ff8020'];
+const MARK_MAX = 6;
+// Markierungen gehören dem Helden, je Welt (Seed) eigene
+function myMarks() {
+  if (!G.pc || !OW) return [];
+  G.pc.marks = G.pc.marks || {};
+  return (G.pc.marks[OW.seed] = G.pc.marks[OW.seed] || []);
+}
+function freeMarkCol() { const used = myMarks().map(m => m.c); return MARK_COLS.findIndex((c, i) => !used.includes(i)); }
+// Tippen auf die Karte: im Markier-Modus setzen/entfernen, sonst dorthin schauen
+function mapTap(cx, cy, sc) {
+  if (!G.markMode) { G.mapFollow = false; G.mapC = { x: cx, y: cy, seed: OW.seed }; return; }
+  const M = myMarks(), near = M.findIndex(m => Math.hypot(m.x - cx, m.y - cy) < Math.max(2.5, 6 / sc));
+  if (near >= 0) { M.splice(near, 1); SFX.blip(); return; }
+  if (M.length >= MARK_MAX) { toast(`Höchstens ${MARK_MAX} Markierungen – tippt eine an, um sie zu entfernen.`, COL.orange, 3); return; }
+  const c = freeMarkCol();
+  M.push({ x: Math.round(cx * 10) / 10, y: Math.round(cy * 10) / 10, c, t: Date.now() });
+  G.markSel = M.length - 1; SFX.select();
+}
+function markWorld(m) { return { x: m.x * CELL, z: m.y * CELL }; }
+function markDist(m) { const p = markWorld(m); return Math.hypot(p.x - P.x, p.z - P.z); }
+// aktive Markierung: die zuletzt gewählte (sonst die neueste)
+function activeMark() { const M = myMarks(); if (!M.length) return null; return M[clamp(G.markSel ?? M.length - 1, 0, M.length - 1)]; }
+function drawMapMarks(toX, toY) {
+  const act = activeMark();
+  for (const m of myMarks()) {
+    const x = Math.round(toX(m.x)), y = Math.round(toY(m.y)), col = MARK_COLS[m.c];
+    // Stecknadel
+    fillR(x - 3, y - 9, 7, 6, '#000'); fillR(x - 2, y - 8, 5, 4, col); fillR(x, y - 4, 1, 4, '#000');
+    if (m === act) { fillR(x - 4, y - 10, 9, 1, '#000'); }
+  }
+}
+// Liste der Markierungen in der Kartenlegende
+function drawMarkList(lx, y, w) {
+  const M = myMarks(); if (!M.length) return y;
+  drawText('Markierungen', lx, y, INKR, null); y += 9;
+  M.forEach((m, i) => {
+    const d = Math.round(markDist(m)), act = activeMark() === m;
+    if (act) fillR(lx - 1, y - 1, w, 9, 'rgba(140,100,40,0.3)');
+    fillR(lx, y, 7, 7, '#000'); fillR(lx + 1, y + 1, 5, 5, MARK_COLS[m.c]);
+    drawText(`${d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m'}`, lx + 11, y, INK, null);
+    hit(lx - 1, y - 1, w - 16, 9, () => { G.markSel = i; G.mapFollow = false; G.mapC = { x: m.x, y: m.y, seed: OW.seed }; SFX.blip(); });
+    button(lx + w - 14, y - 1, 12, 9, 'x', () => { M.splice(i, 1); if (G.markSel >= M.length) G.markSel = M.length - 1; SFX.blip(); });
+    y += 10;
+  });
+  return y;
+}
+// Kompass: alle Markierungen in ihrer Farbe, die aktive auch am Rand und mit Entfernung
+function drawCompassMarks(cx, w, y, range, vb) {
+  if (!world || world.kind !== 'over') return;
+  const act = activeMark();
+  for (const m of myMarks()) {
+    const p = markWorld(m), a = angDiff(bearingTo(p.x, p.z), vb), isA = m === act;
+    if (Math.abs(a) > range && !isA) continue;
+    const cl = clamp(a, -range, range), x = Math.round(cx + cl / range * (w / 2 - 6));
+    drawTextC(Math.abs(a) > range ? (a < 0 ? '◄' : '►') : '◆', x, y + 2, MARK_COLS[m.c], '#000');
+  }
+  if (act) {
+    // Entfernung rechts neben dem Kompass (darunter steht oft der Ortsname)
+    const d = Math.round(markDist(act)), t = `◆${d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + 'km' : d + 'm'}`, tx = Math.round(cx + w / 2 + 2);
+    fillR(tx, y, textW(t) + 5, 10, 'rgba(10,6,4,0.62)');
+    drawText(t, tx + 3, y + 2, MARK_COLS[act.c], '#000');
+  }
+}
+// angekommen? Dann verschwindet die Markierung
+function checkMarks() {
+  if (!world || world.kind !== 'over' || !G.pc) return;
+  const M = myMarks();
+  for (let i = M.length - 1; i >= 0; i--) if (markDist(M[i]) < 4) { M.splice(i, 1); toast('Markierung erreicht.', COL.cyan, 2.5); SFX.select(); }
+}
+
+// ---------- Kartenabschnitte ----------
+const MAP_SX = 4, MAP_SY = 4;
+let MAP_SECTIONS = null;
+function mapSections() {
+  if (MAP_SECTIONS && MAP_SECTIONS.seed === OW.seed) return MAP_SECTIONS.list;
+  const list = [], sw = Math.ceil(OW.W / MAP_SX), shh = Math.ceil(OW.H / MAP_SY), hj = OW.towns[0];
+  const hs = { x: Math.floor(hj.cx / sw), y: Math.floor(hj.cy / shh) };
+  for (let j = 0; j < MAP_SY; j++) for (let i = 0; i < MAP_SX; i++) {
+    const x0 = i * sw, y0 = j * shh, x1 = Math.min(OW.W, x0 + sw) - 1, y1 = Math.min(OW.H, y0 + shh) - 1, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    // vorherrschende Landschaft
+    const cnt = new Array(9).fill(0);
+    for (let y = y0; y <= y1; y += 4) for (let x = x0; x <= x1; x += 4) if (OW.g[y][x] !== '~') cnt[OW.bio[y * OW.W + x]]++;
+    const land = cnt.reduce((a, b) => a + b, 0);
+    // gewöhnliche Wiese nur, wenn nichts anderes die Gegend prägt
+    let b = 0, bm = 0; for (let k = 1; k < 9; k++) if (cnt[k] > bm) { bm = cnt[k]; b = k; }
+    if (bm < land * 0.2) b = 0;
+    // nächste Stadt
+    let town = null, td = 1e9; for (const t of OW.towns) { const d = Math.hypot(t.cx - mx, t.cy - my); if (d < td) { td = d; town = t; } }
+    const word = ['Wiesen', 'Blumenwiesen', 'Heide', 'Schneefelder', 'Steppe', 'Wälder', 'Moore', 'Berge', 'Herbstwälder'][b];
+    list.push({ i: list.length, sx: i, sy: j, x0, y0, x1, y1, town, ring: Math.max(Math.abs(i - hs.x), Math.abs(j - hs.y)), sea: land < 20, name: `${word} um ${town ? town.name : '?'}`, dir: compassWord(mx - OW.W / 2, my - OW.H / 2) });
+  }
+  // gleiche Namen unterscheiden
+  for (const s of list) if (list.some(o => o !== s && o.name === s.name)) s.name += ` (${s.dir})`;
+  MAP_SECTIONS = { seed: OW.seed, list };
+  return list;
+}
+function sectionAt(x, y) { return mapSections().find(s => x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1); }
+function sectionKnown(s) { const ex = overExplored(); let n = 0, k = 0; for (let y = s.y0; y <= s.y1; y += 3) for (let x = s.x0; x <= s.x1; x += 3) { k++; n += ex[y * OW.W + x]; } return k ? n / k : 1; }
+// teuer – je weiter weg von Hjaldorf, desto teurer; schon Erkundetes wird abgezogen
+function sectionPrice(s, mul = 1) { return Math.round((1500 + 500 * s.ring) * tierMul() * Math.max(0.3, 1 - sectionKnown(s)) * mul * (1 - (G.st ? G.st.rabatt : 0) / 100)); }
+function buySection(s, price) {
+  if (!pay(price)) return false;
+  const ex = overExplored();
+  for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) ex[y * OW.W + x] = 1;
+  SFX.select(); toast(`Karte: ${s.name}`, COL.gold, 4);
+  return true;
+}
+// Krämer: die Abschnitte rund um die eigene Stadt
+function mapShopMenu(title, near, back, mul = 1) {
+  const list = mapSections().filter(s => !s.sea && sectionKnown(s) < 0.97);
+  const cx = near ? near.x : G.px, cy = near ? near.y : G.py, here = sectionAt(cx, cy);
+  const cand = list.filter(s => !here || Math.max(Math.abs(s.sx - here.sx), Math.abs(s.sy - here.sy)) <= 1).sort((a, b) => (a === here ? -1 : b === here ? 1 : 0) || a.ring - b.ring).slice(0, 8);
+  if (!cand.length) { say('»Die Gegend hier kennt ihr schon besser als ich. Mehr Karten habe ich nicht.«', { title, onClose: back }); return; }
+  ask(`Sorgfältig gezeichnete Karten auf Pergament – teuer, aber genau. Ein Abschnitt zeigt Wege, Orte und Verliese einer ganzen Gegend.\nIhr habt ${fmtMoney(G.money)}.`,
+    cand.map(s => { const pr = sectionPrice(s, mul), k = Math.round(sectionKnown(s) * 100); return { label: `${s.name}${s === here ? ' (hier)' : ''} – ${fmtMoney(pr)}${k > 4 ? ` (${k}% bekannt)` : ''}`, fn: () => { if (buySection(s, pr)) say(`Ihr rollt die Karte aus: ${s.name}. Ein Blick auf eure Karte (M) zeigt jetzt die ganze Gegend.`, { title, onClose: back }); else back(); } }; })
+      .concat([{ label: 'Zurück', fn: back }]), { title: `${title}: Karten`, cancel: cand.length });
+}
+
+// ============================================================
+//  Bewusstlose Auftraggeber: Wer einen Questgeber niederschlägt,
+//  tötet ihn nicht – er kommt später wieder zu sich. Bis dahin
+//  nehmen andere Auftraggeber seine erledigten Aufträge an.
+// ============================================================
+function knockOut(a, until) {
+  a.ko = true; a.koUntil = until; a.dead = Math.max(a.dead || 0, 0.001); a.flee = 0; a.walking = false; a.foeA = null; a.path = null;
+  if (a.qg) {
+    G.flags.ko = G.flags.ko || {}; G.flags.ko[a.qg] = until;
+    if (isHost() && typeof NET !== 'undefined' && NET.role === 'host') NET.broadcast({ t: 'ko', key: a.qg, until });
+  }
+}
+function wakeUp(a) {
+  a.ko = false; a.dead = 0; a.le = a.leMax; a.hostileTo = {}; a.hostile = false; a.flee = 0; a.corpse = false; a.respawnAt = 0;
+  a.sp.visible = true; a.sp.material.rotation = 0; a.sp.material.opacity = 1; a.sp.material.color.setScalar(1); a.sp.position.y = 0;
+  if (a.qg && G.flags.ko) { delete G.flags.ko[a.qg]; if (NET.role === 'host') NET.broadcast({ t: 'ko', key: a.qg, until: 0 }); }
+  if (a.wid === world.id && Math.hypot(a.x - P.x, a.z - P.z) < 30) clog(`${a.name} kommt stöhnend wieder zu sich.`, COL.grey);
+}
+// Ist ein Auftraggeber gerade nicht ansprechbar?
+function giverDown(key) {
+  const until = G.flags.ko && G.flags.ko[key];
+  if (until && until > G.time) return true;
+  return ACTORS.some(a => a.qg === key && a.dead && !a.removed);
+}
+function koWakeText(a) {
+  const left = Math.max(1, Math.round(((a.koUntil || (G.flags.ko && G.flags.ko[a.qg]) || G.time) - G.time)));
+  const real = realClock() ? left : left * 1.5 / 60;   // Spielminuten → echte Minuten
+  return real >= 60 ? 'Das wird noch Stunden dauern.' : real > 8 ? `Er wird wohl in ${Math.round(real)} Minuten wieder zu sich kommen.` : 'Lange kann es nicht mehr dauern.';
+}
+// Blickziel: Bewusstlose kann man ansehen
+function koTarget() {
+  const vb = viewBearing(); let best = null, bd = 3.2;
+  for (const a of ACTORS) {
+    if (!a.ko || a.wid !== world.id) continue;
+    const d = Math.hypot(a.x - P.x, a.z - P.z); if (d > bd) continue;
+    if (d > 1.2 && Math.abs(angDiff(bearingTo(a.x, a.z), vb)) > 0.6) continue;
+    best = a; bd = d;
+  }
+  return best ? { kind: 'ko', npc: best, verb: 'Ansehen', label: `${best.title || best.name} (bewusstlos)`, col: COL.grey } : null;
+}
+function koLook(a) {
+  const g = GIVERS[a.qg], mine = activeQuests().filter(id => QDEFS[id].giver === a.qg && questComplete(id));
+  const others = Object.keys(GIVERS).filter(k => k !== a.qg && GIVERS[k].town === (g && g.town) && !giverDown(k)).map(k => GIVERS[k].short || GIVERS[k].name);
+  say(`${a.title || a.name} liegt bewusstlos am Boden und atmet flach. ${koWakeText(a)}${mine.length ? `\n\nErledigte Aufträge (${mine.map(id => QDEFS[id].title).join(', ')}) nimmt solange jeder andere Auftraggeber entgegen${others.length ? ` – hier im Ort etwa ${others.slice(0, 2).join(' oder ')}` : ''}.` : ''}`, { title: a.title || a.name });
+}
+// Auftraggeber übernehmen erledigte Aufträge bewusstloser Kollegen
+function orphanTurnIns(key, back) {
+  return activeQuests().filter(id => { const q = QDEFS[id]; return q.giver !== key && questComplete(id) && giverDown(q.giver); })
+    .map(id => { const q = QDEFS[id], g = GIVERS[q.giver]; return { label: `? ${q.title} – für ${g.short || g.name} abgeben`, fn: () => turnIn(id, back) }; });
 }
 
 </script>

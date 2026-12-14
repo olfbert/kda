@@ -13,6 +13,11 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Handel zwischen Spielern: Gegenstand gegen Gegenstand, Gold oder Beutel-Inhalt – oder einfach verschenken; beide müssen annehmen
 - Briefkasten: Briefe mit Geld oder Gegenstand an andere Spieler, auch wenn sie gerade nicht da sind (der Host bewahrt sie auf)
 - Erze abbauen (mit Spitzhacke, Kupfer bis Mithril), Bäume fällen (mit Axt), Kräuter und Nester sammeln – alles bringt Erfahrung; beim Schmied bzw. Krämer verkaufen
+- Truhen in Verliesen und in der Wildnis (bei Ruinen, Steinkreisen, im Wald und Moor) – manche verschlossen: Truhenschlüssel, Dietrich (FF-Probe) oder Aufbrechen (KK-Probe); Schlüssel und Dietriche beim Krämer, bei Wanderhändlern und als Beute
+- Eigene Markierungen auf der Karte (bis zu 6 Farben), im Kompass mit Entfernung; teure Kartenabschnitte beim Krämer und bei Wanderhändlern
+- Söldner schlendern in 2–3 m Abstand um euch herum
+- Niedergeschlagene Auftraggeber sind nur bewusstlos und stehen später wieder auf; erledigte Aufträge nimmt solange ein anderer Auftraggeber an
+- Inventar, Held, Karte, Quests und Spielerliste füllen den ganzen Bildschirm (auch quer am Handy)
 - Spielstände als Datei exportieren und importieren (Titelbild → Spielstände, oder Menü) – zum Sichern oder Weiterspielen auf einem anderen Gerät
 - Lieferaufträge beim Krämer: Waren in andere Städte bringen, Lohn und Erfahrung am Ziel
 - Gesammelte Pilze und Einbeeren über die Schnellleiste essen (heilt etwas LE)
