@@ -2981,7 +2981,7 @@ function genDungeon(seed, tier) {
 //  × Präfix (»Scharfes«) × Suffix (»des Affen«) + 36 Klassen-Unikate
 // ============================================================
 
-const RARITY = ['Gewöhnlich', 'Magisch', 'Selten', 'Einzigartig'];
+const RARITY = ['Gewöhnlich', 'Magisch', 'Selten', 'Einzigartig'];   // 4 Astral, 5 Runenwort (siehe 32_unikate, 40_runen)
 const RARITY_COL = ['#e8e8e8', '#7890ff', '#f8f060', '#e0a040'];
 const SLOTS = ['waffe', 'ruestung', 'helm', 'schild', 'handschuhe', 'stiefel', 'umhang', 'ring', 'amulett'];
 const SLOT_NAME = { waffe: 'Waffe', ruestung: 'Rüstung', helm: 'Kopf', schild: 'Nebenhand', handschuhe: 'Hände', stiefel: 'Füße', umhang: 'Umhang', ring: 'Ring', amulett: 'Amulett' };
@@ -3317,15 +3317,16 @@ function rollItem(ilvl, o = {}) {
   } else if (rar === 2) {
     it.name = pick(RARE_A, R) + pick(RARE_B, R);
   }
+  rollSockets(it, R);
   return it;
 }
-function modSum(items, k) { let s = 0; for (const it of items) if (it) for (const m of it.mods) if (m.k === k) s += m.v; return s; }
+function modSum(items, k) { let s = 0; for (const it of items) if (it) { for (const m of it.mods) if (m.k === k) s += m.v; if (it.smods) for (const m of it.smods) if (m.k === k) s += m.v; } return s; }
 const itemRS = it => it.rs ?? (BASES[it.base].rs || 0);
 const itemPA = it => it.pa ?? (BASES[it.base].pa || 0);
 function itemValue(it) {
   const b = BASES[it.base];
-  let v = b.val * (1 + (it.t ?? 2) * 0.8) * (1 + (it.ilvl || 1) * 0.06) * [1, 2.2, 4, 7, 16][it.rarity];
-  v += it.mods.length * 15;
+  let v = b.val * (1 + (it.t ?? 2) * 0.8) * (1 + (it.ilvl || 1) * 0.06) * [1, 2.2, 4, 7, 16, 6][it.rarity];
+  v += it.mods.length * 15 + (it.sockets || 0) * 25 + (it.socks || []).reduce((a, k) => a + (ITEMS[k] ? ITEMS[k].price * 0.6 : 0), 0);
   return Math.round(v);
 }
 function itemLines(it) {
@@ -3343,6 +3344,7 @@ function itemLines(it) {
   if (b.off === 'koecher') L.push({ t: 'Nur mit Bogen/Armbrust', col: COL.grey });
   if (b.off === 'foliant') L.push({ t: 'Zauberbuch – nicht mit Bogen', col: COL.grey });
   for (const m of it.mods) L.push({ t: MODS[m.k] ? MODS[m.k].label(m.v) : m.k, col: m.k.startsWith('sp_') ? '#f0a040' : '#7890ff' });
+  if (it.sockets) L.push(...sockLines(it));
   if (it.req > 1) L.push({ t: `Benötigt Stufe ${it.req}`, col: G.pc && G.pc.level < it.req ? COL.red : COL.grey });
   L.push({ t: `Wert: ${fmtMoney(itemValue(it))}`, col: COL.gold });
   return L;
@@ -4079,6 +4081,7 @@ function smithMenu(b) {
   ask('Der Schmied wischt sich den Ruß von der Stirn: »Waffen, Rüstungen – oder habt ihr Erz und Holz? Dann schmiede ich euch etwas Eigenes.«', [
     { label: 'Waffen und Rüstungen ansehen', fn: () => { G.interior = null; openTrade(b.name, getStock(b, 'schmiede'), 'Waffen und Rüstungen'); } },
     { label: 'Schmieden lassen (aus Erz und Holz)', fn: () => forgeMenu(b) },
+    { label: 'Edelsteine und Runen (Sockel bohren, herauslösen, veredeln)…', fn: () => jewelMenu(b) },
     ...toolOptions(() => smithMenu(b)),
     { label: `Erze verkaufen (${fmtMoney(ores)})`, fn: () => { const v = sellMats(true); say(v ? `Der Schmied wiegt das Erz und zahlt ${fmtMoney(v)}.` : 'Ihr habt kein Erz dabei. (Erzadern findet ihr an Felsen, im Gebirge besonders viele – mit einer Spitzhacke.)', { title: b.name }); if (v) SFX.coin(); smithMenu(b); } },
     { label: 'Verlassen', fn: leaveBuilding }], { title: b.name });
@@ -5044,7 +5047,7 @@ function dropLoot(a) {
   if (Math.random() < (a.boss ? 1 : 0.12)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { potion: Math.random() < 0.7 ? 'heiltrank' : 'zaubertrank' }); }
   // Zauberrollen: selten, bei Bossen öfter; höhere Zauber nur in höheren Welten
   if (Math.random() < (a.boss ? 0.35 : 0.025)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, scrollItem()); }
-  keyDrop(a, pos); torchDrop(a, pos);
+  keyDrop(a, pos); torchDrop(a, pos); stoneDrop(a, pos);
   bossExtraLoot(a, pos);
 }
 function scrollItem() { const k = scrollFor((G.flags && G.flags.tier) || 1); return { scroll: k, name: `Zauberrolle: ${SPELLS[k].name}`, rarity: SPELLS[k].tier >= 2 ? 2 : 1 }; }
@@ -5083,6 +5086,7 @@ function receiveItem(item) {
   if (item.potion) { addItem(item.potion); SFX.coin(); toast(`${ITEMS[item.potion].name} aufgehoben`, COL.green, 2); NET.fx({ k: 'pick', name: ITEMS[item.potion].name, col: COL.green }); return true; }
   if (item.scroll) { SFX.magic(); NET.fx({ k: 'pick', name: item.name, col: COL.cyan }); readScroll(item.scroll); return true; }
   if (item.letter) { SFX.select(); readLetter(); return true; }
+  if (item.key === 'runenschrift') { readRuneScript(); NET.fx({ k: 'pick', name: 'Runenschrift', col: COL.gold }); return true; }
   if (item.key) { addItem(item.key); SFX.chest(); toast(`${ITEMS[item.key].name} gefunden!`, COL.gold, 3); NET.fx({ k: 'pick', name: ITEMS[item.key].name, col: COL.gold }); return true; }
   if (!addToInventory(item)) { flash('Das Gepäck ist voll!'); return false; }
   SFX.select(); toast(`${item.name}`, RARITY_COL[item.rarity], 3);
@@ -7697,6 +7701,7 @@ function slotBox(x, y, it, selected, onClick, hoverFn, slot) {
     if (it.rarity) { ctx.strokeStyle = RARITY_COL[it.rarity]; ctx.strokeRect(x + 1.5, y + 1.5, 17, 17); }
     ctx.drawImage(itemIcon(it), x + 4, y + 4);
     if (G.pc && it.req > G.pc.level) fillR(x + 15, y + 2, 3, 3, COL.red);
+    drawSockDots(it, x, y);
   } else if (slot) { ctx.globalAlpha = 0.22; ctx.drawImage(iconCanvas(SLOT_ICON[slot]), x + 4, y + 4); ctx.globalAlpha = 1; }
   hit(x, y, 20, 20, onClick);
   if (hov && hoverFn) hoverFn(x, y);
@@ -7780,6 +7785,7 @@ function drawInventory() {
     const tl = toolsLine();
     drawText(`Werkzeug: ${tl || 'keins (Axt, Spitzhacke beim Schmied)'}`, IX, 180, tl ? COL.cyan : COL.dgrey);
     const kl = keysLine(); if (kl) drawText(kl, IX, 171, COL.gold);
+    const sn = stoneCount(); if (sn) { drawText(`Edelsteine und Runen: ${sn}`, IX, 162, '#a8c8ff'); button(IX + textW(`Edelsteine und Runen: ${sn}`) + 6, 160, 40, 10, 'Liste', () => stonesList()); }
   } else if (!show) drawText('Fahre über einen Gegenstand oder tippe ihn an.', IX, IY + 4, COL.dgrey);
   if (sel && sel.it) {
     const it = sel.it, bx = PW - 98; let by = IY + 4;
@@ -7795,6 +7801,7 @@ function drawInventory() {
       else if (trade) b(`Verkaufen ${fmtMoney(sellPrice(it))}`, () => { pc.inv.splice(pc.inv.indexOf(it), 1); G.money += sellPrice(it); trade.stock.push(it); SFX.coin(); G.sel = null; });
       else b('Wegwerfen', () => { pc.inv.splice(pc.inv.indexOf(it), 1); NET.request('dropItem', { wid: world.id, x: P.x + fwdVec()[0] * 1.2, z: P.z + fwdVec()[1] * 1.2, item: it }); G.sel = null; SFX.blip(); });
     } else if (sel.eq) b('Ablegen', () => { unequip(sel.eq); G.sel = null; });
+    if ((sel.inv || sel.eq) && it.sockets && (it.socks || []).length < it.sockets) b(`Sockeln (${it.sockets - (it.socks || []).length} frei)`, () => socketMenu(it, () => { }));
     else if (sel.shop && trade && trade.storage !== undefined) b('Herausnehmen', () => storageTake(it));
     else if (sel.shop) {
       const price = buyPrice(it);
@@ -8488,7 +8495,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -10509,6 +10516,10 @@ function chestExtra(w, ch, X, Z) {
   if (Math.random() < (ch.lock ? 0.18 : 0.3)) spawnDrop(w.id, X - 0.4, Z - 0.5, { key: 'truhenschluessel' });
   if (Math.random() < 0.22) spawnDrop(w.id, X + 0.45, Z + 0.5, { key: 'dietrich' });
   if (Math.random() < 0.3) spawnDrop(w.id, X, Z - 0.7, { key: 'fackel' });
+  const lv = (w.tier || 1) * 4 + (G.pc ? G.pc.level : 1) + (w.kind === 'unter' ? 8 : 0);
+  if (Math.random() < (ch.lock ? 0.35 : 0.22)) spawnDrop(w.id, X + 0.6, Z - 0.3, { key: randomGem(lv) });
+  if (Math.random() < (ch.lock ? 0.16 : 0.08)) spawnDrop(w.id, X - 0.6, Z + 0.3, { key: randomRune(lv) });
+  if (Math.random() < (ch.boss ? 0.5 : 0.08)) spawnDrop(w.id, X + 0.2, Z + 0.7, { key: 'runenschrift' });
 }
 // Monster tragen manchmal Schlüssel oder Dietriche
 const KEY_CARRIERS = new Set(['bandit', 'goblin', 'ork', 'skelett', 'kultist', 'schmuggler', 'dieb', 'raeuber']);
@@ -12078,7 +12089,7 @@ function finishQuarry(t) {
 //  Mehr Unikate (auch tiefe aus der Unterwelt) und astrale
 //  Gegenstände – weit stärker als jedes Unikat.
 // ============================================================
-RARITY.push('Astral'); RARITY_COL.push('#7ff8ff');
+RARITY.push('Astral', 'Runenwort'); RARITY_COL.push('#7ff8ff', '#f0d080');
 Object.assign(UNIQUES, {
   // Krieger
   morgenroete: { cls: 'Krieger', name: 'Morgenröte', base: 'saebel', t: 5, mods: [['dmgp', 35], ['fire', 5], ['krit', 8]] },
@@ -12135,6 +12146,7 @@ function makeAstral(key, ilvl = 40) {
   if (u.dmg) it.dmg = u.dmg.slice();
   if (it.rs !== undefined) it.rs += 2;
   it.req = 1;
+  if (SOCK_MAX[it.slot]) { it.sockets = 1; it.socks = []; it.smods = []; }   // astrale Stücke haben einen Sockel
   return it;
 }
 function rollAstral(fit) {
@@ -13125,7 +13137,7 @@ function klangAmbience(dt) {
     if (night && !town && due('eule', 25, 60)) { const p = rnd(-0.8, 0.8); aTone(392, 0.45, 'sine', 0.035, -25, 0, p, false, 4); aTone(370, 0.7, 'sine', 0.03, -40, 0.65, p, false, 4); }
     if (night && !town && due('wolf', 70, 160)) { const p = rnd(-1, 1); aTone(330, 2.6, 'sine', 0.022, 230, 0, p, false, 9); aTone(495, 1.2, 'sine', 0.012, -90, 2.3, p, false, 7); }
     // Hammer am Amboss, wenn eine Schmiede in der Nähe ist
-    if (day && town && due('amboss', 0.9, 1.6)) { const s = OW.buildings.find(bb => bb.cfg && bb.cfg.type === 'schmied' && Math.hypot(bb.door.wx - P.x, bb.door.wz - P.z) < 22); if (s) { const d = Math.hypot(s.door.wx - P.x, s.door.wz - P.z), v = 0.05 * (1 - d / 22); aTone(1760, 0.25, 'triangle', v, 0, 0, 0); aTone(2630, 0.18, 'sine', v * 0.6, 0, 0, 0); } }
+    if (day && town && due('amboss', 0.9, 1.6)) { const s = OW.buildings.find(bb => bb.cfg && bb.cfg.type === 'schmiede' && Math.hypot(bb.door.wx - P.x, bb.door.wz - P.z) < 22); if (s) { const d = Math.hypot(s.door.wx - P.x, s.door.wz - P.z), v = 0.05 * (1 - d / 22); aTone(1760, 0.25, 'triangle', v, 0, 0, 0); aTone(2630, 0.18, 'sine', v * 0.6, 0, 0, 0); } }
   } else {
     // Tropfen mit Hall; in der Unterwelt je nach Landschaft
     if (due('tropfen', w.kind === 'unter' && b === 3 ? 0.4 : 0.9, 3.2)) aTone(rnd(900, 2300), 0.13, 'sine', rnd(0.02, 0.05), -rnd(100, 400), 0, rnd(-1, 1), true);
@@ -13422,6 +13434,232 @@ function drawWeatherIcon(x, y) {
   fillR(x + 1, y + 1, 5, 2, '#a8acb8'); fillR(x, y + 2, 7, 2, '#a8acb8'); fillR(x + 2, y, 3, 1, '#a8acb8');
   if (t === 'regen' || t === 'gewitter') { fillR(x + 1, y + 5, 1, 2, '#6a9cff'); fillR(x + 3, y + 5, 1, 1, '#6a9cff'); fillR(x + 5, y + 5, 1, 2, '#6a9cff'); }
   if (t === 'gewitter') { fillR(x + 3, y + 4, 1, 2, '#ffe060'); fillR(x + 4, y + 5, 1, 2, '#ffe060'); }
+}
+
+// ============================================================
+//  Sockel, Edelsteine und Runen
+//  · Waffen und Rüstungsteile können Sockel haben (gefunden oder beim
+//    Schmied gebohrt). Hinein kommen Edelsteine (drei Güten) oder Runen.
+//  · Edelsteine und Runen wirken in Waffen anders als in Rüstungen.
+//  · Bestimmte Runen in der richtigen Reihenfolge in einem gewöhnlichen
+//    oder magischen Gegenstand mit genau passender Sockelzahl ergeben
+//    ein Runenwort mit starken Zusatzkräften.
+//  · Einsetzen geht überall (Gepäck), Herausnehmen, Sockel bohren und
+//    Edelsteine veredeln beim Schmied.
+// ============================================================
+const SGEMS = {
+  rubin: { n: 'Rubin', c: 'r', w: ['fire', [3, 6, 10]], a: ['le', [10, 20, 32]] },
+  saphir: { n: 'Saphir', c: 'b', w: ['p_frost', [8, 12, 18]], a: ['ae', [6, 12, 20]] },
+  smaragd: { n: 'Smaragd', c: 'e', w: ['at', [1, 2, 3]], a: ['attr:GE', [1, 2, 3]] },
+  topas: { n: 'Topas', c: 'g', w: ['p_blitz', [6, 10, 15]], a: ['mf', [8, 14, 22]] },
+  amethyst: { n: 'Amethyst', c: 'p', w: ['dmg', [1, 2, 4]], a: ['attr:KK', [1, 2, 3]] },
+  diamant: { n: 'Diamant', c: 'c', w: ['untot', [25, 40, 60]], a: ['rs', [1, 2, 4]] }
+};
+const GEM_PRICE = [40, 140, 450];
+const RUNES = {
+  fehu: { n: 'Fehu', d: 'Reichtum', lvl: 1, w: ['gold', 15], a: ['gold', 15], gl: ['k..k.', 'k.k..', 'kk..k', 'k.kk.', 'kk...', 'k....'] },
+  uruz: { n: 'Uruz', d: 'Kraft', lvl: 2, w: ['attr:KK', 2], a: ['le', 12], gl: ['kkk..', 'k..k.', 'k..k.', 'k...k', 'k...k', 'k...k'] },
+  thurs: { n: 'Thurs', d: 'Dorn', lvl: 3, w: ['krit', 4], a: ['dornen', 20], gl: ['k....', 'kk...', 'k.k..', 'k.k..', 'kk...', 'k....'] },
+  ansuz: { n: 'Ansuz', d: 'Weisheit', lvl: 4, w: ['ae', 8], a: ['regenae', 1], gl: ['k....', 'kk...', 'k.k..', 'kk.k.', 'k.k..', 'k....'] },
+  raido: { n: 'Raido', d: 'Reise', lvl: 5, w: ['ias', 8], a: ['tempo', 6], gl: ['kkk..', 'k..k.', 'kkk..', 'kk...', 'k.k..', 'k..k.'] },
+  kenaz: { n: 'Kenaz', d: 'Fackel', lvl: 6, w: ['fire', 5], a: ['rs', 2], gl: ['...k.', '..k..', '.k...', '.k...', '..k..', '...k.'] },
+  hagal: { n: 'Hagal', d: 'Hagel', lvl: 8, w: ['p_frost', 12], a: ['pa', 1], gl: ['k..k.', 'k..k.', 'kk.k.', 'k.kk.', 'k..k.', 'k..k.'] },
+  isa: { n: 'Isa', d: 'Eis', lvl: 10, w: ['steal', 4], a: ['regen', 2], gl: ['..k..', '..k..', '..k..', '..k..', '..k..', '..k..'] },
+  sowilo: { n: 'Sowilo', d: 'Sonne', lvl: 13, w: ['untot', 40], a: ['attr:MU', 2], gl: ['...k.', '..k..', '.kkk.', '..k..', '.k...', 'k....'] },
+  tiwaz: { n: 'Tiwaz', d: 'Sieg', lvl: 16, w: ['dmgp', 15], a: ['ausweichen', 5], gl: ['..k..', '.kkk.', 'k.k.k', '..k..', '..k..', '..k..'] }
+};
+const RUNEWORDS = {
+  donnerkeil: { n: 'Donnerkeil', s: 'w', r: ['thurs', 'hagal', 'tiwaz'], mods: [['p_blitz', 20], ['dmgp', 30], ['at', 3]] },
+  sonnenklinge: { n: 'Sonnenklinge', s: 'w', r: ['sowilo', 'kenaz'], mods: [['fire', 12], ['untot', 60], ['regen', 2]] },
+  wolfsbiss: { n: 'Wolfsbiss', s: 'w', r: ['uruz', 'isa'], mods: [['steal', 6], ['dmg', 4], ['tier', 50]] },
+  sturmlied: { n: 'Sturmlied', s: 'w', r: ['raido', 'thurs', 'raido'], mods: [['ias', 25], ['krit', 8], ['p_blitz', 10]] },
+  windlaeufer: { n: 'Windläufer', s: 'a', r: ['raido', 'ansuz'], mods: [['tempo', 15], ['ausweichen', 8], ['regenae', 2]] },
+  eisenhaut: { n: 'Eisenhaut', s: 'a', r: ['uruz', 'hagal', 'tiwaz'], mods: [['rs', 6], ['le', 40], ['dornen', 30]] },
+  gluecksrad: { n: 'Glücksrad', s: 'a', r: ['fehu', 'fehu'], mods: [['gold', 60], ['mf', 40]] },
+  nordlicht: { n: 'Nordlicht', s: 'a', r: ['sowilo', 'ansuz', 'kenaz'], mods: [['ae', 25], ['regenae', 3], ['attr:KL', 3]] }
+};
+const SOCK_MAX = { waffe: 3, ruestung: 3, schild: 2, helm: 2, umhang: 1, handschuhe: 1, stiefel: 1 };
+const RW_COL = '#f0d080';
+const gemKey = (g, q) => `ed_${g}_${q}`;
+const runeKey = r => `rune_${r}`;
+function stoneInfo(k) {
+  let m = k.match(/^ed_(\w+)_(\d)$/); if (m) return { gem: m[1], q: +m[2], G: SGEMS[m[1]] };
+  m = k.match(/^rune_(\w+)$/); if (m) return { rune: m[1], R: RUNES[m[1]] };
+  return null;
+}
+function itemClass(it) { return it.slot === 'waffe' ? 'w' : 'a'; }
+function stoneMod(k, cls) { const s = stoneInfo(k); if (!s) return null; if (s.G) { const [mk, vs] = s.G[cls]; return { k: mk, v: vs[s.q] }; } const [mk, v] = s.R[cls]; return { k: mk, v }; }
+function stoneLabel(k, cls) { const m = stoneMod(k, cls); return m && MODS[m.k] ? MODS[m.k].label(m.v) : ''; }
+// Namen, Preise und Symbole für Edelsteine und Runen
+{
+  const gemArt = (c, q) => { const r = q + 2, rows = []; for (let y = 0; y < 12; y++) { let s = ''; for (let x = 0; x < 12; x++) { const d = Math.abs(x - 5.5) + Math.abs(y - 6.5); s += d <= r ? ((x - 5.5) + (y - 6.5) < -r + 1.6 ? 'c' : c) : '.'; } rows.push(s); } if (c === 'c') rows.forEach((r2, i) => { rows[i] = r2.replace(/c/g, (m, x) => (x + i) % 3 ? 'c' : 'B'); }); return rows; };
+  for (const g in SGEMS) for (let q = 0; q < 3; q++) {
+    const G0 = SGEMS[g], k = gemKey(g, q);
+    ITEMS[k] = { name: q === 0 ? G0.n + 'splitter' : q === 1 ? G0.n : 'Makelloser ' + G0.n, price: GEM_PRICE[q], desc: 'Edelstein zum Sockeln' };
+    ITEM_ICONS[k] = gemArt(G0.c, q);
+  }
+  for (const r in RUNES) {
+    const R0 = RUNES[r], k = runeKey(r), rows = [];
+    for (let y = 0; y < 12; y++) { let s = ''; for (let x = 0; x < 12; x++) s += x >= 2 && x <= 9 && y >= 1 && y <= 10 ? (y === 1 || x === 2 ? 'S' : 's') : '.'; rows.push(s); }
+    R0.gl.forEach((row, gy) => { const arr = rows[gy + 3].split(''); [...row].forEach((ch, gx) => { if (ch === 'k') arr[gx + 4] = 'k'; }); rows[gy + 3] = arr.join(''); });
+    ITEMS[k] = { name: `Rune ${R0.n}`, price: 60 + R0.lvl * 45, desc: `Rune „${R0.d}“` };
+    ITEM_ICONS[k] = rows;
+  }
+}
+function allStones() { return Object.keys(G.items || {}).filter(k => (G.items[k] || 0) > 0 && stoneInfo(k)).sort((a, b) => (a.startsWith('rune') - b.startsWith('rune')) || a.localeCompare(b)); }
+function stoneCount() { return allStones().reduce((s, k) => s + G.items[k], 0); }
+// Wirkung eines Gegenstands neu berechnen (Steine + Runenwort)
+function recomputeSockets(it) {
+  const cls = itemClass(it), socks = it.socks || [];
+  it.smods = socks.map(k => stoneMod(k, cls)).filter(Boolean);
+  const was = it.rw;
+  it.rw = null;
+  if ((it.preRar ?? it.rarity) <= 1 && socks.length === it.sockets && socks.length >= 2) {
+    for (const k in RUNEWORDS) { const W = RUNEWORDS[k]; if (W.s === cls && W.r.length === socks.length && W.r.every((r, i) => socks[i] === runeKey(r))) { it.rw = k; break; } }
+  }
+  if (it.rw) {
+    const W = RUNEWORDS[it.rw];
+    for (const [k, v] of W.mods) it.smods.push({ k, v });
+    if (!was) { it.preName = it.name; it.preRar = it.rarity; }
+    it.name = `«${W.n}» ${it.baseName}`; it.rarity = 5;
+  } else if (was) { it.name = it.preName || it.baseName; it.rarity = it.preRar ?? 0; delete it.preName; delete it.preRar; }
+  return it.rw && !was;
+}
+// beim Finden: manche Gegenstände haben Sockel
+function rollSockets(it, R = Math.random) {
+  const max = SOCK_MAX[it.slot]; if (!max || it.unique) return;
+  const p = it.astral ? 1 : [0.22, 0.14, 0.07, 0, 1][it.rarity] || 0;
+  if (R() >= p) return;
+  const cap = it.astral ? 1 : Math.min(max, 1 + Math.floor((it.ilvl || 1) / 6));
+  it.sockets = 1 + Math.floor(R() * cap); it.socks = []; it.smods = [];
+}
+// Fundorte
+function stoneDrop(a, pos) {
+  const lvl = a.level || (MONSTERS[a.kind] && MONSTERS[a.kind].lvl) || G.pc.level || 1, deep = a.wid === 'unter';
+  if (Math.random() < (a.boss ? 0.6 : deep ? 0.12 : 0.05)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { key: randomGem(lvl + (deep ? 6 : 0)) }); }
+  if (Math.random() < (a.boss ? 0.45 : deep ? 0.06 : 0.025)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { key: randomRune(lvl + (deep ? 6 : 0)) }); }
+}
+function randomGem(lvl) {
+  const g = pick(Object.keys(SGEMS)), r = Math.random();
+  const q = r < Math.min(0.35, Math.max(0, (lvl - 10) * 0.025)) ? 2 : r < Math.min(0.7, 0.15 + lvl * 0.035) ? 1 : 0;
+  return gemKey(g, q);
+}
+function randomRune(lvl) {
+  const ks = Object.keys(RUNES).filter(k => RUNES[k].lvl <= lvl + 2), ws = ks.map(k => 1 / RUNES[k].lvl);
+  let t = Math.random() * ws.reduce((a, b) => a + b, 0); for (let i = 0; i < ks.length; i++) { t -= ws[i]; if (t <= 0) return runeKey(ks[i]); }
+  return runeKey(ks[0] || 'fehu');
+}
+// lange Auswahllisten seitenweise
+function pagedAsk(title, text, entries, back, page = 0) {
+  const per = 8, pages = Math.max(1, Math.ceil(entries.length / per)), opts = entries.slice(page * per, page * per + per).map(e => ({ label: e.label, fn: e.fn, disabled: e.disabled }));
+  if (page < pages - 1) opts.push({ label: `Weiter ▶ (${page + 2}/${pages})`, fn: () => pagedAsk(title, text, entries, back, page + 1) });
+  if (page > 0) opts.push({ label: '◀ Vorherige Seite', fn: () => pagedAsk(title, text, entries, back, page - 1) });
+  opts.push({ label: 'Zurück', fn: back });
+  ask(text, opts, { title, cancel: opts.length - 1 });
+}
+function socketItems(filter) { const pc = G.pc; return SLOTS.map(s => pc.equip[s]).filter(Boolean).concat(pc.inv).filter(it => SOCK_MAX[it.slot] && filter(it)); }
+function sockStr(it) { return it.sockets ? ` (${(it.socks || []).length}/${it.sockets})` : ''; }
+// Einsetzen (aus dem Gepäck heraus, kostenlos)
+function socketMenu(it, back) {
+  const free = (it.sockets || 0) - (it.socks || []).length, cls = itemClass(it);
+  if (free <= 0) { say('Alle Sockel sind belegt.', { onClose: back }); return; }
+  const ks = allStones();
+  if (!ks.length) { say('Ihr habt keine Edelsteine oder Runen. Man findet sie bei Monstern, in Truhen und besonders in der Unterwelt.', { title: 'Sockeln', onClose: back }); return; }
+  const hint = (it.preRar ?? it.rarity) <= 1 ? 'Runen in der richtigen Reihenfolge ergeben hier ein Runenwort.' : 'Seltene Gegenstände tragen keine Runenwörter – Steine und Runen wirken aber einzeln.';
+  pagedAsk('Sockeln', `${it.name}: ${free} freie${free > 1 ? '' : 'r'} Sockel. ${hint}\nEingesetztes kann nur der Schmied wieder herauslösen.`,
+    ks.map(k => ({ label: `${ITEMS[k].name} ×${G.items[k]}: ${stoneLabel(k, cls)}`, fn: () => {
+      it.socks = it.socks || []; it.socks.push(k); addItem(k, -1);
+      const rw = recomputeSockets(it); recalc(); SFX.chest();
+      if (rw) { SFX.win(); say(`Die Runen glühen auf und verbinden sich: Runenwort «${RUNEWORDS[it.rw].n}»!\n\n${RUNEWORDS[it.rw].mods.map(([mk, v]) => MODS[mk].label(v)).join('\n')}`, { title: 'Runenwort', onClose: back }); if (typeof achEvent === 'function') achEvent('runenwort'); }
+      else { flash(`${ITEMS[k].name} eingesetzt.`, 1.5); if ((it.sockets - it.socks.length) > 0) socketMenu(it, back); else back(); }
+      if (typeof achEvent === 'function') achEvent('sockel');
+    } })), back);
+}
+// beim Schmied
+function jewelMenu(b) {
+  const back = () => jewelMenu(b), pc = G.pc;
+  const withSocks = socketItems(it => (it.socks || []).length > 0), drillable = socketItems(it => !it.unique && !it.astral && (it.sockets || 0) < SOCK_MAX[it.slot]);
+  const combos = Object.keys(SGEMS).flatMap(g => [0, 1].filter(q => (G.items[gemKey(g, q)] || 0) >= 3).map(q => [g, q]));
+  ask(`»Steine und Runen? Da kenn ich mich aus.« Ihr habt ${stoneCount()} Edelsteine und Runen.`, [
+    { label: `Sockel bohren… (${drillable.length})`, fn: () => drillMenu(b), disabled: !drillable.length },
+    { label: `Steine und Runen herauslösen… (${withSocks.length})`, fn: () => unsocketMenu(b), disabled: !withSocks.length },
+    { label: `Edelsteine veredeln… (${combos.length})`, fn: () => combineMenu(b), disabled: !combos.length },
+    { label: 'Was bewirken Steine und Runen?', fn: () => stonesHelp(back) },
+    { label: 'Zurück', fn: () => smithMenu(b) }], { title: b.name, cancel: 4 });
+}
+function drillCost(it) {
+  const n = it.sockets || 0;
+  return [{ money: 150, mats: { eisenerz: 2 } }, { money: 400, mats: { eisenerz: 3, silbererz: 2 } }, { money: 1200, mats: { mithrilerz: 2, enduriumerz: 1 } }][n];
+}
+function costStr(c) { return [fmtMoney(c.money), ...Object.entries(c.mats).map(([k, v]) => `${v} ${MATS[k] ? MATS[k].name : k}`)].join(', '); }
+function canPay(c) { return G.money >= c.money && Object.entries(c.mats).every(([k, v]) => (G.pc.mats[k] || 0) >= v); }
+function drillMenu(b) {
+  const back = () => jewelMenu(b), items = socketItems(it => !it.unique && !it.astral && (it.sockets || 0) < SOCK_MAX[it.slot]);
+  pagedAsk('Sockel bohren', 'Jeder weitere Sockel kostet mehr. Unikate und astrale Stücke rührt der Schmied nicht an.', items.map(it => {
+    const c = drillCost(it);
+    return { label: `${it.name.slice(0, 22)}${sockStr(it)} – ${costStr(c)}`, disabled: !canPay(c), fn: () => {
+      if (!canPay(c)) return; G.money -= c.money; for (const [k, v] of Object.entries(c.mats)) G.pc.mats[k] -= v;
+      it.sockets = (it.sockets || 0) + 1; it.socks = it.socks || []; recomputeSockets(it); recalc(); SFX.hit();
+      say(`Funken sprühen. ${it.name} hat jetzt ${it.sockets} Sockel.`, { onClose: () => drillMenu(b) });
+    } };
+  }), back);
+}
+function unsocketMenu(b) {
+  const back = () => jewelMenu(b), items = socketItems(it => (it.socks || []).length > 0);
+  pagedAsk('Herauslösen', 'Der Schmied löst alles behutsam heraus – Steine und Runen bleiben heil.', items.map(it => {
+    const fee = Math.round(30 * it.socks.length * (1 + (it.ilvl || 1) / 6));
+    return { label: `${it.name.slice(0, 24)}${sockStr(it)} – ${fmtMoney(fee)}`, disabled: G.money < fee, fn: () => {
+      if (!pay(fee)) return; for (const k of it.socks) addItem(k, 1); it.socks = []; recomputeSockets(it); recalc(); SFX.coin();
+      say(`Alles herausgelöst. Die Steine und Runen liegen wieder in eurem Beutel.`, { onClose: () => unsocketMenu(b) });
+    } };
+  }), back);
+}
+function combineMenu(b) {
+  const back = () => jewelMenu(b), combos = Object.keys(SGEMS).flatMap(g => [0, 1].filter(q => (G.items[gemKey(g, q)] || 0) >= 3).map(q => [g, q]));
+  pagedAsk('Veredeln', 'Aus drei gleichen Edelsteinen schleift der Schmied einen besseren.', combos.map(([g, q]) => {
+    const fee = q === 0 ? 30 : 120;
+    return { label: `3 ${ITEMS[gemKey(g, q)].name} → ${ITEMS[gemKey(g, q + 1)].name} (${fmtMoney(fee)})`, disabled: G.money < fee, fn: () => { if (!pay(fee)) return; addItem(gemKey(g, q), -3); addItem(gemKey(g, q + 1), 1); SFX.chest(); if (typeof achEvent === 'function') achEvent('veredeln'); combineMenu(b); } };
+  }), back);
+}
+function stonesHelp(back) {
+  const gl = Object.keys(SGEMS).map(g => `${SGEMS[g].n}: Waffe ${MODS[SGEMS[g].w[0]].label(SGEMS[g].w[1][1])}, Rüstung ${MODS[SGEMS[g].a[0]].label(SGEMS[g].a[1][1])}`).join('\n');
+  const rl = Object.keys(RUNES).map(r => `${RUNES[r].n} (${RUNES[r].d}): Waffe ${MODS[RUNES[r].w[0]].label(RUNES[r].w[1])}, Rüstung ${MODS[RUNES[r].a[0]].label(RUNES[r].a[1])}`).join('\n');
+  learnRuneword('gluecksrad'); const known = Object.keys(RUNEWORDS).filter(k => G.pc.rwKnown && G.pc.rwKnown[k]);
+  say(`Edelsteine (Werte für die mittlere Güte; Splitter schwächer, makellose stärker):\n${gl}\n\nRunen:\n${rl}\n\nRunenwörter entstehen, wenn ein gewöhnlicher oder magischer Gegenstand genau so viele Sockel hat, wie das Wort Runen braucht, und die Runen in der richtigen Reihenfolge eingesetzt werden. Hinweise darauf findet man in Büchern, Briefen und bei weisen Leuten.${known.length ? '\n\nBekannte Runenwörter:\n' + known.map(k => `«${RUNEWORDS[k].n}» (${RUNEWORDS[k].s === 'w' ? 'Waffe' : 'Rüstung'}): ${RUNEWORDS[k].r.map(r => RUNES[r].n).join(' + ')}`).join('\n') : ''}`, { title: 'Steine und Runen', onClose: back });
+}
+// Runenschriften (in Truhen und bei Bossen): verraten ein Runenwort
+Object.assign(ITEMS, { runenschrift: { name: 'Runenschrift', price: 80, desc: 'Ein altes Pergament mit Runenzeichen' } });
+Object.assign(ITEM_ICONS, { runenschrift: ['............', '..GGGGGGGG..', '..GllllllG..', '..GGGGGGGG..', '..Gc.c.ccG..', '..G.cc.c.G..', '..Gcc.c.cG..', '..G.c.cc.G..', '..Gc.cc.cG..', '..GGGGGGGG..', '..GllllllG..', '..GGGGGGGG..'] });
+function readRuneScript() {
+  const k = learnRuneword();
+  if (!k) { addItem('runenschrift', 1); toast('Runenschrift – kein neues Runenwort (verkäuflich).', COL.grey, 3); return; }
+  const W = RUNEWORDS[k]; SFX.magic();
+  say(`Ihr entziffert die Runen auf dem Pergament:\n\n«${W.n}» – ${W.s === 'w' ? 'für eine Waffe' : 'für ein Rüstungsteil'} mit genau ${W.r.length} Sockeln:\n${W.r.map(r => RUNES[r].n).join(' + ')}\n\n${W.mods.map(([mk, v]) => MODS[mk].label(v)).join('\n')}\n\n(Nur in gewöhnlichen oder magischen Gegenständen, Runen in dieser Reihenfolge.)`, { title: 'Runenschrift' });
+}
+// Runenwort-Hinweise: Haldor, Bibliotheken, Truhen …
+function learnRuneword(k) {
+  G.pc.rwKnown = G.pc.rwKnown || { gluecksrad: 1, wolfsbiss: 1, windlaeufer: 1 };
+  if (!k) { const unk = Object.keys(RUNEWORDS).filter(x => !G.pc.rwKnown[x]); if (!unk.length) return null; k = pick(unk); }
+  if (G.pc.rwKnown[k]) return null;
+  G.pc.rwKnown[k] = 1; return k;
+}
+// Inventar: Zeile mit Sockeln und kleinen Punkten am Symbol
+function drawSockDots(it, x, y) {
+  if (!it.sockets) return;
+  for (let i = 0; i < it.sockets; i++) { const k = (it.socks || [])[i], s = k && stoneInfo(k); fillR(x + 3 + i * 4, y + 16, 3, 2, !k ? '#3a3028' : s.G ? { r: '#d83030', b: '#4a70f0', e: '#40c070', g: '#e8c040', p: '#a050d0', c: '#e8e8f0' }[s.G.c] : '#b0b4c0'); }
+}
+function sockLines(it) {
+  const L = []; if (!it.sockets) return L;
+  const cls = itemClass(it);
+  L.push({ t: `Sockel: ${(it.socks || []).length}/${it.sockets}`, col: COL.grey });
+  for (const k of it.socks || []) L.push({ t: `  ${ITEMS[k].name}: ${stoneLabel(k, cls)}`, col: '#a8c8ff' });
+  if (it.rw) { L.push({ t: `Runenwort «${RUNEWORDS[it.rw].n}»:`, col: RW_COL }); for (const [k, v] of RUNEWORDS[it.rw].mods) L.push({ t: '  ' + MODS[k].label(v), col: RW_COL }); }
+  return L;
+}
+// Übersicht aller Steine und Runen im Beutel
+function stonesList() {
+  const ks = allStones();
+  say(ks.length ? ks.map(k => `${ITEMS[k].name} ×${G.items[k]}  –  Waffe: ${stoneLabel(k, 'w')} · Rüstung: ${stoneLabel(k, 'a')}`).join('\n') : 'Keine Edelsteine oder Runen.', { title: 'Edelsteine und Runen' });
 }
 
 </script>
