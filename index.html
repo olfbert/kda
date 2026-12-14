@@ -3454,6 +3454,9 @@ function getWorld(id) {
     if (id === 'over') WORLDS[id] = buildOverworld(OW);
     else if (id === 'rabe') WORLDS[id] = buildDungeon(rabenturmDef());
     else if (id === 'unter') WORLDS[id] = buildUnderworld(underworldData());
+    else if (id === 'erwachen') WORLDS[id] = buildDungeon(erwachenDef());
+    else if (id === 'sturm') { WORLDS[id] = buildDungeon(sternturmDef()); decorateSternturm(WORLDS[id]); }
+    else if (id === 'asche') WORLDS[id] = buildDungeon(ascheDef());
     else WORLDS[id] = buildDungeon(dungeonDef(OW.entrances[+id.slice(1)], G.seed));
   }
   return WORLDS[id];
@@ -3505,7 +3508,9 @@ function enterHeroWorld(rec) {
   recalc();
   const pos = rec.pos && rec.pos[G.heroId];
   const hj = OW.towns[0];
-  if (pos && (pos.loc === 'over' || WORLDS[pos.loc] !== null)) {
+  storyMigrate();
+  if (!pos && story() === 0 && (G.flags.tier || 1) === 1) startAwakening();
+  else if (pos && (pos.loc === 'over' || WORLDS[pos.loc] !== null)) {
     try { enterWorld(pos.loc, pos.px, pos.py, pos.dir); P.x = pos.x; P.z = pos.z; P.yaw = pos.yaw || 0; updateCell(true); syncCamera(); }
     catch (e) { enterWorld('over', hj.x0 + 14, hj.y0 + 1, 2); }
   } else enterWorld('over', hj.x0 + 14, hj.y0 + 1, 2);
@@ -3728,7 +3733,7 @@ function lookTarget() {
   const vb = viewBearing();
   // Gegenstände am Boden
   const dr = nearestDrop(1.9);
-  if (dr) return { kind: 'drop', drop: dr, verb: dr.item.scroll ? 'Lesen' : 'Aufheben', label: dr.item.gold ? fmtMoney(dr.item.gold) : dr.item.potion ? ITEMS[dr.item.potion].name : dr.item.name, col: dr.item.gold || dr.item.potion ? COL.gold : RARITY_COL[dr.item.rarity] };
+  if (dr) return { kind: 'drop', drop: dr, verb: dr.item.scroll || dr.item.letter ? 'Lesen' : 'Aufheben', label: dr.item.gold ? fmtMoney(dr.item.gold) : dr.item.potion ? ITEMS[dr.item.potion].name : dr.item.name, col: dr.item.gold || dr.item.potion ? COL.gold : RARITY_COL[dr.item.rarity] };
   let best = null, bd = 99;
   for (const a of ACTORS) {
     if (a.wid !== world.id || a.dead || a.type !== 'npc' || a.hostile || absent(a)) continue;
@@ -3841,6 +3846,8 @@ function interact(f) {
 function leaveDungeon() {
   SFX.door();
   if (world.id === 'rabe') { const tw = OW.buildings.find(b => b.cfg.special === 'tower'); enterWorld('over', tw.door.x + DX[tw.door.dir], tw.door.y + DY[tw.door.dir], tw.door.dir); }
+  else if (world.id === 'erwachen') leaveAwakening();
+  else if (world.id === 'sturm' || world.id === 'asche') leaveTower();
   else { const ex = world.def.exit; enterWorld('over', ex.x, ex.y, ex.dir); }
 }
 function openGate(g) {
@@ -3887,6 +3894,7 @@ function talkTo(n) {
   if (n.qg && GIVERS[n.qg]) { SFX.blip(); questDialog(n.qg, n.title || n.name); return; }
   if (isMerchant(n)) { SFX.blip(); merchantMenu(n); return; }
   if (n.tower) text = G.flags.quest === 0 ? '»Der Rabenturm ist versiegelt. Nur mit dem Siegel des Hetmanns kommt hier jemand durch.«' : '»Ihr habt das Siegel? Dann geht. Möge euch die Fackel nicht ausgehen.«';
+  else if (n.greis && haldorTalk(n)) return;
   else if (n.greis) text = `»${pick(NPC_LINES.greis)}«\n\nEr senkt die Stimme: »${pick(RUMORS)}«`;
   else if (Math.random() < 0.45) text = `»${pick(RUMORS)}«`;
   else text = `»${pick(NPC_LINES[n.role] || NPC_LINES.buerger)}«`;
@@ -3937,6 +3945,7 @@ function burgMenu(b) {
 }
 // ---------- Der Schwarze Turm: fünf Edelsteine öffnen das Portal zur nächsten Welt ----------
 function blackTowerMenu(b) {
+  return blackTowerStoryMenu(b);
   const tier = G.flags.tier || 1, gems = heroGems(tier), n = gems.length, pc = G.pc;
   const open = (pc.maxTier || 1) > tier;
   const lines = GEMS.map(g => `${gems.includes(g.k) ? '◆' : '◇'} ${g.name}`).join('   ');
@@ -4061,7 +4070,7 @@ function hetmannMenu(b) {
       { label: 'Verlassen', fn: leaveBuilding }], { title: b.name });
   } else if (q === 2) {
     say('Als ihr die Ahnenklinge auf den Tisch legt, verstummt die Halle. Torvald erhebt sich: »Bei den Ahnen… ihr habt es geschafft!«\n\nDie Halle tobt. Torvald zahlt euch 20 Goldmünzen und schiebt die Klinge zurück: »Behaltet sie. Sie gehört in eine Hand, die kämpft.«\n\nDas Nordland ist groß – in den Grabhügeln und Höhlen warten noch viele Schätze.', {
-      title: 'Die Heimkehr der Klinge', onClose: () => { G.flags.quest = 3; G.money += 2000; NET.request('quest', { q: 3 }); G.interior = null; G.mode = 'victory'; SFX.win(); } });
+      title: 'Die Heimkehr der Klinge', onClose: () => { G.flags.quest = 3; G.money += 2000; NET.request('quest', { q: 3 }); G.interior = null; SFX.win(); if (story() < 5) say('Torvald senkt die Stimme: »Haldor hat mir erzählt, wer ihr seid. Wenn ihr gegen den Aschenfürsten zieht, dann mit dieser Klinge an der Seite – und mit Hjaldorf im Rücken.«', { title: 'Hetmann Torvald' }); } });
   } else ask('»Freunde Hjaldorfs! Setzt euch, trinkt!« Die Skalden singen ein Lied über die Gruft.', [{ label: 'Verlassen', fn: leaveBuilding }], { title: b.name });
 }
 function harborMenu(b) {
@@ -4230,7 +4239,7 @@ const TIER_GENUS = ['n', 'f', 'p', 'm', 'n', 'm'];
 function createWorld(tier, seed) {
   seed = seed || (Math.floor(Math.random() * 1e9) + 1);
   const gn = TIER_GENUS[(tier - 1) % 6], end = gn === 'n' ? 'es' : gn === 'm' ? 'er' : 'e';
-  const rec = { id: newId(), name: `${pick(WORLD_ADJ)}${end} ${tierName(tier)}`, seed, tier, created: Date.now(), played: Date.now(), flags: { quest: 0, clock: 'echt', tier }, explored: {}, nodes: {}, felled: {}, pos: {} };
+  const rec = { id: newId(), name: `${pick(WORLD_ADJ)}${end} ${tierName(tier)}`, seed, tier, created: Date.now(), played: Date.now(), flags: { quest: 0, clock: 'echt', tier, story: tier === 1 ? 0 : 2 }, explored: {}, nodes: {}, felled: {}, pos: {} };
   const list = loadList(WORLD_KEY); list.push(rec); saveList(WORLD_KEY, list);
   return rec;
 }
@@ -4656,7 +4665,7 @@ function updateMob(a, w, dt) {
   const d = Math.hypot(t.x - a.x, t.z - a.z);
   if (d > a.reach) chaseStep(a, w, t.x, t.z, dt, a.reach * 0.92);
   else if (a.cdT <= 0) { a.cdT = a.cd * (0.85 + Math.random() * 0.3); a.lunge = 1; if (t && t.x !== undefined) a.heading = Math.atan2(t.x - a.x, t.z - a.z); attackTarget(a, t); }
-  if (a.boss && a.kind === 'waechter') { a.breathT -= dt; if (a.breathT <= 0 && d < 9) { a.breathT = 9 + Math.random() * 3; bossBreath(a); } }
+  if (a.boss && (a.kind === 'waechter' || a.kind === 'aschenfuerst')) { a.breathT -= dt; if (a.breathT <= 0 && d < 9) { a.breathT = 9 + Math.random() * 3; bossBreath(a); } }
   return true;
 }
 // Wildtiere: grasen, hoppeln, fliehen vor Spielern und Söldnern; Vögel fliegen davon
@@ -4837,10 +4846,11 @@ function damageMerc(m, dmg, why = '') {
   else clog(`${why}${dmg} SP.`, COL.orange);
 }
 function bossBreath(a) {
-  if (a.wid === world.id) { clog('Der Grabwächter stößt einen eisigen Grabeshauch aus!', COL.purple); SFX.magic(); G.breathFlash = 0.6; }
+  const ash = a.kind === 'aschenfuerst';
+  if (a.wid === world.id) { clog(ash ? 'Skaldur speit einen Strom aus Asche und Glut!' : 'Der Grabwächter stößt einen eisigen Grabeshauch aus!', COL.purple); SFX.magic(); G.breathFlash = 0.6; if (ash) G.fireFlash = 0.6; }
   for (const t of targetsIn(a.wid)) {
     if (Math.hypot(t.x - a.x, t.z - a.z) > 9) continue;
-    const atk = { name: 'Grabeshauch', dmg: roll(1, 6, 2), crit: true };
+    const atk = { name: ash ? 'Aschenglut' : 'Grabeshauch', dmg: ash ? roll(2, 6, 4 + Math.floor((a.ml || 1) / 3)) : roll(1, 6, 2), crit: true };
     if (t.pid === 'L') receiveAttack(atk, t.kind === 'merc' ? t.merc.id : null); else NET.sendTo(t.pid, { t: 'atk', atk, mid: t.kind === 'rmerc' ? t.mid : null });
   }
 }
@@ -4848,9 +4858,10 @@ function bossBreath(a) {
 // ---------- Treffer auf Akteure (vom Angreifer gewürfelt, vom Host angewendet) ----------
 function hitActor(a, dmg, prefix, extra = {}) {
   if (!a || a.dead) return;
+  if (dmg > 0 && ashBlocked(a, !extra.merc && wieldsStar())) { ashFeedback(a); return; }
   if (a.wid === world.id) { wfloat(a.x, a.h + 0.15, a.z, String(dmg), COL.hi); if (dmg > 0) SFX.hit(); }
   if (extra.sleep) { if (a.undead || a.boss) clog(`${a.name}: Schlafbann wirkungslos.`, COL.grey); else clog(`${a.name} schläft ein.`, COL.cyan); }
-  NET.request('hit', { id: a.id, dmg, prefix, sleep: extra.sleep || 0, slow: extra.slow || 0, fear: extra.fear || 0, stun: extra.stun || 0 });
+  NET.request('hit', { id: a.id, dmg, prefix, star: !extra.merc && wieldsStar(), sleep: extra.sleep || 0, slow: extra.slow || 0, fear: extra.fear || 0, stun: extra.stun || 0 });
   if (G.st.steal && dmg > 0 && !extra.spell) { const h = Math.max(0, Math.round(dmg * G.st.steal / 100)); if (h) G.pc.le = Math.min(G.st.leMax, G.pc.le + h); }
 }
 function applyHit(pid, a, dmg, prefix, sleep, ex = {}) {
@@ -4987,7 +4998,7 @@ function spawnDrop(wid, x, z, item, id) {
 }
 function showDrop(d) {
   const w = WORLDS[d.wid]; if (!w) return;
-  const tex = d.item.key ? makeTex(iconCanvas(ITEM_ICONS[d.item.key] ? d.item.key : 'schwert'), false) : dropTexture(d.item);
+  const tex = d.item.letter ? makeTex(iconCanvas('brief'), false) : d.item.key ? makeTex(iconCanvas(ITEM_ICONS[d.item.key] ? d.item.key : 'schwert'), false) : dropTexture(d.item);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, alphaTest: 0.4, fog: true }));
   sp.scale.set(0.55, 0.55, 1); sp.position.set(d.x, 0.3, d.z); w.scene.add(sp); d.sp = sp;
 }
@@ -5002,13 +5013,14 @@ function receiveItem(item) {
   if (item.gold) { const g = Math.round(item.gold * (1 + (G.st.gold || 0) / 100)); G.money += g; SFX.coin(); toast(`+${fmtMoney(g)}`, COL.gold, 1.6); return true; }
   if (item.potion) { addItem(item.potion); SFX.coin(); toast(`${ITEMS[item.potion].name} aufgehoben`, COL.green, 2); NET.fx({ k: 'pick', name: ITEMS[item.potion].name, col: COL.green }); return true; }
   if (item.scroll) { SFX.magic(); NET.fx({ k: 'pick', name: item.name, col: COL.cyan }); readScroll(item.scroll); return true; }
+  if (item.letter) { SFX.select(); readLetter(); return true; }
   if (item.key) { addItem(item.key); SFX.chest(); toast(`${ITEMS[item.key].name} gefunden!`, COL.gold, 3); NET.fx({ k: 'pick', name: ITEMS[item.key].name, col: COL.gold }); return true; }
   if (!addToInventory(item)) { flash('Das Gepäck ist voll!'); return false; }
   SFX.select(); toast(`${item.name}`, RARITY_COL[item.rarity], 3);
   NET.fx({ k: 'pick', name: item.name, col: RARITY_COL[item.rarity] });
   return true;
 }
-function canTake(item) { return item.gold || item.potion || item.key || item.scroll || G.pc.inv.length < INV_MAX; }
+function canTake(item) { return item.gold || item.potion || item.key || item.scroll || item.letter || G.pc.inv.length < INV_MAX; }
 
 // ---------- Angriffe der Spielfigur ----------
 const HERO_CD_MIN = 0.4;
@@ -5159,7 +5171,7 @@ function updateShotsStep(dt) {
         const ty = s.type, pl = s.payload;
         for (let k = 0; k < 8; k++) addFx(ty === 'fire' ? TEX.fire : ty === 'ice' ? TEX.orbIce : TEX.orbDark, p.x, p.y, p.z, ty === 'fire' ? 0.35 : 0.2, 0.5, 2);
         const dmg = pl.dmg + (hitA.undead && ty === 'fire' ? 3 : 0);
-        hitActor(hitA, dmg, s.owner === 'pc' ? (pl.aoe ? 'Feuerball: ' : pl.name || 'Flammenpfeil: ') : (pl.name || ''), { spell: true, slow: pl.slow || 0 });
+        hitActor(hitA, dmg, s.owner === 'pc' ? (pl.aoe ? 'Feuerball: ' : pl.name || 'Flammenpfeil: ') : (pl.name || ''), { spell: true, slow: pl.slow || 0, merc: s.owner !== 'pc' });
         if (pl.drain && s.owner === 'pc' && !hitA.undead) { const h = Math.max(1, Math.round(dmg * pl.drain)); G.pc.le = Math.min(G.st.leMax, G.pc.le + h); hfloat(G.pc, '+' + h, COL.green); }
       }
     } else if (wall && s.type !== 'arrow') for (let k = 0; k < 6; k++) addFx(s.type === 'fire' ? TEX.fire : TEX.spark, p.x, p.y, p.z, 0.3, 0.4, 1.5);
@@ -5189,7 +5201,7 @@ function arrowHit(a, s) {
   const mine = s.owner === 'pc';
   if (r === 1 || (mine && G.st.krit > 0 && Math.random() * 100 < G.st.krit)) dmg *= 2;
   if (mine) dmg = Math.round(dmg * slayMul(a));
-  hitActor(a, Math.max(0, dmg - (a.rs || 0)), mine ? 'Pfeil: ' : `${s.owner}: `, mine ? procEffects(a) : { spell: true });
+  hitActor(a, Math.max(0, dmg - (a.rs || 0)), mine ? 'Pfeil: ' : `${s.owner}: `, mine ? procEffects(a) : { spell: true, merc: true });
 }
 function addFx(tex, x, y, z, size, life, spread, col) {
   if (FX.length > 700) return;
@@ -5323,7 +5335,7 @@ function updateMercs(dt) {
         if (m.ranged) shoot(m.fire ? 'fire' : 'arrow', foe, m.fire ? { dmg: roll(2, 6, Math.floor(m.level / 2) + 1) } : { at: m.at, dmg: roll(m.dmg[0], m.dmg[1], m.dmg[2]), onlyHostile: true }, { x: a.x, z: a.z, owner: m.name });
         else {
           const r = W(20);
-          if (r <= m.at && !(W(20) <= foe.pa && r !== 1 && (foe.aggro || foe.hostile))) hitActor(foe, Math.max(0, roll(m.dmg[0], m.dmg[1], m.dmg[2]) - (foe.rs || 0)), `${m.name}: `, { spell: true });
+          if (r <= m.at && !(W(20) <= foe.pa && r !== 1 && (foe.aggro || foe.hostile))) hitActor(foe, Math.max(0, roll(m.dmg[0], m.dmg[1], m.dmg[2]) - (foe.rs || 0)), `${m.name}: `, { spell: true, merc: true });
           else wfloat(foe.x, foe.h, foe.z, 'daneben', COL.grey);
         }
       }
@@ -5543,7 +5555,7 @@ function updateCombat(dt) {
   setFight(fighting);
   updateDowned(dt);
   updateMercs(dt); updateMinions(dt); updateZones(dt);
-  checkMarks(); cheatTick();
+  checkMarks(); cheatTick(); storyTick();
   updateShots(dt); updateFx(dt);
   renderActors(dt);
   // Gold automatisch aufsammeln
@@ -5736,6 +5748,7 @@ function hostRequest(pid, type, d) {
   if (type === 'hit') {
     const a = ACTORS.find(x => x.id === d.id && !x.proxy);
     if (!a) return;
+    if (d.dmg > 0 && ashBlocked(a, !!d.star)) return;
     if (!loc && a.wid === world.id) { wfloat(a.x, a.h + 0.15, a.z, String(d.dmg), COL.hi); if (d.dmg > 0) SFX.hit(); }
     applyHit(pid, a, d.dmg, d.prefix || '', d.sleep, d);
   } else if (type === 'pickup') {
@@ -5761,6 +5774,7 @@ function hostRequest(pid, type, d) {
   else if (type === 'pvp') { if (G.flags.ff === false) return; const atk = Object.assign({}, d.atk, { name: (REMOTES[pid] && REMOTES[pid].name) || d.atk.name }); if (d.to === 'L') receiveAttack(atk, d.mid); else NET.sendTo(d.to, { t: 'atk', atk, mid: d.mid }); }
   else if (type === 'grp') hostGroupOp(pid, d);
   else if (type === 'mail') hostDeliverMail(pid, d.key, d.mail);
+  else if (type === 'story') { if (d.s > (G.flags.story || 0)) { G.flags.story = d.s; NET.broadcast({ t: 'story', s: d.s }); } }
   else if (type === 'quest') { G.flags.quest = Math.max(G.flags.quest || 0, d.q); NET.broadcast({ t: 'quest', q: G.flags.quest }); }
 }
 function applyFlagLocal(name, wid, key) {
@@ -5848,6 +5862,7 @@ function clientOnMessage(msg) {
     case 'rabe': later(1.4, onBossRabe); break;
     case 'quest': G.flags.quest = Math.max(G.flags.quest || 0, msg.q); break;
     case 'cheats': G.flags.cheats = !!msg.on; break;
+    case 'story': if (msg.s > (G.flags.story || 0)) G.flags.story = msg.s; if (msg.ev === 'asche' && world && world.id === msg.wid) later(1.5, aschenfuerstDefeated); break;
     case 'ko': G.flags.ko = G.flags.ko || {}; if (msg.until) G.flags.ko[msg.key] = msg.until; else delete G.flags.ko[msg.key]; break;
     case 'bounty': G.pc.bounty = msg.v; if (msg.v) toast(`Kopfgeld: ${fmtMoney(msg.v)}`, COL.red); break;
     case 'confront': guardConfront({ title: msg.name }); break;
@@ -6414,7 +6429,7 @@ function giverSpot(key) {
 }
 function ensureQuestWorld() {
   if (!OW) return;
-  if (OW.seed !== QDEF_SEED) { QDEF_SEED = OW.seed; buildQuestDefs(OW); }
+  if (OW.seed !== QDEF_SEED && WORLDS.over) { QDEF_SEED = OW.seed; buildQuestDefs(OW); }
   if (OW.seed !== QWORLD_SEED && WORLDS.over) {
     QWORLD_SEED = OW.seed;
     for (const n of NODES) if (n.sp && n.sp.parent) n.sp.parent.remove(n.sp);
@@ -6598,7 +6613,8 @@ function finishQuest(id, chosen, back) {
 }
 
 // ---------- Hauptquest als Eintrag im Questlog ----------
-function mainQuestEntry() {
+function mainQuestEntry() { return storyEntry(); }
+function oldMainQuestEntry() {
   const q = G.flags.quest || 0;
   if (q >= 3) return { id: 'haupt', title: 'Die Klinge der Ahnen', done: true, text: 'Die Ahnenklinge ist zurück in Hjaldorf.', lines: [] };
   const lines = q === 0 ? ['• Sprecht mit Hetmann Torvald (Langhaus)'] : q === 1 ? ['• Holt die Ahnenklinge aus der Gruft unter dem Rabenturm'] : ['• Bringt die Ahnenklinge zu Hetmann Torvald'];
@@ -6658,7 +6674,8 @@ function drawQuestTracker(top) {
   qInit();
   const entries = [];
   const mq = mainQuestEntry();
-  if (!mq.done) entries.push({ title: mq.title, col: mq.complete ? COL.gold : '#f0c060', lines: mq.lines.map(t => ({ t: t.replace('• ', '- '), col: COL.text })) });
+  if (!mq.done) entries.push({ title: mq.title, col: '#f0c060', lines: mq.lines.map(t => ({ t: t.replace('• ', '- '), col: COL.text })) });
+  const ae = ahnenEntry(); if (ae && ae.active && !ae.done) entries.push({ title: ae.title, col: ae.complete ? COL.gold : '#d0b080', lines: ae.lines.map(t => ({ t: t.replace('• ', '- '), col: COL.text })) });
   for (const j of liefData().active) entries.push({ title: `Lieferung: ${j.cargo}`, col: COL.cyan, lines: [{ t: `- nach ${townLabel(j.to)} (Krämer)`, col: COL.text }] });
   for (const id of activeQuests()) {
     const q = QDEFS[id], st = qst(id), c = questComplete(id);
@@ -6701,7 +6718,8 @@ function drawQuests() {
   const mq = mainQuestEntry();
   const ng = heroGems().length, opened = (G.pc.maxTier || 1) > (G.flags.tier || 1);
   const list = [{ id: 'gems', title: 'Fünf Edelsteine', mark: opened ? '•' : ng >= 5 ? '?' : '◆', done: opened }];
-  if ((G.flags.tier || 1) === 1) list.push({ id: 'haupt', title: mq.title, mark: mq.done ? '•' : mq.complete ? '?' : '!', done: mq.done });
+  list.unshift({ id: 'haupt', title: mq.title, mark: mq.done ? '•' : '★', done: mq.done });
+  const ae = ahnenEntry(); if (ae) list.push({ id: 'ahnen', title: ae.title, mark: ae.done ? '•' : ae.complete ? '?' : '!', done: ae.done });
   for (const id of activeQuests()) list.push({ id, title: QDEFS[id].title, mark: questComplete(id) ? '?' : '!' });
   const fin = QORDER.filter(id => qst(id) && qst(id).s === 'fin');
   for (const id of fin) list.push({ id, title: QDEFS[id].title, mark: '•', done: true });
@@ -6758,13 +6776,15 @@ function drawQuests() {
     });
     if (opened) drawText(`Portal offen – Weltstufe ${G.pc.maxTier}!`, x0, y + 2, '#206020', null);
     else if (gl.length >= 5) drawText('Alle fünf! Zum Schwarzen Turm!', x0, y + 2, '#206020', null);
-  } else if (G.qsel === 'haupt') {
-    drawText(mq.title, x0, y, INKR, null); y += 10;
-    drawText('Hauptquest – Hetmann Torvald', x0, y, INKL, null); y += 12;
+  } else if (G.qsel === 'haupt' || G.qsel === 'ahnen') {
+    const main = G.qsel === 'haupt', e = main ? mq : ahnenEntry();
+    drawText(e.title.slice(0, cpl), x0, y, INKR, null); y += 10;
+    drawText(main ? 'Hauptgeschichte: Die Sternenklinge' : 'Nebengeschichte – Hetmann Torvald', x0, y, INKL, null); y += 12;
+    { const mq = e;
     for (const l of wrapText(mq.text, cpl).slice(0, 6)) { drawText(l, x0, y, INK, null); y += 9; }
     y += 3;
     for (const l of mq.lines) { for (const w of wrapText(l, cpl)) { drawText(w, x0, y, mq.complete ? '#206020' : INK, null); y += 9; } }
-    if (mq.done) drawText('Abgeschlossen.', x0, y, '#206020', null);
+    if (mq.done) drawText('Abgeschlossen.', x0, y, '#206020', null); }
   } else {
     const q = QDEFS[G.qsel], st = qst(G.qsel), g = GIVERS[q.giver];
     drawText(q.title.slice(0, cpl), x0, y, INKR, null); y += 10;
@@ -7154,11 +7174,11 @@ function drawWeapons() {
 
 // ---------- Kopfanzeige ----------
 function objective() {
+  const so = storyObjective(); if (so) return so;
   const q = G.flags.quest;
   if (world.kind === 'over') {
     const door = t => { const b = OW.buildings.find(b => b.cfg.type === t && b.town === 0); return b ? { x: b.door.wx, z: b.door.wz } : null; };
-    if ((G.flags.tier || 1) === 1 && (q === 0 || q === 2)) return door('hetmann');
-    if ((G.flags.tier || 1) === 1 && q === 1) return door('turm');
+    if (story() >= 5) return (G.flags.tier || 1) === 1 && q === 1 ? door('turm') : (G.flags.tier || 1) === 1 && q === 2 ? door('hetmann') : null;
     // danach: nächstes Edelstein-Verlies, mit allen fünf der Schwarze Turm
     const gl = heroGems(), open = (G.pc.maxTier || 1) > (G.flags.tier || 1);
     if (OW.tower && (gl.length >= 5 || open)) return { x: cellX(OW.tower.door.x), z: cellZ(OW.tower.door.y) };
@@ -7674,7 +7694,8 @@ function drawInventory() {
     if (sel.inv) {
       const tooLow = it.req > pc.level;
       b(tooLow ? `Ab Stufe ${it.req}` : 'Anlegen', () => { equipItem(it); G.sel = null; }, { disabled: tooLow });
-      if (trade) b(`Verkaufen ${fmtMoney(sellPrice(it))}`, () => { pc.inv.splice(pc.inv.indexOf(it), 1); G.money += sellPrice(it); trade.stock.push(it); SFX.coin(); G.sel = null; });
+      if (it.unique === 'sternenklinge') b('Unverkäuflich', () => { }, { disabled: true });
+      else if (trade) b(`Verkaufen ${fmtMoney(sellPrice(it))}`, () => { pc.inv.splice(pc.inv.indexOf(it), 1); G.money += sellPrice(it); trade.stock.push(it); SFX.coin(); G.sel = null; });
       else b('Wegwerfen', () => { pc.inv.splice(pc.inv.indexOf(it), 1); NET.request('dropItem', { wid: world.id, x: P.x + fwdVec()[0] * 1.2, z: P.z + fwdVec()[1] * 1.2, item: it }); G.sel = null; SFX.blip(); });
     } else if (sel.eq) b('Ablegen', () => { unequip(sel.eq); G.sel = null; });
     else if (sel.shop) {
@@ -7972,7 +7993,8 @@ function drawWorldSelect() {
 function worldIntro(rec, first) {
   if (!first) { flash(`${G.pc.name} in »${rec.name}«`, 3); return; }
   const t = rec.tier || 1, town = startTownName(t);
-  if (t === 1) say(`Winter im Nordland. ${G.pc.name} erreicht die Hafenstadt ${town}, als die ersten Schneeflocken fallen.\n\nAm Tor raunt eine Wache: »Der Hetmann sucht Leute, die kämpfen können. Sein Langhaus steht im Nordwesten.«\n\nMan erzählt sich von fünf Edelsteinen und einem Schwarzen Turm im hohen Norden …`, { title: town });
+  if (t === 1 && story() === 0) say(`Kälte. Dunkelheit. Das Tropfen von Wasser auf Stein.\n\n${G.pc.name} schlägt die Augen auf – auf einem Lager aus Fellen, in einer Höhle, die ${G.pc.look.sex ? 'sie' : 'er'} nie gesehen hat. Kein Name, keine Erinnerung. Nur eine Waffe, ein paar Tränke … und neben dem Lager ein versiegelter Brief.`, { title: STORY_TITLES[0] });
+  else if (t === 1) say(`Winter im Nordland. ${G.pc.name} erreicht die Hafenstadt ${town}, als die ersten Schneeflocken fallen.`, { title: town });
   else say(`Das Portal spuckt ${G.pc.name} in eine fremde Welt: ${tierName(t)} (Weltstufe ${t}). Die Gegner hier sind stärker – die Schätze wertvoller.\n\nAuch hier ruhen fünf Edelsteine in tiefen Verliesen, und irgendwo im Norden ragt ein Schwarzer Turm auf.`, { title: town });
 }
 async function joinGame(code) {
@@ -7992,13 +8014,11 @@ function startNewGame(data, tier = 1) {
   say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung' });
 }
 function drawEndScreen(t, win) {
-  bigText('SIEG!', 160 - textW('SIEG!', 3) / 2, 22, 3, COL.gold, '#801808');
-  drawTextC('Die Ahnenklinge ist heimgekehrt.', 160, 54, COL.text);
-  drawTextC('Doch das Nordland ist groß – und voller Schätze.', 160, 66, COL.grey);
+  storyEndScreen(t);
   const ts = timeStr();
   [`Tage im Nordland: ${ts.day}`, `Stufe: ${G.pc.level}`, `Besiegte Gegner: ${G.kills}`, `Vermögen: ${fmtMoney(G.money)}`, `Spielzeit: ${Math.floor(G.playTime / 60)} Min.`].forEach((s, i) => drawTextC(s, 160, 90 + i * 10, COL.text));
   partyList().forEach((h, i) => ctx.drawImage(portraitOf(h), 160 - partyList().length * 18 + i * 36, 146));
-  button(110, 184, 100, 13, 'Weiter erkunden', () => { closeScreen(); flash('Das Nordland wartet.'); });
+  button(110, 184, 100, 13, 'Weiter erkunden', () => { closeScreen(); flash('Das Portal im Schwarzen Turm führt in neue Welten.', 4); });
 }
 function drawDead() {
   ctx.fillStyle = 'rgba(60,0,0,0.6)'; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
@@ -8358,6 +8378,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
   genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   mapSections, mapShopMenu, sectionKnown, buySection, mapTap, myMarks, activeMark, openChest, nearChestTarget, chestLoot, knockOut, wakeUp, giverDown, orphanTurnIns, killActor, koTarget, gearMenu, keysLine, mercIdleGoal, shopMenu, merchantMenu,
@@ -9800,6 +9821,7 @@ function tryCommitTrade() {
   closePlayerTrade(); saveHero();
 }
 function toggleOfferItem(it) {
+  if (it.unique === 'sternenklinge') { toast('Die Sternenklinge gebt ihr nicht her.', COL.orange); return; }
   const o = TRADE.mine, i = o.items.findIndex(x => x.uid === it.uid);
   if (i >= 0) o.items.splice(i, 1); else if (o.items.length < 8) o.items.push(it); else { toast('Höchstens 8 Gegenstände.', COL.grey); return; }
   sendOffer(); SFX.blip();
@@ -9912,7 +9934,7 @@ function writeMailOverlay(pre) {
     <label>An:</label><select id="mTo" style="${st}">${rcps.map((r, i) => `<option value="${i}">${r.name.replace(/</g, '')}${r.on ? '' : ' (nicht da)'}</option>`).join('')}</select>
     <label>Nachricht:</label><textarea id="mText" rows="5" maxlength="600" style="${st}resize:vertical"></textarea>
     <label>Anhang Geld (Kupfer, 100 = 1 Gold):</label><input id="mGold" type="number" min="0" max="${G.money}" value="0" style="${st}">
-    <label>Anhang Gegenstand:</label><select id="mItem" style="${st}"><option value="">– keiner –</option>${G.pc.inv.map((it, i) => `<option value="${i}">${it.name.replace(/</g, '')}</option>`).join('')}</select>`;
+    <label>Anhang Gegenstand:</label><select id="mItem" style="${st}"><option value="">– keiner –</option>${G.pc.inv.map((it, i) => it.unique === 'sternenklinge' ? '' : `<option value="${i}">${it.name.replace(/</g, '')}</option>`).join('')}</select>`;
   const send = document.createElement('div'); send.className = 'ob'; send.textContent = 'Absenden';
   const no = document.createElement('div'); no.className = 'ob sec'; no.textContent = 'Abbrechen';
   box.appendChild(send); box.appendChild(no); o.appendChild(box); document.body.appendChild(o);
@@ -10305,8 +10327,8 @@ function owChestMesh(group, world, x, y) {
 const chestKey = c => c.x + ',' + c.y;
 const wflag = (name, k) => { const f = G.flags[name]; return !!(f && f[world.id] && f[world.id][k]); };
 function chestUnlocked(c) { return !c.lock || wflag('unlocked', chestKey(c)); }
-function chestLabel(c) { return c.open ? 'Leere Truhe' : chestUnlocked(c) ? (c.ow ? 'Truhe' : 'Alte Truhe') : 'Verschlossene Truhe'; }
-function chestTarget(c) { return { kind: 'chest', chest: c, verb: c.open ? 'Ansehen' : chestUnlocked(c) ? 'Öffnen' : 'Aufschließen', label: chestLabel(c), col: !c.open && !chestUnlocked(c) ? COL.orange : undefined }; }
+function chestLabel(c) { if (c.sword) return 'Altar der Sternenklinge'; return c.open ? 'Leere Truhe' : chestUnlocked(c) ? (c.ow ? 'Truhe' : 'Alte Truhe') : 'Verschlossene Truhe'; }
+function chestTarget(c) { if (c.sword) return { kind: 'chest', chest: c, verb: hasStar() ? 'Ansehen' : 'Klinge nehmen', label: chestLabel(c), col: '#80d8ff' }; return { kind: 'chest', chest: c, verb: c.open ? 'Ansehen' : chestUnlocked(c) ? 'Öffnen' : 'Aufschließen', label: chestLabel(c), col: !c.open && !chestUnlocked(c) ? COL.orange : undefined }; }
 // Truhe in Reichweite, auch wenn man fast davor (oder schon in ihrer Zelle) steht
 function nearChestTarget(maxD, cone) {
   if (!world.chests) return null;
@@ -10322,6 +10344,7 @@ function nearChestTarget(maxD, cone) {
 function lockpickChance() { return clamp(G.st.A.FF - 3 + Math.floor(G.pc.level / 3), 2, 18); }
 function breakChance() { return clamp(G.st.A.KK - 7, 1, 16); }
 function openChest(c) {
+  if (c.sword) { takeStarSword(); return; }
   if (c.open) { flash('Die Truhe ist leer.'); return; }
   const k = chestKey(c);
   if (chestUnlocked(c)) { NET.request('chest', { wid: world.id, key: k }); return; }
@@ -11006,7 +11029,7 @@ function cheatMenu() {
     { label: M ? 'Zur Kartenmarkierung springen' : 'Zur Kartenmarkierung springen (keine gesetzt)', disabled: !M || !world || world.kind !== 'over', fn: () => { const x = Math.round(M.x), y = Math.round(M.y); let c = null; for (let r = 0; r < 8 && !c; r++) for (let j = -r; j <= r && !c; j++) for (let i = -r; i <= r; i++) if (WORLDS.over.walkable(x + i, y + j)) { c = { x: x + i, y: y + j }; break; } if (c) { cheatUsed(); enterWorld('over', c.x, c.y, 2); for (const m of G.mercs) placeMerc(m); } } },
     { label: 'Werkzeug, 10 Schlüssel, 10 Dietriche, Tränke', fn: () => { addItem('holzfaelleraxt'); addItem('spitzhacke'); addItem('truhenschluessel', 10); addItem('dietrich', 10); addItem('heiltrank', 10); addItem('zaubertrank', 5); cheatUsed(); SFX.coin(); back(); } },
     { label: 'Schlachtross schenken', fn: () => { G.pc.mounts = G.pc.mounts || []; if (!G.pc.mounts.includes('ross')) G.pc.mounts.push('ross'); G.pc.mount = 'ross'; cheatUsed(); flash('Ein Schlachtross wartet auf euren Pfiff (H).'); back(); } },
-    { label: 'Alle Gegner im Umkreis besiegen', fn: () => { let n = 0; for (const a of ACTORS.slice()) if (a.type === 'mob' && !a.passive && !a.dead && a.wid === world.id && Math.hypot(a.x - P.x, a.z - P.z) < 40) { NET.request('hit', { id: a.id, dmg: 9999 }); n++; } cheatUsed(); flash(`${n} Gegner besiegt.`); } },
+    { label: 'Alle Gegner im Umkreis besiegen', fn: () => { let n = 0; for (const a of ACTORS.slice()) if (a.type === 'mob' && !a.passive && !a.dead && a.wid === world.id && Math.hypot(a.x - P.x, a.z - P.z) < 40) { NET.request('hit', { id: a.id, dmg: 9999, star: true }); n++; } cheatUsed(); flash(`${n} Gegner besiegt.`); } },
     { label: 'Fertig', fn: () => { } }
   ];
   ask('Cheats verändern das Spiel. Helden, die sie benutzen, bekommen im Heldenbogen den Vermerk »Cheats benutzt«.', opts, { title: 'Cheats', cancel: opts.length - 1 });
@@ -11574,12 +11597,243 @@ function rollAstral(fit) {
 }
 // Bosse der Tiefe
 function bossExtraLoot(a, pos) {
+  if (a.kind === 'aschenfuerst') { onBossAsche(a); return; }
   if (a.kind !== 'tiefenkoenig') return;
   G.flags.tiefen = G.time + gameMin(3 * 24 * 60);
   for (let i = 0; i < 2; i++) { const [x, z] = pos(); spawnDrop(a.wid, x, z, rollItem((a.ml || 24) + 6, { rarity: 3 })); }
   if (Math.random() < 0.25) { const [x, z] = pos(); spawnDrop(a.wid, x, z, rollAstral(G.st && G.st.wtype)); }
   for (const k of ['kristall', 'enduriumerz', 'toschkrilerz']) addMat(k, 2 + Math.floor(Math.random() * 3));
   if (a.wid === world.id) say('Der Tiefenkönig stürzt mit einem Grollen, das durch die ganze Unterwelt hallt. In seiner Halle glitzern Kristalle und Erz.', { title: 'Der Tiefenkönig ist besiegt' });
+}
+
+// ============================================================
+//  Die Hauptgeschichte: »Die Sternenklinge«
+//  1 Erwachen (Höhle, Brief) · 2 Der versiegelte Brief (Haldor)
+//  3 Die fünf Edelsteine · 4 Die Sternenklinge (Schwarzer Turm)
+//  5 Der Aschenfürst (Thron der Asche) · Epilog: astraler Lohn
+//  G.flags.story: 0 Erwachen, 1 Brief gelesen, 2 Edelsteine,
+//  3 Turm offen, 4 Klinge geholt, 5 Aschenfürst besiegt
+// ============================================================
+const STORY_TITLES = ['Kapitel 1: Erwachen', 'Kapitel 2: Der versiegelte Brief', 'Kapitel 3: Die fünf Edelsteine', 'Kapitel 4: Die Sternenklinge', 'Kapitel 5: Der Aschenfürst', 'Epilog: Asche und Sterne'];
+function story() { return (G.flags && G.flags.story) || 0; }
+function setStory(s) {
+  if (story() >= s) return;
+  G.flags.story = s;
+  if (NET.role === 'client') NET.request('story', { s }); else if (NET.role === 'host') NET.broadcast({ t: 'story', s });
+  saveGame && saveGame(true);
+}
+// alte Welten (ohne Geschichte): passend einordnen
+function storyMigrate() {
+  if (!G.flags || G.flags.story !== undefined || !G.pc) return;
+  const tier = G.flags.tier || 1;
+  G.flags.story = (G.pc.maxTier || 1) > tier ? 5 : heroGems(tier).length >= 5 ? 3 : tier > 1 ? 2 : 1;
+}
+function wieldsStar() { return !!(G.pc && G.pc.equip && G.pc.equip.waffe && G.pc.equip.waffe.unique === 'sternenklinge'); }
+function hasStar() { return wieldsStar() || !!(G.pc && G.pc.inv.some(it => it.unique === 'sternenklinge')); }
+
+// ---------- Kapitel 1: die Höhle des Erwachens ----------
+function erwachenDef() {
+  const map = [
+    '####################',
+    '#...#########......#',
+    '#...#########.####.#',
+    '#.......1.....#C...#',
+    '#...#########.######',
+    '######.######.######',
+    '######.......2....U#',
+    '####################'];
+  const enc = [{ x: 8, y: 3, foes: ['ratte', 'ratte'] }, { x: 13, y: 6, foes: ['ratte', 'spinne'] }];
+  return { id: 'erwachen', name: 'Höhle des Erwachens', map: map.map(r => r.replace(/[0-9]/g, '.')), enc, chests: { '15,3': { tier: 1, lock: false } }, start: { x: 2, y: 2, dir: 1 }, exit: null, tier: 1 };
+}
+// wo man aus der Höhle herauskommt: an der Straße nördlich von Hjaldorf
+function wakeSpot() {
+  const w = getWorld('over'), g = OW.towns[0].gate; let best = null, bd = 1e9;
+  for (let y = g.y - 30; y < g.y - 6; y++) for (let x = g.x - 20; x <= g.x + 20; x++) { if (w.at(x, y) !== ',' || w.townAt(x, y)) continue; const d = Math.abs(Math.hypot(x - g.x, y - g.y) - 16); if (d < bd) { bd = d; best = { x, y }; } }
+  return best || { x: g.x, y: g.y - 2 };
+}
+function startAwakening() {
+  getWorld('over');   // Oberwelt vorab aufbauen (Türen, Questgeber-Plätze)
+  const d = getWorld('erwachen');
+  enterWorld('erwachen', d.def.start.x, d.def.start.y, d.def.start.dir);
+  if (!DROPS.some(x => x.item.letter)) spawnDrop('erwachen', cellX(2) + 0.9, cellZ(2) + 0.6, { letter: 'erwachen', name: 'Ein versiegelter Brief' });
+}
+const LETTER_TEXT = 'Das Siegel zeigt einen Raben über fünf Sternen. Die Schrift ist eilig, aber klar:\n\n»Wenn du diese Zeilen liest, bist du erwacht – und erinnerst dich an nichts. Das war der Preis.\n\nGeh nach Hjaldorf, in die Hafenstadt im Süden. Frag nach dem alten Haldor. Er kennt deinen Namen, und er weiß, warum du hier liegst.\n\nTrau den Schatten nicht. Er ist schon wach.\n– S.«';
+function readLetter() {
+  say(LETTER_TEXT, { title: 'Ein versiegelter Brief', onClose: () => { setStory(1); toast('Neues Ziel: Haldor in Hjaldorf', COL.gold, 4); } });
+  SFX.magic();
+}
+function leaveAwakening() {
+  if (story() < 1) { readLetter(); return; }
+  const s = wakeSpot(); SFX.door(); enterWorld('over', s.x, s.y, 2);
+  say('Ihr tretet blinzelnd ins Freie. Schnee liegt auf den Kiefern, und im Süden glitzert das Meer. Dort unten liegt Hjaldorf.', { title: 'Nordland' });
+}
+
+// ---------- Kapitel 2: Haldor ----------
+function haldorTalk(n) {
+  const s = story();
+  if (s === 1) {
+    say('Haldor dreht den Brief in den zitternden Händen. »Swanjas Siegel… Dann ist es also wahr. Setzt euch und hört gut zu.«\n\n»Vor dreihundert Wintern fiel Skaldur, der Aschenfürst, über das Nordland her. Die Ahnen bannten ihn hinter das Portal des Schwarzen Turms – fünf Edelsteine waren das Schloss, und die Sternenklinge, die oben im Turm ruht, ist die einzige Waffe, die ihn verwunden kann.«\n\n»Doch der Bann bröckelt. Die Steine wurden geraubt und in fünf Verliese verschleppt, ihre Hüter dienen jetzt ihm. Swanja hat euch in die Höhle gelegt – ihr seid ein Ahnenträger. Solche wie ihr erwachen, wenn das Nordland sie braucht.«', {
+      title: 'Der alte Haldor', onClose: () => say('»Findet die fünf Edelsteine – auf eurer Karte sind die Verliese mit ◆ markiert. Öffnet damit den Schwarzen Turm im Norden, holt die Sternenklinge von seiner Spitze und beendet, was die Ahnen begonnen haben.«\n\n»Und geht zu Hetmann Torvald. Er braucht Hilfe mit der Gruft unter dem Rabenturm. Er zahlt gut – und Söldner findet ihr in der Taverne. Allein überlebt ihr das nicht.«', { title: 'Der alte Haldor', onClose: () => { setStory(2); toast(STORY_TITLES[2], COL.gold, 4); } }) });
+    return true;
+  }
+  if (s >= 2 && s < 5) {
+    const hints = { 2: `»Habt ihr die Steine? ${heroGems().length} von fünf, sagt ihr? Weiter, die Zeit drängt.«`, 3: '»Alle fünf! Dann auf zum Schwarzen Turm – setzt die Steine ins Tor und steigt hinauf.«', 4: '»Die Sternenklinge… ich hätte nie gedacht, sie noch einmal zu sehen. Das Portal im Turm führt zum Thron der Asche. Haltet die Klinge in der Hand, wenn ihr ihm gegenübersteht – sonst prallt alles an seinem Aschenschild ab.«' };
+    say(hints[s], { title: 'Der alte Haldor' }); return true;
+  }
+  if (s >= 5) { say('»Ihr habt es vollbracht. Die Skalden werden noch in hundert Wintern von euch singen.«', { title: 'Der alte Haldor' }); return true; }
+  return false;
+}
+
+// ---------- Kapitel 4: der Schwarze Turm von innen ----------
+function sternturmDef() {
+  const N = 23, c = 11, g = [];
+  const walls = new Set([2, 5, 8, 11]);
+  for (let y = 0; y < N; y++) { let r = ''; for (let x = 0; x < N; x++) { const d = Math.max(Math.abs(x - c), Math.abs(y - c)); r += walls.has(d) || d > 11 ? '#' : '.'; } g.push([...r]); }
+  // Durchgänge: Ring 8 im Norden, Ring 5 im Süden, Ring 2 im Norden
+  g[c - 8][c] = '.'; g[c + 5][c] = '.'; g[c - 2][c] = '.';
+  // Treppe hinab (Ausgang) unten im äußeren Ring, Altar mit der Klinge in der Mitte
+  g[c + 11][c] = 'U'; g[c][c] = 'C';
+  const enc = [{ x: c + 10, y: c, foes: ['skelett', 'skelett', 'geist'] }, { x: c - 10, y: c, foes: ['ork', 'ork', 'goblin'] }, { x: c, y: c - 10, foes: ['werwolf'] },
+    { x: c + 7, y: c + 6, foes: ['troll'] }, { x: c - 7, y: c + 6, foes: ['skelett', 'geist', 'geist'] }, { x: c + 3, y: c - 4, foes: ['knochenfuerst', 'skelett'], boss: true }];
+  const chests = { [`${c + 9},${c - 9}`]: { tier: 5 }, [`${c - 9},${c + 9}`]: { tier: 5 }, [`${c - 6},${c - 6}`]: { tier: 6 }, [`${c},${c}`]: { tier: 6, sword: true, lock: false } };
+  for (const k in chests) { const [x, y] = k.split(',').map(Number); if (g[y][x] === '.') g[y][x] = 'C'; }
+  return { id: 'sturm', name: 'Der Schwarze Turm', map: g.map(r => r.join('')), enc, chests, start: { x: c, y: c + 10, dir: 0 }, exit: null, tier: 5 + (((G.flags && G.flags.tier) || 1) - 1) };
+}
+function decorateSternturm(w) {
+  // schwebende Sternenklinge über dem Altar
+  const c = 11, X = cellX(c), Z = cellZ(c), grp = new THREE.Group();
+  const blade = new THREE.MeshBasicMaterial({ color: 0xc8f0ff }), hilt = new THREE.MeshBasicMaterial({ color: 0xffd060 });
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.3, 0.03), blade); b1.position.y = 0.7; grp.add(b1);
+  const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.07), hilt); grp.add(g1);
+  const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.06), hilt); h1.position.y = -0.18; grp.add(h1);
+  grp.position.set(X, 1.6, Z); w.scene.add(grp);
+  const pl = new THREE.PointLight(0x80c8ff, 8, 10, 1.5); pl.position.set(X, 2.6, Z); w.scene.add(pl);
+  w.anim.push(t => { grp.rotation.y = t * 0.8; grp.position.y = 1.6 + Math.sin(t * 1.5) * 0.12; grp.visible = !hasStar(); });
+}
+function takeStarSword() {
+  if (hasStar()) { say('Der Altar ist leer. Die Sternenklinge ruht in eurer Hand.', { title: 'Der Altar' }); return; }
+  const it = makeUnique('sternenklinge', Math.max(12, G.pc.level + 2));
+  if (!addToInventory(it)) { flash('Das Gepäck ist voll!'); return; }
+  SFX.win(); G.gemFlash = 1.5;
+  setStory(4);
+  ask('Als ihr den Griff berührt, fährt ein kalter Blitz durch euren Arm – und mit ihm Erinnerungen, die nicht eure sind: eine Schlacht im Schnee, ein brennender Himmel, ein Fürst aus Asche.\n\nDie Sternenklinge gehört euch. Haltet sie in der Hand, wenn ihr Skaldur gegenübertretet – nur sie durchdringt sein Aschenschild.\n\nIm Tor unten im Turm flammt jetzt das Portal zum Thron der Asche auf.', [
+    { label: 'Klinge in die Hand nehmen', fn: () => { G.pc.prevW = G.pc.prevW || (G.st && G.st.wtype); equipItem(it); } },
+    { label: 'Später', fn: () => { } }], { title: 'Die Sternenklinge' });
+}
+function leaveTower() { const tw = OW.tower; let c = { x: tw.door.x, y: tw.door.y + 1, d: 2 }; const o = getWorld('over'); for (let d = 0; d < 4; d++) { const nx = tw.door.x + DX[d], ny = tw.door.y + DY[d]; if (o.walkable(nx, ny)) { c = { x: nx, y: ny, d }; break; } } SFX.door(); enterWorld('over', c.x, c.y, c.d); }
+
+// ---------- Kapitel 5: der Thron der Asche ----------
+function ascheDef() {
+  const map = [
+    '#######################',
+    '#.....................#',
+    '#..#...#.......#...#..#',
+    '#.....................#',
+    '#..1.......9.......2..#',
+    '#.....................#',
+    '#..#...#.......#...#..#',
+    '#.....................#',
+    '#########.....#########',
+    '########.......########',
+    '########.......########',
+    '###########U###########',
+    '#######################'];
+  const enc = [{ x: 3, y: 4, foes: ['skelett', 'skelett', 'geist'] }, { x: 19, y: 4, foes: ['skelett', 'geist', 'geist'] }, { x: 11, y: 4, foes: ['aschenfuerst'], boss: true }];
+  return { id: 'asche', name: 'Der Thron der Asche', map: map.map(r => r.replace(/[0-9]/g, '.')), enc, chests: {}, start: { x: 11, y: 10, dir: 0 }, exit: null, tier: 7 + (((G.flags && G.flags.tier) || 1) - 1) };
+}
+Object.assign(MONSTERS, {
+  aschenfuerst: { name: 'Skaldur, der Aschenfürst', le: 230, at: 16, pa: 10, tp: [3, 6, 5], rs: 6, ap: 1400, money: [300, 700], h: 3.6, boss: true, undead: true, speed: 2.4, cd: 2.0, reach: 3.0, sight: 16, art: 'knochenfuerst', tint: [0.95, 0.42, 0.32], ashShield: true }
+});
+Object.assign(UNIQUES, {
+  sternenklinge: { name: 'Die Sternenklinge', base: 'langschwert', t: 7, quest: true, dmg: [2, 6, 8], mods: [['at', 3], ['dmgp', 40], ['untot', 60], ['p_blitz', 15], ['attr:MU', 3]] }
+});
+// Aschenschild: nur Treffer mit der Sternenklinge in der Hand zählen
+function ashBlocked(a, star) { return !!(MONSTERS[a.kind] && MONSTERS[a.kind].ashShield) && !star; }
+function ashFeedback(a) {
+  wfloat(a.x, (a.h || 3) + 0.2, a.z, 'Aschenschild', COL.orange);
+  if (!G.ashHint || TIME - G.ashHint > 6) { G.ashHint = TIME; clog('Das Aschenschild verschluckt den Treffer – nur die Sternenklinge in eurer Hand durchdringt es!', COL.orange); }
+}
+// Sieg über den Aschenfürsten: jeder Held vor Ort wählt einen astralen Gegenstand
+function aschenfuerstDefeated() {
+  const tier = G.flags.tier || 1;
+  setStory(5);
+  G.pc.maxTier = Math.max(G.pc.maxTier || 1, tier + 1);
+  const fit = G.pc.prevW || (G.st && G.st.wtype), keys = Object.keys(ASTRALS);
+  const mine = keys.filter(k => fitsWeapon(BASES[ASTRALS[k].base], fit) && BASES[ASTRALS[k].base].slot === 'waffe');
+  const choice = [pick(mine.length ? mine : keys)];
+  while (choice.length < 3) { const k = pick(keys); if (!choice.includes(k)) choice.push(k); }
+  const items = choice.map(k => makeAstral(k, Math.max(40, G.pc.level * 3)));
+  saveHero && saveHero();
+  ask('Skaldur sinkt in die Knie. Das Aschenschild zerspringt wie Glas, und mit einem Schrei, der durch alle Welten hallt, zerfällt der Fürst zu Staub.\n\nWo er stand, schweben drei Gegenstände aus reinem Sternenlicht. Ihr dürft einen davon nehmen.', items.map(it => ({ label: `★ ${it.name} (${SLOT_NAME[it.slot]})`, fn: () => {
+    if (!addToInventory(it)) NET.request('dropItem', { wid: world.id, x: P.x, z: P.z, item: it });
+    SFX.win(); toast(`Astral: ${it.name}`, RARITY_COL[4], 5);
+    later(1.2, () => { G.mode = 'victory'; releasePointer(); });
+  } })), { title: 'Der Aschenfürst ist gefallen' });
+}
+function onBossAsche(a) {
+  if (a.kind !== 'aschenfuerst') return;
+  if (NET.role === 'host') NET.broadcast({ t: 'story', ev: 'asche', wid: a.wid });
+  if (world && world.id === a.wid) later(1.5, aschenfuerstDefeated);
+}
+
+// ---------- Schwarzer Turm: Eingangshalle mit Tor und Portal ----------
+function blackTowerStoryMenu(b) {
+  const tier = G.flags.tier || 1, gems = heroGems(tier), n = gems.length, s = story(), pc = G.pc;
+  const towerOpen = (G.flags.towerOpen || 0) >= tier;
+  const lines = GEMS.map(g => `${gems.includes(g.k) ? '◆' : '◇'} ${g.name}`).join('   ');
+  const opts = [];
+  if (!towerOpen && n >= 5) opts.push({ label: 'Die fünf Edelsteine ins Tor einsetzen', fn: () => {
+    G.flags.towerOpen = tier; setStory(3); SFX.win(); G.gemFlash = 2;
+    say('Einer nach dem anderen rasten die Steine in ihre Fassungen. Ein Zittern läuft durch den Turm, und die schwere Tür zur Treppe schwingt auf. Ganz oben, so sagt man, ruht die Sternenklinge.', { title: 'Das Tor', onClose: () => blackTowerStoryMenu(b) });
+  } });
+  if (towerOpen) opts.push({ label: hasStar() ? 'Den Turm hinaufsteigen (die Klinge ist bei euch)' : 'Den Turm hinaufsteigen – zur Sternenklinge', fn: () => { G.interior = null; const d = getWorld('sturm'); SFX.door(); enterWorld('sturm', d.def.start.x, d.def.start.y, d.def.start.dir); } });
+  if (s >= 4) opts.push({ label: s >= 5 ? 'Zum Thron der Asche (verlassen)' : 'Durch das Portal zum Thron der Asche', fn: () => { G.interior = null; const d = getWorld('asche'); SFX.magic(); enterWorld('asche', d.def.start.x, d.def.start.y, d.def.start.dir); } });
+  const open = (pc.maxTier || 1) > tier;
+  if (open) opts.push({ label: `Durch das Portal in eine neue Welt (${tierName(tier + 1)}, Stufe ${tier + 1})`, fn: () => portalTravel(tier + 1) });
+  opts.push({ label: 'Verlassen', fn: leaveBuilding });
+  const head = s >= 5 ? 'Das Portal leuchtet in Sternenfarben – es führt jetzt in fremde Welten.' : s >= 4 ? 'Im Tor wabert ein Portal aus Asche und Glut.' : towerOpen ? 'Das Tor steht offen, eine Wendeltreppe führt hinauf.' : 'Ein steinernes Tor ohne Licht, fünf leere Fassungen im Bogen.';
+  ask(`${head} Edelsteine: ${n}/5\n${lines}${!towerOpen && n < 5 ? '\n\nDie Steine ruhen in fünf Verliesen dieser Welt (auf der Karte mit ◆ markiert).' : ''}`, opts, { title: b.name, cancel: opts.length - 1 });
+}
+
+// ---------- Ziele, Questlog, Verfolgung ----------
+function storyObjective() {
+  const s = story();
+  if (world.id === 'erwachen') { const d = DROPS.find(x => x.item.letter); return s < 1 && d ? { x: d.x, z: d.z } : { x: cellX(18), z: cellZ(6) }; }
+  if (world.id === 'sturm') return hasStar() ? { x: cellX(11), z: cellZ(22) } : { x: cellX(11), z: cellZ(11) };
+  if (world.id === 'asche') { const b = ACTORS.find(a => a.kind === 'aschenfuerst' && !a.dead && a.wid === 'asche'); return b ? { x: b.x, z: b.z } : { x: cellX(11), z: cellZ(11) }; }
+  if (world.kind !== 'over') return null;
+  if (s <= 1) { const h = ACTORS.find(a => a.greis && a.wid === 'over' && !a.dead); if (h) return { x: h.x, z: h.z }; const t = OW.towns[0]; return { x: cellX(t.x0 + 13), z: cellZ(t.y0 + 9) }; }
+  if (s >= 3 && s < 5 && OW.tower) return { x: cellX(OW.tower.door.x), z: cellZ(OW.tower.door.y) };
+  return null;
+}
+function storyEntry() {
+  const s = Math.min(5, story()), n = heroGems().length;
+  const T = [
+    ['Ihr seid in einer kalten Höhle erwacht, ohne Erinnerung. Neben eurem Lager liegt ein versiegelter Brief.', ['• Lest den Brief', '• Verlasst die Höhle']],
+    ['Der Brief schickt euch nach Hjaldorf, zum alten Haldor. Er soll wissen, wer ihr seid.', ['• Sprecht mit dem alten Haldor in Hjaldorf']],
+    ['Skaldur, der Aschenfürst, erwacht. Fünf geraubte Edelsteine öffnen den Schwarzen Turm, in dem die Sternenklinge ruht.', n >= 5 ? ['• Alle fünf Edelsteine! Bringt sie zum Schwarzen Turm im Norden'] : [`• Findet die fünf Edelsteine (${n}/5)`, '• Die Verliese sind auf der Karte mit ◆ markiert']],
+    ['Mit den fünf Steinen öffnet sich das Tor des Schwarzen Turms im Norden. Ganz oben ruht die Sternenklinge.', ['• Setzt die Steine im Schwarzen Turm ein', '• Steigt hinauf und nehmt die Sternenklinge']],
+    ['Das Portal im Schwarzen Turm führt zum Thron der Asche. Nur die Sternenklinge in eurer Hand durchdringt Skaldurs Aschenschild.', ['• Durch das Portal zum Thron der Asche', '• Besiegt Skaldur mit der Sternenklinge']],
+    ['Skaldur ist gefallen. Das Portal im Schwarzen Turm führt jetzt in neue, gefährlichere Welten.', []]
+  ][s];
+  return { id: 'haupt', title: STORY_TITLES[s], main: true, done: s >= 5, complete: false, text: T[0], lines: T[1], giver: 'Hauptgeschichte' };
+}
+// Hetmann Torvald und die Ahnenklinge: jetzt eine Nebengeschichte
+function ahnenEntry() {
+  const q = G.flags.quest || 0;
+  if ((G.flags.tier || 1) !== 1) return null;
+  if (q >= 3) return { id: 'ahnen', title: 'Die Ahnenklinge', done: true, text: 'Die Ahnenklinge ist zurück in Hjaldorf.', lines: [] };
+  const lines = q === 0 ? ['• Sprecht mit Hetmann Torvald (Langhaus)'] : q === 1 ? ['• Holt die Ahnenklinge aus der Gruft unter dem Rabenturm'] : ['• Bringt die Ahnenklinge zu Hetmann Torvald'];
+  return { id: 'ahnen', title: 'Die Ahnenklinge', complete: q === 2, active: q >= 1, text: q === 0 ? 'Hetmann Torvald sucht Leute, die kämpfen können. (Nebengeschichte)' : 'Hetmann Torvald will das Schwert seiner Ahnen zurück. Es liegt in der Gruft unter dem Rabenturm, im Nordwesten der Stadt.', lines };
+}
+// jedes Bild: alte Welten einordnen
+function storyTick() { if (G.pc && G.flags) storyMigrate(); }
+Object.assign(ITEM_ICONS, { brief: ['............', '............', '.cccccccccc.', '.cGcccccccc.', '.ccGcccccGc.', '.cccGcccGcc.', '.ccccGrGccc.', '.cccccrcccc.', '.cccccccccc.', '.cccccccccc.', '............', '............'] });
+// Ende: neuer Text für den Siegesbildschirm
+function storyEndScreen(t) {
+  bigText('SIEG!', 160 - textW('SIEG!', 3) / 2, 22, 3, COL.gold, '#801808');
+  drawTextC('Skaldur, der Aschenfürst, ist gefallen.', 160, 54, COL.text);
+  drawTextC('Die Sternenklinge ruht in eurer Hand – das Nordland atmet auf.', 160, 66, COL.grey);
 }
 
 </script>

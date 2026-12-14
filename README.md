@@ -4,6 +4,7 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 
 **Spielen:** https://olfbert.github.io/kda/
 
+- Hauptgeschichte »Die Sternenklinge« in fünf Kapiteln: Erwachen in einer Höhle ohne Erinnerung, ein versiegelter Brief, der alte Haldor in Hjaldorf, die fünf Edelsteine, die Sternenklinge auf der Spitze des Schwarzen Turms – und Skaldur, der Aschenfürst, den nur diese Klinge verwunden kann. Der Sieg bringt einen astralen Gegenstand nach Wahl; Hetmann Torvalds Ahnenklinge ist jetzt eine Nebengeschichte
 - Echte 3D-Welt mit Pixel-Look (VGA-Auflösung, Dithering), Figuren, Monster und Tiere als Sprites mit Ansichten von vorne, von der Seite und von hinten
 - Steuerung wie in Skyrim/Counter-Strike: WASD, Maus, Echtzeitkampf – auf dem Handy mit Stick und Knöpfen
 - Helden und Welten werden getrennt gespeichert: Held erschaffen, dann eine neue Welt erzeugen oder eine alte weiterspielen – auch als Gast behält der Held Ausrüstung, Gold und Werte
@@ -34,7 +35,7 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Fehden: Orks bekriegen Goblins, Banditen, Untote und Trolle, Wölfe jagen Hasen und Rehe; Stadtwachen verteidigen ihre Stadt gegen Monster
 - Dichtere Natur: Sträucher, Beeren, Pilze, Wildblumen, Rehe, Schmetterlinge am Tag, Glühwürmchen in der Nacht
 - Wanderhändler ziehen mit Packesel über die Straßen: seltene Waren, Zauberrollen, Gerüchte, die Orte auf der Karte eintragen
-- Fünf Edelsteine in fünf Verliesen öffnen im Schwarzen Turm das Portal zur nächsten, gefährlicheren und wertvolleren Weltstufe
+- Fünf Edelsteine in fünf Verliesen öffnen den Schwarzen Turm; nach dem Sieg über den Aschenfürsten führt sein Portal zur nächsten, gefährlicheren und wertvolleren Weltstufe
 - 21 Zauber in Schulen (Feuer, Eis, Luft, Heilung, Schutz, Bann, Natur, Nekromantie) – Zauberrollen und Magiertürme, begrenzte Zauberplätze; Feuerwand, Wirbelsturm, Meteor, Skelette beschwören …
 - Beute wie in Diablo: 30 Waffen- und 40 Ausrüstungstypen in 9 Materialstufen, zufällige Präfixe und Suffixe (»Präzises Stahlschwert des Affen«), 9 Ausrüstungsplätze, 36 Klassen-Unikate mit eigenen Zaubern (z. B. ein Tarnmantel, der unsichtbar macht)
 - Heldenbogen erklärt jede Eigenschaft und jeden Kampfwert
