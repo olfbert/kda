@@ -18,7 +18,8 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Eigene Markierungen auf der Karte (bis zu 6 Farben), im Kompass mit Entfernung; teure Kartenabschnitte beim Krämer und bei Wanderhändlern
 - Söldner schlendern in 2–3 m Abstand um euch herum
 - Fliegende Gegner: Riesenadler, Harpyien und Greifen am Tag, Riesen- und Vampirfledermäuse nachts – hoch oben treffen nur Bogen und Zauber, beim Herabstoßen auch die Klinge
-- Reittiere beim Stallmeister in den großen Städten: Pony, Elch, Reitpferd, Schlachtross – mit Taste H oder der Schnellleiste auf- und absitzen; Mitspieler sehen euer Tier
+- Reittiere beim Stallmeister am Tor der großen Städte (auch nachts dort): Pony, Elch, Reitpferd, Schlachtross – mit Taste H, der Schnellleiste (immer mit eigenem Platz) oder im Menü auf- und absitzen; Mitspieler sehen euer Tier
+- Flieger am Tag und in der Nacht: Riesenadler, Harpyien, Greife, Fledermäuse – sie kreisen hoch über den Baumkronen, folgen Wanderern, werfen Schatten und stoßen mit einem Schrei herab
 - Schnellreise: in jeder Stadt und jedem Dorf ein Wegstein – berühren zum Freischalten, dann zwischen allen freigeschalteten Steinen reisen
 - Die Unterwelt: ein Höhlenreich so groß wie die Oberwelt, genau darunter – Tropfsteinhallen, Kristallgrotten, Pilzwälder, Unterseen, Glutspalten; fünf Schlünde führen hinab (erst ab Stufe 15), dort warten Tiefenspinnen, Steintrolle, Schattengeister, Glutschrate und der Tiefenkönig
 - Lebendige Tiefe: Lava mit treibenden Krustenschollen, glühenden Rissen und Blasen, Lavafälle an den Felswänden, Glut und Asche in der Luft; Lava, Kristalle und Leuchtpilze werfen farbiges Licht auf Boden, Wände und Decke; gewölbte Hallendecken, Glühwürmer über Pilzwald und Seen, Kristalle in den Wänden, Basaltsäulen, Sinterbecken, Geröll, Sporen, Tropfen und Fledermäuse – Nebel und Licht färben sich je nach Landschaft

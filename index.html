@@ -1598,6 +1598,8 @@ function M4(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
   m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1));
   return m;
 }
+let PAL_GEO = null;
+function palisadeGeo() { return PAL_GEO || (PAL_GEO = { cyl: new THREE.CylinderGeometry(1, 1, 1, 5).toNonIndexed(), cone: new THREE.ConeGeometry(1, 1, 5).toNonIndexed() }); }
 const IDENT16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function protoInto(g, pos, nor, uv, o) {
   const A = g.proto.attributes, pp = A.position.array, pn = A.normal.array, pu = A.uv.array, c = A.position.count, e = g.m || IDENT16, sx = g.sx, sy = g.sy, sz = g.sz;
@@ -2028,15 +2030,19 @@ function buildChunk(world, ccx, ccy) {
         B.add(boxGeo(alongX ? 3.4 : 0.4, 0.4, alongX ? 0.4 : 3.4), MAT.darkPlanks, M4(X, 3.9, Z));
       }
     } else if (c === '|') {
-      const hx = at(x - 1, y) === '|' || at(x + 1, y) === '|' || at(x - 1, y) === 'g' || at(x + 1, y) === 'g';
-      const hz = at(x, y - 1) === '|' || at(x, y + 1) === '|' || at(x, y - 1) === 'g' || at(x, y + 1) === 'g';
-      const posts = [];
-      if (hx || !hz) for (let i = 0; i < 5; i++) posts.push([X - 1.2 + i * 0.6, Z]);
-      if (hz) for (let i = 0; i < 5; i++) posts.push([X, Z - 1.2 + i * 0.6]);
+      // Palisade: Pfähle von der Mitte zu jedem Nachbarn der Wehr – auch schräg, damit treppenförmige Zäune geschlossen sind
+      const pal = (i, j) => { const q = at(x + i, y + j); return q === '|' || q === 'g' || q === '#' || q === '@'; };
+      const dirs = [];
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (pal(i, j)) dirs.push([i, j]);
+      for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (pal(i, j) && !pal(i, 0) && !pal(0, j)) dirs.push([i, j]);
+      if (!dirs.length) dirs.push([1, 0], [-1, 0]);
+      const posts = [[X, Z]];
+      for (const [i, j] of dirs) { const diag = i && j, n = diag ? 3 : 2, l = Math.hypot(i, j); for (let k = 1; k <= n; k++) posts.push([X + i / l * 0.6 * k, Z + j / l * 0.6 * k]); }
+      const pg = palisadeGeo();
       for (const [px, pz] of posts) {
         const hgt = 3.0 + R() * 0.5;
-        B.add(new THREE.CylinderGeometry(0.3, 0.3, hgt, 5), MAT.logs, M4(px, hgt / 2, pz));
-        B.add(new THREE.ConeGeometry(0.3, 0.5, 5), MAT.logs, M4(px, hgt + 0.25, pz));
+        B.add({ proto: pg.cyl, sx: 0.3, sy: hgt, sz: 0.3 }, MAT.logs, M4(px, hgt / 2, pz));
+        B.add({ proto: pg.cone, sx: 0.3, sy: 0.5, sz: 0.3 }, MAT.logs, M4(px, hgt + 0.25, pz));
       }
     } else if (c === '%' && felledAt(world, x, y)) {
       // gefällter Baum: Stumpf mit Spänen
@@ -4500,7 +4506,7 @@ function pruneWorlds(leaving) {
   }
   for (let i = DROPS.length - 1; i >= 0; i--) if (DROPS[i].wid === leaving && !Object.values(REMOTES).some(r => r.wid === leaving) && leaving !== 'over') removeDrop(DROPS[i]);
 }
-function removeActor(a) { a.removed = true; if (a.cart && a.cart.parent) a.cart.parent.remove(a.cart); if (a.sp && a.sp.parent) a.sp.parent.remove(a.sp); if (a.qmark && a.qmark.parent) a.qmark.parent.remove(a.qmark); const i = ACTORS.indexOf(a); if (i >= 0) ACTORS.splice(i, 1); }
+function removeActor(a) { a.removed = true; if (a.shadow && a.shadow.parent) a.shadow.parent.remove(a.shadow); if (a.cart && a.cart.parent) a.cart.parent.remove(a.cart); if (a.sp && a.sp.parent) a.sp.parent.remove(a.sp); if (a.qmark && a.qmark.parent) a.qmark.parent.remove(a.qmark); const i = ACTORS.indexOf(a); if (i >= 0) ACTORS.splice(i, 1); }
 
 // ---------- Söldner (lokal gesteuert) ----------
 function placeMerc(m) {
@@ -4800,8 +4806,8 @@ function updateNPC(a, w, dt) {
   if (a.sched) return scheduleStep(a, w, dt);
   // gemütliches Herumlaufen von Zelle zu Zelle
   const night = (w.light ?? 1) < 0.3;
-  // nachts sind nur Wachen, Haldor und Auftraggeber draußen (die haben auch Nachtaufträge)
-  const vis = a.guard || a.greis || a.qg || !night;
+  // nachts sind nur Wachen, Haldor, Auftraggeber (die haben auch Nachtaufträge) und die Stallmeister draußen
+  const vis = a.guard || a.greis || a.qg || a.stable || !night;
   a.sp.visible = vis && !a.corpse;
   if (!vis || a.stationary || (night && a.qg)) { a.walking = false; return false; }
   if (!a.walking) {
@@ -5264,16 +5270,17 @@ function updateFx(dt) {
 
 // ---------- Schnellleiste ----------
 function hotbarList() {
-  const L = [];
+  const L = [], fix = [];
   ensureSpells(G.pc);
   for (const k of G.pc.slots) L.push({ spell: k, label: SPELLS[k].name });
   for (const k of (G.st && G.st.ispells) || []) L.push({ ispell: k, label: ISPELLS[k].name });
-  L.push({ item: 'heiltrank', label: 'Heiltrank' });
-  L.push({ item: 'zaubertrank', label: 'Zaubertr.' });
-  if (G.pc.mount) L.push({ mount: true, label: 'Reittier' });
-  // Gesammeltes zum Essen
-  for (const k of ['einbeere', 'pilz']) if (G.pc.mats[k] > 0) L.push({ food: k, label: MATS[k].name });
-  return L.slice(0, 9);
+  fix.push({ item: 'heiltrank', label: 'Heiltrank' });
+  fix.push({ item: 'zaubertrank', label: 'Zaubertr.' });
+  if (G.pc.mount) fix.push({ mount: true, label: 'Reittier' });
+  // Tränke und Reittier haben immer einen Platz, Zauber füllen den Rest, Essbares kommt dazu, wenn Platz ist
+  const out = L.slice(0, 9 - fix.length).concat(fix);
+  for (const k of ['einbeere', 'pilz']) if (G.pc.mats[k] > 0 && out.length < 9) out.push({ food: k, label: MATS[k].name });
+  return out;
 }
 function hotbarState(s) {
   if (s.item) return { ok: hasItem(s.item), info: 'x' + (G.items[s.item] || 0) };
@@ -10710,13 +10717,13 @@ function flyerArt(kind, view) {
       if (up) wingFill(p, 9, cy, 3, 0, 4, wingC, tipC); else wingFill(p, 9, cy + 1, 2, p.h - 3, 4, wingC, tipC);
     }
   } else if (base === 'fledermaus') {
-    const f = [74, 60, 58], fd = [50, 40, 40], mem = [96, 70, 64], rib = [56, 42, 40];
+    const f = [96, 78, 74], fd = [64, 50, 50], mem = [128, 92, 84], rib = [70, 52, 50];
     if (!S) {
       p = new Pix(24, 12); const cx = 11.5, cy = 5;
       for (const s of [-1, 1]) up ? wingFill(p, cx + s * 1.5, cy, cx + s * 11, cy - 4, 4, mem, null, rib) : wingFill(p, cx + s * 1.5, cy, cx + s * 11, cy + 2, 4, mem, null, rib);
       p.ellipse(cx, cy + 2, 2.2, 3, f); p.ellipse(cx, cy - 1, 1.8, 1.6, fd);
       p.set(cx - 2, cy - 3, f); p.set(cx + 2, cy - 3, f); p.set(cx - 2, cy - 2, f); p.set(cx + 2, cy - 2, f);
-      if (F) { p.set(cx - 1, cy - 1, [240, 40, 30]); p.set(cx + 1, cy - 1, [240, 40, 30]); p.set(cx, cy + 1, [230, 230, 220]); }
+      p.set(cx - 1, cy - 1, [255, 60, 40]); p.set(cx + 1, cy - 1, [255, 60, 40]); if (F) p.set(cx, cy + 1, [230, 230, 220]);
     } else {
       p = new Pix(16, 14); const cy = 7;
       p.ellipse(8, cy, 3.4, 2.2, f); p.ellipse(11, cy - 1, 1.8, 1.6, fd); p.set(11, cy - 3, f); p.set(12, cy - 3, f); p.set(12, cy - 1, [240, 40, 30]);
@@ -10729,18 +10736,18 @@ function flyerArt(kind, view) {
 
 // ---------- Werte ----------
 Object.assign(MONSTERS, {
-  adler: { name: 'Riesenadler', le: 16, at: 11, pa: 5, tp: [1, 6, 1], rs: 0, ap: 24, money: [0, 0], h: 1.0, speed: 7.5, cd: 2.4, reach: 1.6, sight: 16, flyer: true, art: 'adler' },
-  harpyie: { name: 'Harpyie', le: 26, at: 12, pa: 7, tp: [1, 6, 3], rs: 1, ap: 44, money: [5, 40], h: 1.5, speed: 6.8, cd: 2.2, reach: 1.7, sight: 15, flyer: true, art: 'harpyie' },
-  greif: { name: 'Greif', le: 64, at: 14, pa: 9, tp: [2, 6, 3], rs: 3, ap: 130, money: [10, 80], h: 2.1, speed: 7, cd: 2.6, reach: 2.1, sight: 18, flyer: true, art: 'greif' },
-  fledermaus: { name: 'Riesenfledermaus', le: 8, at: 10, pa: 4, tp: [1, 4, 1], rs: 0, ap: 12, money: [0, 0], h: 0.55, speed: 8, cd: 1.6, reach: 1.4, sight: 13, flyer: true, night: true, art: 'fledermaus' },
-  vampir: { name: 'Vampirfledermaus', le: 20, at: 12, pa: 6, tp: [1, 6, 2], rs: 1, ap: 32, money: [0, 0], h: 0.95, speed: 8, cd: 1.8, reach: 1.5, sight: 14, flyer: true, night: true, art: 'fledermaus', drain: true }
+  adler: { name: 'Riesenadler', le: 16, at: 11, pa: 5, tp: [1, 6, 1], rs: 0, ap: 24, money: [0, 0], h: 1.6, speed: 7.5, cd: 2.4, reach: 1.6, sight: 16, flyer: true, art: 'adler' },
+  harpyie: { name: 'Harpyie', le: 26, at: 12, pa: 7, tp: [1, 6, 3], rs: 1, ap: 44, money: [5, 40], h: 2.0, speed: 6.8, cd: 2.2, reach: 1.7, sight: 15, flyer: true, art: 'harpyie' },
+  greif: { name: 'Greif', le: 64, at: 14, pa: 9, tp: [2, 6, 3], rs: 3, ap: 130, money: [10, 80], h: 3.0, speed: 7, cd: 2.6, reach: 2.1, sight: 18, flyer: true, art: 'greif' },
+  fledermaus: { name: 'Riesenfledermaus', le: 8, at: 10, pa: 4, tp: [1, 4, 1], rs: 0, ap: 12, money: [0, 0], h: 0.9, speed: 8, cd: 1.6, reach: 1.4, sight: 13, flyer: true, night: true, art: 'fledermaus' },
+  vampir: { name: 'Vampirfledermaus', le: 20, at: 12, pa: 6, tp: [1, 6, 2], rs: 1, ap: 32, money: [0, 0], h: 1.3, speed: 8, cd: 1.8, reach: 1.5, sight: 14, flyer: true, night: true, art: 'fledermaus', drain: true }
 });
 for (const k of ['adler', 'greif', 'fledermaus', 'vampir']) ANIMAL_KINDS.add(k);
 FACTION.adler = FACTION.greif = 'flug'; FACTION.harpyie = 'flug'; FACTION.fledermaus = FACTION.vampir = 'nacht';
 
 // ---------- Ausbrüten: welche Flieger tauchen wo auf ----------
 function flyerPick(kinds, night, bio, lvl) {
-  const p = bio === 7 || bio === 3 ? 0.3 : 0.16;   // im Gebirge und auf Schneefeldern öfter
+  const p = bio === 7 || bio === 3 ? 0.45 : 0.3;   // im Gebirge und auf Schneefeldern öfter
   if (Math.random() > p) return kinds;
   if (night) return lvl >= 4 && Math.random() < 0.5 ? ['vampir', 'fledermaus', 'fledermaus'] : ['fledermaus', 'fledermaus', 'fledermaus', ...(Math.random() < 0.5 ? ['fledermaus'] : [])];
   if (lvl >= 7 && Math.random() < 0.45) return ['greif'];
@@ -10762,16 +10769,21 @@ function updateFlyer(a, w, dt) {
   a.walking = true;
   // betäubt oder eingeschlafen: zu Boden trudeln
   if (a.sleep > 0) { a.sleep -= dt; a.alt = Math.max(0.15, a.alt - dt * 5); a.walking = false; return !!a.aggro; }
+  const top = w.kind === 'unter' && w.ceilAt ? w.ceilAt(a.x, a.z) - 1.6 : 99;
   if (!a.aggro) {
+    // hoch über den Baumkronen kreisen und dabei Wanderern folgen – so sieht man sie schon von weitem
     a.circ = (a.circ ?? Math.random() * 6.28) + dt * 0.45;
-    flyTo(a, a.homeX + Math.cos(a.circ) * 7, a.homeZ + Math.sin(a.circ) * 7, a.speed * 0.45, dt);
-    a.alt += (6 - a.alt) * Math.min(1, dt);
+    a.hunt = (a.hunt ?? 0) - dt;
+    if (a.hunt <= 0) { a.hunt = 1; const t = pickTarget(a, w, 75, null, true); a.prey = t ? { x: t.x, z: t.z } : null; }
+    if (a.prey) { const hx = a.prey.x - a.homeX, hz = a.prey.z - a.homeZ, hd = Math.hypot(hx, hz); if (hd > 6) { const st = Math.min(hd - 6, 2.2 * dt); a.homeX += hx / hd * st; a.homeZ += hz / hd * st; } }
+    flyTo(a, a.homeX + Math.cos(a.circ) * 9, a.homeZ + Math.sin(a.circ) * 9, a.speed * 0.5, dt);
+    a.alt += (Math.min(top, 10 + (a.id % 3)) - a.alt) * Math.min(1, dt);
     a.look -= dt;
-    if (a.look <= 0) { a.look = 0.35; const t = pickTarget(a, w, a.sight * ((w.light ?? 1) < 0.3 && !a.night ? 0.6 : 1), null, true); if (t) { aggroGroup(a); a.fph = 'kreis'; a.fT = 0.5 + Math.random(); } }
+    if (a.look <= 0) { a.look = 0.35; const t = pickTarget(a, w, a.sight * 1.7 * ((w.light ?? 1) < 0.3 && !a.night ? 0.6 : 1), null, true); if (t) { aggroGroup(a); a.fph = 'kreis'; a.fT = 1.2 + Math.random(); flyerAlarm(a, t); } }
     return false;
   }
   const t = pickTarget(a, w, 40, null, true);
-  if (!t) { a.lost += dt; a.alt += (6 - a.alt) * Math.min(1, dt); if (a.lost > 6) { a.aggro = false; a.lost = 0; } return false; }
+  if (!t) { a.lost += dt; a.alt += (Math.min(top, 10) - a.alt) * Math.min(1, dt); if (a.lost > 6) { a.aggro = false; a.lost = 0; } return false; }
   a.lost = 0; a.cdT -= dt;
   const d = Math.hypot(t.x - a.x, t.z - a.z);
   a.fph = a.fph || 'kreis'; a.fT = (a.fT ?? 1) - dt;
@@ -10779,7 +10791,7 @@ function updateFlyer(a, w, dt) {
     // hoch über dem Ziel kreisen
     a.circ = (a.circ ?? Math.atan2(a.z - t.z, a.x - t.x)) + dt * 0.9 * (a.id % 2 ? 1 : -1);
     flyTo(a, t.x + Math.cos(a.circ) * 5.5, t.z + Math.sin(a.circ) * 5.5, a.speed * 0.8, dt);
-    a.alt += (5 - a.alt) * Math.min(1, dt * 1.5);
+    a.alt += (Math.min(top, 6) - a.alt) * Math.min(1, dt * 1.5);
     if (a.fT <= 0 && a.cdT <= 0.4) { a.fph = 'sturz'; a.fT = 3.2; }
   } else if (a.fph === 'sturz') {
     // herabstoßen: je näher, desto tiefer
@@ -10802,17 +10814,34 @@ function updateFlyer(a, w, dt) {
     // wieder aufsteigen, dabei weiterfliegen
     const hd = a.climbDir ?? a.heading ?? 0;
     flyTo(a, a.x + Math.sin(hd) * 4, a.z + Math.cos(hd) * 4, a.speed, dt);
-    a.alt += (5.5 - a.alt) * Math.min(1, dt * 2.2);
+    a.alt += (Math.min(top, 6.5) - a.alt) * Math.min(1, dt * 2.2);
     if (a.fT <= 0) { a.fph = 'kreis'; a.fT = 1.2 + Math.random() * 1.8; a.circ = Math.atan2(a.z - t.z, a.x - t.x); }
   }
   return true;
 }
 // Darstellung: Flughöhe und Flügelschlag
+let FLY_SHADOW = null;
 function flyerRender(a, dt) {
   if (a.proxy) a.alt = lerp(a.alt || 0, a.nalt || 0, Math.min(1, dt * 8));
+  // Schatten am Boden – verrät, dass etwas über einem kreist
+  if (!FLY_SHADOW) FLY_SHADOW = { g: new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), m: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }) };
+  if (!a.shadow) a.shadow = new THREE.Mesh(FLY_SHADOW.g, FLY_SHADOW.m);
+  if (a.shadow.parent !== world.scene) { if (a.shadow.parent) a.shadow.parent.remove(a.shadow); world.scene.add(a.shadow); }
+  const sz = MONSTERS[a.kind].h * 0.6 * (a.dead ? 0 : 1) * Math.max(0.5, 1 - (a.alt || 0) * 0.04);
+  a.shadow.visible = sz > 0.01 && (world.light ?? 1) > 0.25; a.shadow.position.set(a.x, 0.06, a.z); a.shadow.scale.set(sz * 1.4, 1, sz);
   const base = MONSTERS[a.kind].art || a.kind, rate = a.kind === 'fledermaus' || a.kind === 'vampir' ? 12 : a.kind === 'greif' ? 4 : 6;
   a.artNow = Math.floor(TIME * rate + a.id) % 2 ? base + 'f' : base;
   return (a.alt || 0) + (a.dead ? 0 : Math.sin(TIME * 2 + a.id) * 0.08);
+}
+
+// Wenn ein Flieger angreift: Schrei und Hinweis, damit man nach oben schaut
+function flyerAlarm(a, t) {
+  if (!t || t.kind !== 'pc' || a.wid !== world.id) return;
+  if ((G.flyAlarmT || 0) > TIME) return;
+  G.flyAlarmT = TIME + 20;
+  const M = MONSTERS[a.kind], n = ACTORS.filter(b => b.group === a.group && !b.dead).length;
+  tone(a.kind === 'fledermaus' || a.kind === 'vampir' ? 1900 : 1250, 0.35, 'sawtooth', 0.06, a.kind === 'greif' ? -700 : 500);
+  toast(n > 1 ? `Von oben! ${n} Flieger stoßen herab – ${M.name}.` : `Von oben! ${/^(Harpyie)$/.test(M.name) ? 'Eine' : 'Ein'} ${M.name} stößt herab.`, COL.red, 3);
 }
 
 // ============================================================
