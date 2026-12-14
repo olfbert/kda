@@ -218,6 +218,7 @@ function audioInit() {
     AUDIO.ctx = new AC();
     AUDIO.master = AUDIO.ctx.createGain(); AUDIO.master.gain.value = 0.55; AUDIO.master.connect(AUDIO.ctx.destination);
     AUDIO.music = AUDIO.ctx.createGain(); AUDIO.music.gain.value = 0.32; AUDIO.music.connect(AUDIO.master);
+    AUDIO.sfx = AUDIO.ctx.createGain(); AUDIO.sfx.gain.value = 1; AUDIO.sfx.connect(AUDIO.master);
   } catch (e) { AUDIO.ctx = null; }
 }
 function tone(freq, dur, type = 'square', vol = 0.12, slide = 0, when = 0, dest = null) {
@@ -229,7 +230,7 @@ function tone(freq, dur, type = 'square', vol = 0.12, slide = 0, when = 0, dest 
   if (slide) o.frequency.linearRampToValueAtTime(Math.max(20, freq + slide), t + dur);
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  o.connect(g); g.connect(dest || AUDIO.master);
+  o.connect(g); g.connect(dest || AUDIO.sfx || AUDIO.master);
   o.start(t); o.stop(t + dur + 0.02);
 }
 let noiseBuf = null;
@@ -243,10 +244,10 @@ function noise(dur, vol = 0.15, freq = 1000, when = 0) {
   const s = A.createBufferSource(); s.buffer = noiseBuf;
   const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
   const g = A.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  s.connect(f); f.connect(g); g.connect(AUDIO.master); s.start(t); s.stop(t + dur + 0.02);
+  s.connect(f); f.connect(g); g.connect(AUDIO.sfx || AUDIO.master); s.start(t); s.stop(t + dur + 0.02);
 }
 const SFX = {
-  step() { noise(0.06, 0.09, 380); },
+  step() { footstep(); },
   bump() { tone(70, 0.13, 'square', 0.1); },
   blip() { tone(990, 0.04, 'square', 0.05); },
   select() { tone(660, 0.05, 'square', 0.06); tone(990, 0.06, 'square', 0.05, 0, 0.05); },
@@ -304,6 +305,7 @@ function playMusic(name) {
   if (AUDIO.ctx) SEQ.mt = SEQ.bt = AUDIO.ctx.currentTime + 0.1;
 }
 function musicTick() {
+  if (klangActive()) return;   // neue Klangwelt übernimmt
   const A = AUDIO.ctx, tr = SEQ.track; if (!A || !tr) return;
   if (!AUDIO.musicOn) { SEQ.mt = SEQ.bt = A.currentTime + 0.1; return; }
   const ahead = A.currentTime + 0.25;
@@ -8211,7 +8213,7 @@ function draw() {
 function canControl() { return G.mode === 'game' && !G.dlg.length && !G.interior; }
 function update(dt) {
   TIME += dt;
-  musicTick();
+  musicTick(); klangTick(dt);
   if (G.flash) { G.flash.t -= dt; if (G.flash.t <= 0) G.flash = null; }
   for (const t of G.toasts) t.t -= dt;
   G.toasts = G.toasts.filter(t => t.t > 0);
@@ -8482,7 +8484,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -11189,7 +11191,7 @@ function settingsMenu() {
     { label: `Friendly Fire: ${G.flags.ff !== false ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.ff = G.flags.ff === false; flash(`Friendly Fire ${G.flags.ff ? 'an' : 'aus'}: Mitspieler ${G.flags.ff ? 'können' : 'können nicht'} getroffen werden.`, 3); } back(); } },
     { label: `Uhrzeit: ${realClock() ? 'echte Zeit' : 'schnell (1 Tag = 36 Min.)'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (NET.role !== 'client') { G.flags.clock = realClock() ? 'schnell' : 'echt'; if (realClock()) G.time = realGameTime(G.flags.epoch); applyDaylight(world, G.time); } back(); } },
     { label: `Maus: ${['langsam', 'mittel', 'schnell', 'sehr schnell'][G.sensIdx ?? 1]}`, fn: () => { G.sensIdx = ((G.sensIdx ?? 1) + 1) % 4; G.sens = [0.6, 1, 1.5, 2.1][G.sensIdx]; back(); } },
-    { label: `Musik ${AUDIO.musicOn ? 'an' : 'aus'} / Klänge ${AUDIO.sfxOn ? 'an' : 'aus'}`, fn: () => { if (AUDIO.musicOn && AUDIO.sfxOn) AUDIO.musicOn = false; else if (!AUDIO.musicOn && AUDIO.sfxOn) AUDIO.sfxOn = false; else { AUDIO.musicOn = AUDIO.sfxOn = true; } back(); } },
+    { label: `Klang: Musik ${Math.round(KLANG.vol.musik * 100)} %, Klänge ${Math.round(KLANG.vol.klang * 100)} %, Umgebung ${Math.round(KLANG.vol.umgebung * 100)} % …`, fn: () => klangMenu() },
     { label: `VGA-Dithering: ${G.dither ? 'an' : 'aus'}`, fn: () => { G.dither = !G.dither; back(); } },
     { label: `Cheat-Modus: ${cheatsOn() ? 'an' : 'aus'}${NET.role === 'client' ? ' (Host)' : ''}`, fn: () => { if (!cheatsOn() && NET.role !== 'client') ask('Cheat-Modus für diese Welt einschalten? Ihr bekommt dann Unverwundbarkeit, Gold, Stufen, Teleport und mehr. Benutzte Cheats stehen im Heldenbogen.', [{ label: 'Ja, einschalten', fn: () => { setCheats(true); back(); } }, { label: 'Nein', fn: back }], { title: 'Cheat-Modus', cancel: 1 }); else { setCheats(false); back(); } } },
     { label: 'Steuerung', fn: () => say(IS_TOUCH ? CONTROLS_TOUCH : CONTROLS_TEXT, { title: 'Steuerung', onClose: back }) },
@@ -12986,6 +12988,304 @@ function torchLine() {
 function torchDrop(a, pos) {
   const p = a.boss ? 0.35 : KEY_CARRIERS.has(a.kind) ? 0.12 : 0.012;
   if (Math.random() < p) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { key: 'fackel' }); }
+}
+
+// ============================================================
+//  Klangwelt
+//  · Umgebung: Wind, Vögel, Grillen, Eule, Wolfsgeheul, Wasser,
+//    Tropfen und Hall in Höhlen, Kristallklänge, Lavagrollen,
+//    Fackelknistern, Hammer am Amboss, Regen (vom Wetter gesetzt)
+//  · Schritte je Untergrund, Hufschlag beim Reiten
+//  · Musik: erzeugt aus Tonleiter, Akkordfolge und Motiven, gespielt
+//    mit FM-Klängen wie auf einer AdLib-Karte – je nach Stimmung
+//    (Titel, Tag, Nacht, Stadt, Verlies, Tiefe, Kampf)
+//  · Lautstärken einstellbar, auf dem iPhone wahlweise auch im Lautlos-Modus
+// ============================================================
+const KLANG = { vol: { musik: 0.6, klang: 1, umgebung: 0.8 }, lautlos: false, ready: false, loops: {}, next: {}, mus: null, mood: null, fightT: 0, birds: [] };
+try { const o = JSON.parse(store.get('kda.klang') || 'null'); if (o) { Object.assign(KLANG.vol, o.vol || {}); KLANG.lautlos = !!o.lautlos; } } catch (e) { }
+function klangSave() { store.set('kda.klang', JSON.stringify({ vol: KLANG.vol, lautlos: KLANG.lautlos })); }
+function klangActive() { return KLANG.ready; }
+function klangVolumes() {
+  if (!AUDIO.ctx || !KLANG.ready) return;
+  const t = AUDIO.ctx.currentTime;
+  AUDIO.music.gain.setTargetAtTime(AUDIO.musicOn ? KLANG.vol.musik * 0.5 : 0, t, 0.1);
+  AUDIO.sfx.gain.setTargetAtTime(AUDIO.sfxOn ? KLANG.vol.klang : 0, t, 0.05);
+  KLANG.amb.gain.setTargetAtTime(AUDIO.sfxOn ? KLANG.vol.umgebung : 0, t, 0.1);
+  try { if (navigator.audioSession) navigator.audioSession.type = KLANG.lautlos ? 'playback' : 'auto'; } catch (e) { }
+}
+function klangSetup() {
+  const A = AUDIO.ctx; if (!A) return false;
+  if (KLANG.ready) return true;
+  KLANG.ready = true;
+  KLANG.amb = A.createGain(); KLANG.amb.connect(AUDIO.master);
+  // Hall für Höhlen und Verliese: kurze Echos, gedämpft
+  KLANG.caveIn = A.createGain(); KLANG.caveIn.gain.value = 0;
+  const dl = A.createDelay(1), fb = A.createGain(), lp = A.createBiquadFilter();
+  dl.delayTime.value = 0.19; fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 2400;
+  KLANG.caveIn.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(KLANG.amb);
+  KLANG.caveSfx = A.createGain(); KLANG.caveSfx.gain.value = 0; AUDIO.sfx.connect(KLANG.caveSfx); KLANG.caveSfx.connect(dl);
+  // Rauschen: weiß und braun (2 Sekunden, in Schleife)
+  const mk = brown => { const b = A.createBuffer(1, A.sampleRate * 2, A.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; };
+  KLANG.white = mk(false); KLANG.brown = mk(true);
+  const loop = (buf, filters, name) => {
+    const s = A.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = Math.random();
+    let node = s; for (const [type, f, q] of filters) { const fl = A.createBiquadFilter(); fl.type = type; fl.frequency.value = f; if (q) fl.Q.value = q; node.connect(fl); node = fl; if (!KLANG.loops[name + 'F']) KLANG.loops[name + 'F'] = fl; }
+    const g = A.createGain(); g.gain.value = 0; node.connect(g); g.connect(KLANG.amb); s.start();
+    KLANG.loops[name] = g;
+  };
+  loop(KLANG.white, [['bandpass', 500, 0.7]], 'wind');
+  loop(KLANG.white, [['highpass', 1400], ['lowpass', 7500]], 'regen');
+  loop(KLANG.brown, [['lowpass', 150]], 'grollen');
+  loop(KLANG.brown, [['lowpass', 700]], 'wasser');
+  loop(KLANG.brown, [['bandpass', 210, 1.5]], 'luft');
+  KLANG.rain = 0;
+  klangVolumes();
+  document.addEventListener('visibilitychange', () => { if (!AUDIO.ctx) return; if (document.hidden) AUDIO.ctx.suspend(); else AUDIO.ctx.resume(); });
+  return true;
+}
+// einzelne Klänge der Umgebung: Ton oder Rauschen, mit Stereo-Position und wahlweise Hall
+function aTone(f, dur, type, vol, slide = 0, when = 0, pan = 0, echo = false, vib = 0, dest = null) {
+  const A = AUDIO.ctx; if (!A || !KLANG.ready) return;
+  const t = A.currentTime + when, o = A.createOscillator(), g = A.createGain(), p = A.createStereoPanner ? A.createStereoPanner() : null;
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur);
+  if (vib) { const l = A.createOscillator(), lg = A.createGain(); l.frequency.value = 5.5; lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05); }
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); let n = g; if (p) { p.pan.value = clamp(pan, -1, 1); g.connect(p); n = p; }
+  n.connect(dest || KLANG.amb); if (echo) n.connect(KLANG.caveIn);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function aNoise(dur, vol, type, f, when = 0, pan = 0, echo = false, q = 1, dest = null) {
+  const A = AUDIO.ctx; if (!A || !KLANG.ready) return;
+  const t = A.currentTime + when, s = A.createBufferSource(), fl = A.createBiquadFilter(), g = A.createGain(), p = A.createStereoPanner ? A.createStereoPanner() : null;
+  s.buffer = KLANG.white; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(fl); fl.connect(g); let n = g; if (p) { p.pan.value = clamp(pan, -1, 1); g.connect(p); n = p; }
+  n.connect(dest || KLANG.amb); if (echo) n.connect(KLANG.caveIn);
+  s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
+}
+function rnd(a, b) { return a + Math.random() * (b - a); }
+// ---------- Schritte ----------
+function groundAt() {
+  const w = world; if (!w) return 'gras';
+  if (w.kind !== 'over') return 'stein';
+  const c = w.at ? w.at(G.px, G.py) : ' ', b = w.biomeAt ? w.biomeAt(G.px, G.py) : 0;
+  if (c === '.' || c === ':' || c === '$' || c === 'B' || c === 'b' || (c === 'g' && w.townAt && w.townAt(G.px, G.py))) return 'stein';
+  if (c === '=') return 'holz';
+  if (b === 3) return 'schnee';
+  if (c === ',' || b === 4 || b === 7) return 'erde';
+  return 'gras';
+}
+function footstep() {
+  if (!AUDIO.ctx || !AUDIO.sfxOn) return;
+  if (!KLANG.ready) { noise(0.06, 0.09, 380); return; }
+  const D = AUDIO.sfx, g = groundAt(), cave = world && world.kind !== 'over';
+  if (G.riding) { const f = g === 'stein' ? 1 : 0.7; aTone(560, 0.05, 'triangle', 0.07 * f, -120, 0, -0.1, false, 0, D); aTone(470, 0.05, 'triangle', 0.06 * f, -100, 0.1, 0.1, false, 0, D); aNoise(0.05, 0.05, 'lowpass', 700, 0, 0, false, 1, D); return; }
+  if (g === 'stein') { aNoise(0.035, 0.11, 'bandpass', 2300, 0, 0, false, 1.2, D); aNoise(0.06, 0.08, 'lowpass', 260, 0, 0, false, 1, D); }
+  else if (g === 'holz') { aNoise(0.05, 0.08, 'lowpass', 1100, 0, 0, false, 1, D); aTone(150, 0.07, 'triangle', 0.07, -40, 0, 0, false, 0, D); }
+  else if (g === 'schnee') { aNoise(0.06, 0.09, 'bandpass', 1500, 0, 0, false, 0.8, D); aNoise(0.05, 0.07, 'bandpass', 1900, 0.035, 0, false, 0.8, D); }
+  else if (g === 'erde') aNoise(0.06, 0.1, 'lowpass', 650, 0, 0, false, 1, D);
+  else { aNoise(0.07, 0.07, 'lowpass', 1000, 0, 0, false, 1, D); aNoise(0.04, 0.03, 'highpass', 3500, 0.01, 0, false, 1, D); }
+}
+// ---------- Umgebung je Ort, Tageszeit und Wetter ----------
+function nearCount(ch, r) { const w = world; if (!w || !w.at) return 0; let n = 0; for (let j = -r; j <= r; j += 1) for (let i = -r; i <= r; i += 1) if (w.at(G.px + i, G.py + j) === ch) n++; return n; }
+function due(k, a, b) { const t = AUDIO.ctx.currentTime; if (KLANG.next[k] === undefined) KLANG.next[k] = t + rnd(a, b); if (t < KLANG.next[k]) return false; KLANG.next[k] = t + rnd(a, b); return true; }
+function birdSong(pan, vol) {
+  if (!KLANG.birds.length) for (let i = 0; i < 5; i++) { const R = mulberry32(31 + i * 7); KLANG.birds.push(Array.from({ length: 3 + Math.floor(R() * 5) }, () => [2200 + R() * 2400, (R() - 0.4) * 1600, 0.05 + R() * 0.09, 0.02 + R() * 0.09])); }
+  let t = 0; for (const [f, sl, d, gap] of pick(KLANG.birds)) { aTone(f, d, 'sine', vol, sl, t, pan); t += d + gap; }
+}
+function klangAmbience(dt) {
+  const A = AUDIO.ctx, t = A.currentTime, w = world, L = KLANG.loops;
+  const game = G.mode !== 'title' && G.mode !== 'create' && G.mode !== 'heroes' && G.mode !== 'worlds' && G.mode !== 'connecting' && !!w;
+  const over = game && w.kind === 'over', cave = game && w.kind !== 'over', inside = !!G.interior;
+  const light = w ? (w.light ?? 1) : 1, b = game && w.biomeAt ? w.biomeAt(G.px, G.py) : 0, town = over && w.townAt && w.townAt(G.px, G.py);
+  const set = (k, v, tc = 0.6) => L[k] && L[k].gain.setTargetAtTime(v, t, tc);
+  // Wind: draußen immer ein wenig, im Gebirge und auf Schneefeldern stärker, in Höhlen ein dumpfes Heulen
+  const windBase = !game ? 0.05 : inside ? 0 : over ? (b === 7 || b === 3 ? 0.13 : b === 5 || b === 8 ? 0.04 : 0.07) + (light < 0.3 ? 0.02 : 0) : 0.03;
+  set('wind', windBase * (0.6 + 0.4 * Math.sin(t * 0.21) + 0.2 * Math.sin(t * 0.53)) * (1 + KLANG.rain * 0.8));
+  if (L.windF) L.windF.frequency.setTargetAtTime(cave ? 180 + 60 * Math.sin(t * 0.17) : 380 + 220 * Math.sin(t * 0.13) + 110 * Math.sin(t * 0.41), t, 0.5);
+  set('regen', over && !inside ? KLANG.rain * 0.22 : inside ? KLANG.rain * 0.05 : 0, 1.2);
+  const lava = cave && w.kind === 'unter' && b === 4 ? nearCount('L', 4) : 0;
+  set('grollen', lava ? Math.min(0.32, 0.06 + lava * 0.008) : cave ? 0.025 : 0, 0.8);
+  const water = game && !inside ? nearCount('~', 4) : 0;
+  set('wasser', water ? Math.min(0.12, 0.02 + water * 0.004) * (0.7 + 0.3 * Math.sin(t * 0.6)) : 0, 0.5);
+  set('luft', cave ? 0.05 : 0, 1);
+  KLANG.caveIn.gain.setTargetAtTime(cave ? 0.6 : 0, t, 0.3);
+  KLANG.caveSfx.gain.setTargetAtTime(cave ? 0.35 : 0, t, 0.3);
+  if (!game || inside || !AUDIO.sfxOn) return;
+  const day = light >= 0.45, night = light < 0.3;
+  if (over) {
+    // Vögel am Tag (in Städten seltener, auf Schneefeldern keine), nachts Grillen, Eulen, ab und zu ein Wolf
+    if (day && b !== 3 && KLANG.rain < 0.5 && due('vogel', town ? 6 : 1.5, town ? 14 : 5.5)) birdSong(rnd(-0.9, 0.9), rnd(0.012, 0.03));
+    if (night && b !== 3 && b !== 7 && KLANG.rain < 0.3 && due('grille', 0.25, 0.9)) { const f = rnd(4200, 4900), p = rnd(-1, 1), n = 3 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) aTone(f, 0.022, 'sine', 0.012, 0, i * 0.045, p); }
+    if (night && !town && due('eule', 25, 60)) { const p = rnd(-0.8, 0.8); aTone(392, 0.45, 'sine', 0.035, -25, 0, p, false, 4); aTone(370, 0.7, 'sine', 0.03, -40, 0.65, p, false, 4); }
+    if (night && !town && due('wolf', 70, 160)) { const p = rnd(-1, 1); aTone(330, 2.6, 'sine', 0.022, 230, 0, p, false, 9); aTone(495, 1.2, 'sine', 0.012, -90, 2.3, p, false, 7); }
+    // Hammer am Amboss, wenn eine Schmiede in der Nähe ist
+    if (day && town && due('amboss', 0.9, 1.6)) { const s = OW.buildings.find(bb => bb.cfg && bb.cfg.type === 'schmied' && Math.hypot(bb.door.wx - P.x, bb.door.wz - P.z) < 22); if (s) { const d = Math.hypot(s.door.wx - P.x, s.door.wz - P.z), v = 0.05 * (1 - d / 22); aTone(1760, 0.25, 'triangle', v, 0, 0, 0); aTone(2630, 0.18, 'sine', v * 0.6, 0, 0, 0); } }
+  } else {
+    // Tropfen mit Hall; in der Unterwelt je nach Landschaft
+    if (due('tropfen', w.kind === 'unter' && b === 3 ? 0.4 : 0.9, 3.2)) aTone(rnd(900, 2300), 0.13, 'sine', rnd(0.02, 0.05), -rnd(100, 400), 0, rnd(-1, 1), true);
+    if (w.kind === 'unter' && b === 1 && due('kristall', 1, 3.5)) { const sc = [0, 3, 5, 7, 10], f = 880 * Math.pow(2, pick(sc) / 12) * (Math.random() < 0.4 ? 2 : 1); aTone(f, 1.6, 'triangle', 0.018, 0, 0, rnd(-1, 1), true); aTone(f * 2.01, 1.1, 'sine', 0.008, 0, 0.01, rnd(-1, 1), true); }
+    if (w.kind === 'unter' && b === 4 && lava && due('zischen', 2, 6)) { aNoise(rnd(0.3, 0.7), 0.04, 'highpass', 3200, 0, rnd(-0.7, 0.7)); aTone(rnd(70, 110), 0.25, 'sine', 0.06, 60, 0.1); }
+    if (w.kind === 'unter' && b === 2 && due('sporen', 2.5, 7)) aNoise(0.5, 0.025, 'bandpass', 900, 0, rnd(-1, 1), true, 2);
+    if (w.kind === 'dungeon' && due('kette', 30, 80)) { const p = rnd(-1, 1); for (let i = 0; i < 5; i++) aTone(rnd(2400, 3600), 0.06, 'square', 0.006, 0, i * 0.07 + Math.random() * 0.03, p, true); }
+  }
+  // Fackel knistert
+  if (typeof torchLit === 'function' && torchLit() && due('fackel', 0.04, 0.22)) { aNoise(rnd(0.012, 0.035), rnd(0.02, 0.06), 'bandpass', rnd(2200, 5000), 0, -0.4, cave, 2); if (Math.random() < 0.06) aNoise(0.05, 0.08, 'bandpass', 1500, 0.01, -0.4, cave, 1.5); }
+}
+
+// ---------- Musik ----------
+// FM-Klänge (zwei Operatoren, wie auf einer AdLib-Karte)
+const INSTR = {
+  laute: { ratio: 1, idx: 2.6, idxEnd: 0.15, a: 0.004, d: 0.32, s: 0.12, r: 0.22, vol: 0.11 },
+  harfe: { ratio: 2, idx: 1.3, idxEnd: 0.1, a: 0.003, d: 0.9, s: 0.04, r: 0.7, vol: 0.09 },
+  floete: { ratio: 1, idx: 0.55, idxEnd: 0.35, a: 0.07, d: 0.12, s: 0.75, r: 0.14, vol: 0.06 },
+  glocke: { ratio: 3.5, idx: 3, idxEnd: 0.15, a: 0.002, d: 1.4, s: 0.04, r: 1.1, vol: 0.05 },
+  bass: { ratio: 1, idx: 1.6, idxEnd: 0.4, a: 0.008, d: 0.22, s: 0.45, r: 0.12, vol: 0.12 },
+  zupfbass: { ratio: 1, idx: 2.2, idxEnd: 0.2, a: 0.004, d: 0.3, s: 0.1, r: 0.15, vol: 0.13 },
+  flaeche: { ratio: 2, idx: 0.7, idxEnd: 0.7, a: 0.7, d: 0.6, s: 0.8, r: 1.2, vol: 0.035 },
+  horn: { ratio: 1, idx: 1.4, idxEnd: 1.0, a: 0.05, d: 0.25, s: 0.7, r: 0.18, vol: 0.06 }
+};
+function fmNote(midi, t, dur, ins, dest, velo = 1) {
+  const A = AUDIO.ctx, P = INSTR[ins], f = 440 * Math.pow(2, (midi - 69) / 12);
+  const car = A.createOscillator(), mod = A.createOscillator(), mg = A.createGain(), g = A.createGain();
+  car.frequency.value = f; mod.frequency.value = f * P.ratio;
+  mg.gain.setValueAtTime(f * P.idx, t); mg.gain.exponentialRampToValueAtTime(Math.max(0.5, f * P.idx * P.idxEnd), t + Math.max(0.05, P.a + P.d));
+  mod.connect(mg); mg.connect(car.frequency);
+  const v = P.vol * velo, hold = Math.max(P.a + P.d, dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + P.a);
+  g.gain.exponentialRampToValueAtTime(v * P.s + 0.0001, t + P.a + P.d);
+  g.gain.setValueAtTime(v * P.s + 0.0001, t + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + hold + P.r);
+  car.connect(g); g.connect(dest);
+  car.start(t); mod.start(t); car.stop(t + hold + P.r + 0.05); mod.stop(t + hold + P.r + 0.05);
+}
+function drum(kind, t, dest, velo = 1) {
+  const A = AUDIO.ctx;
+  if (kind === 'kick' || kind === 'trommel') {
+    const o = A.createOscillator(), g = A.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(kind === 'kick' ? 130 : 95, t); o.frequency.exponentialRampToValueAtTime(kind === 'kick' ? 42 : 58, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 * velo, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'kick' ? 0.2 : 0.3));
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.35);
+  }
+  const nz = (dur, type, f, vol) => { const s = A.createBufferSource(), fl = A.createBiquadFilter(), g = A.createGain(); s.buffer = KLANG.white; fl.type = type; fl.frequency.value = f; g.gain.setValueAtTime(vol * velo, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.02); };
+  if (kind === 'trommel') nz(0.12, 'lowpass', 500, 0.08);
+  if (kind === 'snare') { nz(0.14, 'bandpass', 1900, 0.16); nz(0.05, 'lowpass', 300, 0.1); }
+  if (kind === 'hat') nz(0.035, 'highpass', 6500, 0.05);
+  if (kind === 'schelle') nz(0.07, 'highpass', 5000, 0.035);
+}
+const SCALES = { dorisch: [0, 2, 3, 5, 7, 9, 10], mixolydisch: [0, 2, 4, 5, 7, 9, 10], moll: [0, 2, 3, 5, 7, 8, 10], phrygisch: [0, 1, 3, 5, 7, 8, 10], harmonisch: [0, 2, 3, 5, 7, 8, 11] };
+const MOODS = {
+  titel: { g: 1.25, root: 50, scale: 'dorisch', prog: [0, 6, 3, 4, 0, 5, 6, 0], bpb: 4, beat: 0.44, mel: ['laute', 'floete'], bass: 'zupfbass', bassPat: 'halbe', pad: true, perc: null, dens: 0.75 },
+  tag: { g: 1.5, root: 55, scale: 'mixolydisch', prog: [0, 3, 0, 6, 0, 3, 4, 0], bpb: 4, beat: 0.38, mel: ['floete', 'laute'], bass: 'zupfbass', bassPat: 'halbe', pad: false, perc: null, dens: 0.8 },
+  nacht: { g: 0.8, root: 57, scale: 'moll', prog: [0, 5, 2, 6, 0, 3, 4, 0], bpb: 3, beat: 0.62, mel: ['harfe', 'harfe'], bass: 'bass', bassPat: 'liegend', pad: true, perc: null, dens: 0.55 },
+  stadt: { g: 1.2, root: 50, scale: 'mixolydisch', prog: [0, 0, 6, 6, 0, 3, 6, 0], bpb: 6, beat: 0.17, mel: ['laute', 'floete'], bass: 'zupfbass', bassPat: 'jig', pad: false, perc: 'jig', dens: 0.9 },
+  verlies: { g: 0.85, root: 45, scale: 'phrygisch', prog: [0, 0, 1, 0, 0, 6, 1, 0], bpb: 4, beat: 0.7, mel: ['glocke', 'harfe'], bass: 'bass', bassPat: 'liegend', pad: true, perc: null, dens: 0.32 },
+  tiefe: { g: 0.8, root: 47, scale: 'harmonisch', prog: [0, 5, 3, 4, 0, 5, 1, 4], bpb: 4, beat: 0.62, mel: ['harfe', 'glocke'], bass: 'bass', bassPat: 'liegend', pad: true, perc: null, dens: 0.42 },
+  kampf: { g: 1, root: 52, scale: 'harmonisch', prog: [0, 5, 6, 4, 0, 5, 3, 4], bpb: 4, beat: 0.2, mel: ['horn', 'laute'], bass: 'zupfbass', bassPat: 'puls', pad: false, perc: 'kampf', dens: 0.85 }
+};
+const RHY = {
+  4: [[1, 1, 1, 1], [2, 1, 1], [1, 0.5, 0.5, 2], [1.5, 0.5, 1, 1], [0.5, 0.5, 1, 2], [3, 1], [2, 2], [1, 1, 2], [1, 0.5, 0.5, 1, 1]],
+  3: [[1, 1, 1], [2, 1], [1, 0.5, 0.5, 1], [3], [1.5, 0.5, 1]],
+  6: [[2, 1, 2, 1], [3, 3], [1, 1, 1, 3], [2, 1, 1, 1, 1], [3, 1, 1, 1], [1, 1, 1, 1, 1, 1]]
+};
+// eine Phrase (8 Takte) komponieren: Motiv A, A' (an die Akkorde angepasst), B, A mit Schluss auf dem Grundton
+function composeSection(M, R) {
+  const sc = SCALES[M.scale], bars = [], deg = d => Math.floor(d / 7) * 12 + sc[((d % 7) + 7) % 7];
+  const chordTones = c => [c, c + 2, c + 4];
+  const motif = () => { const rs = [pick(RHY[M.bpb], R), pick(RHY[M.bpb], R)]; return rs.map(r => r.map((d, i) => ({ d, mv: i === 0 ? 0 : R() < 0.7 ? (R() < 0.5 ? 1 : -1) : R() < 0.6 ? (R() < 0.5 ? 2 : -2) : 0, rest: i > 0 && R() > M.dens }))); };
+  const A = motif(), B = motif(), plan = [A[0], A[1], A[0], A[1], B[0], B[1], A[0], A[1]];
+  let p = 7 + Math.floor(R() * 3);   // Lage in Tonleiterstufen über dem Grundton
+  for (let bar = 0; bar < 8; bar++) {
+    const ch = M.prog[bar], notes = []; let pos = 0;
+    plan[bar].forEach((n, i) => {
+      if (i === 0 || pos === M.bpb / 2) { // betonte Zeit: nächster Akkordton
+        let best = p, bd = 99; for (const ct of chordTones(ch)) for (let o = -14; o <= 14; o += 7) { const c = ct + o; if (Math.abs(c - p) < bd) { bd = Math.abs(c - p); best = c; } } p = best;
+      } else p += n.mv;
+      p = clamp(p, 4, 15);
+      if (bar === 7 && i === plan[bar].length - 1) { p = 7; n = Object.assign({}, n, { rest: false }); }
+      if (!n.rest) notes.push({ at: pos, dur: n.d, deg: p });
+      pos += n.d;
+    });
+    bars.push({ ch, notes, deg });
+  }
+  return bars;
+}
+function musicBus() { const A = AUDIO.ctx, g = A.createGain(); g.gain.value = 0.0001; g.connect(AUDIO.music); return g; }
+function startMood(name) {
+  const A = AUDIO.ctx, t = A.currentTime;
+  if (KLANG.mus) { const old = KLANG.mus.bus; old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.gain.value, t); old.gain.linearRampToValueAtTime(0.0001, t + 1.5); setTimeout(() => { try { old.disconnect(); } catch (e) { } }, 6000); }
+  KLANG.mood = name;
+  if (!name) { KLANG.mus = null; return; }
+  const bus = musicBus(); bus.gain.setValueAtTime(0.0001, t + 0.3); bus.gain.linearRampToValueAtTime(MOODS[name].g || 1, t + 2);
+  const echo = name === 'tiefe' || name === 'verlies' || name === 'nacht';
+  if (echo) { const d = A.createDelay(1), fb = A.createGain(), lp = A.createBiquadFilter(); d.delayTime.value = MOODS[name].beat * 0.75; fb.gain.value = 0.3; lp.type = 'lowpass'; lp.frequency.value = 1800; bus.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(AUDIO.music); bus.echo = [d, fb, lp]; }
+  KLANG.mus = { name, M: MOODS[name], bus, nextT: t + (KLANG.mus ? 1.2 : 0.3), sec: null, bar: 0, R: mulberry32(Math.floor(Math.random() * 1e9)), secN: 0 };
+}
+function musicSchedule() {
+  const S = KLANG.mus; if (!S) return;
+  const A = AUDIO.ctx, M = S.M, now = A.currentTime;
+  if (S.nextT < now - 1) S.nextT = now + 0.1;
+  while (S.nextT < now + 0.5) {
+    if (!S.sec || S.bar >= 8) {
+      // neue Phrase – oder die letzte wiederholen, damit es nach einem Stück klingt
+      if (!S.sec || S.secN % 3 !== 1) S.sec = composeSection(M, S.R);
+      S.bar = 0; S.secN++;
+    }
+    const bar = S.sec[S.bar], T0 = S.nextT, bt = M.beat, root = M.root, sc = SCALES[M.scale];
+    const mid = d => root + 12 + bar.deg(d);
+    const lead = S.secN % 2 === 0 ? M.mel[1] : M.mel[0];
+    for (const n of bar.notes) fmNote(mid(n.deg), T0 + n.at * bt, n.dur * bt * 0.92, lead, S.bus, 0.9 + S.R() * 0.2);
+    // zweite Stimme: bei jeder dritten Phrase eine Terz darunter
+    if (S.secN % 3 === 0 && M.dens > 0.5) for (const n of bar.notes) if (n.dur >= 1) fmNote(mid(n.deg - 2), T0 + n.at * bt, n.dur * bt * 0.9, M.mel[1], S.bus, 0.55);
+    // Bass
+    const br = root - 12 + bar.deg(bar.ch), b5 = root - 12 + bar.deg(bar.ch + 4);
+    if (M.bassPat === 'halbe') { fmNote(br, T0, bt * 1.8, M.bass, S.bus); fmNote(b5, T0 + bt * 2, bt * 1.8, M.bass, S.bus, 0.8); }
+    else if (M.bassPat === 'jig') { fmNote(br, T0, bt * 2.5, M.bass, S.bus); fmNote(b5, T0 + bt * 3, bt * 2.5, M.bass, S.bus, 0.8); }
+    else if (M.bassPat === 'puls') for (let i = 0; i < M.bpb * 2; i++) fmNote(i % 4 === 3 ? b5 : br, T0 + i * bt / 2, bt * 0.4, M.bass, S.bus, i % 2 ? 0.7 : 1);
+    else fmNote(br, T0, bt * M.bpb * 0.95, M.bass, S.bus, 0.8);
+    // Flächenklang: Akkord liegt den ganzen Takt
+    if (M.pad) for (const k of [0, 2, 4]) fmNote(root + bar.deg(bar.ch + k), T0, bt * M.bpb, 'flaeche', S.bus);
+    // Schlagwerk
+    if (M.perc === 'kampf') for (let i = 0; i < M.bpb * 2; i++) { const tt = T0 + i * bt / 2; if (i % 4 === 0 || i === 5) drum('kick', tt, S.bus); if (i % 4 === 2) drum('snare', tt, S.bus); drum('hat', tt, S.bus, i % 2 ? 0.6 : 1); }
+    if (M.perc === 'jig') { drum('trommel', T0, S.bus); drum('trommel', T0 + bt * 3, S.bus, 0.6); for (let i = 0; i < 6; i++) drum('schelle', T0 + i * bt, S.bus, i % 3 === 0 ? 1 : 0.5); }
+    S.nextT += M.bpb * bt; S.bar++;
+  }
+}
+function wantedMood() {
+  const m = G.mode;
+  if (!world || ['title', 'create', 'heroes', 'worlds', 'connecting', 'victory'].includes(m)) return 'titel';
+  if (m === 'dead') return 'verlies';
+  if (G.fight) KLANG.fightT = TIME + 6;
+  if (G.fight || KLANG.fightT > TIME) return 'kampf';
+  if (world.kind === 'dungeon') return 'verlies';
+  if (world.kind === 'unter') return 'tiefe';
+  const night = (world.light ?? 1) < 0.3;
+  if (world.townAt && world.townAt(G.px, G.py) && !night) return 'stadt';
+  return night ? 'nacht' : 'tag';
+}
+function klangTick(dt) {
+  if (!AUDIO.ctx || AUDIO.ctx.state !== 'running') return;
+  if (!klangSetup()) return;
+  try {
+    klangAmbience(dt);
+    const want = AUDIO.musicOn && KLANG.vol.musik > 0 ? wantedMood() : null;
+    if (want !== KLANG.mood) {
+      // Stimmungswechsel nicht hektisch: Kampf sofort, sonst erst nach ein paar Sekunden
+      if (want === 'kampf' || !KLANG.mood) startMood(want);
+      else { KLANG.pend = KLANG.pend && KLANG.pend.m === want ? KLANG.pend : { m: want, t: TIME + (KLANG.mood === 'titel' ? 0.5 : 3) }; if (TIME >= KLANG.pend.t) { startMood(want); KLANG.pend = null; } }
+    } else KLANG.pend = null;
+    musicSchedule();
+  } catch (e) { KLANG.err = e; }
+}
+// ---------- Einstellungen ----------
+function klangMenu() {
+  const back = () => klangMenu(), pc = v => Math.round(v * 100) + ' %', step = v => v >= 1 ? 0 : Math.round((v + 0.2) * 10) / 10;
+  ask('Lautstärken einstellen. Antippen erhöht in Schritten von 20 %, nach 100 % kommt „aus“.', [
+    { label: `Musik: ${KLANG.vol.musik ? pc(KLANG.vol.musik) : 'aus'}`, fn: () => { KLANG.vol.musik = step(KLANG.vol.musik); AUDIO.musicOn = true; klangVolumes(); klangSave(); back(); } },
+    { label: `Klänge: ${KLANG.vol.klang ? pc(KLANG.vol.klang) : 'aus'}`, fn: () => { KLANG.vol.klang = step(KLANG.vol.klang); AUDIO.sfxOn = true; klangVolumes(); klangSave(); SFX.select(); back(); } },
+    { label: `Umgebung (Wind, Vögel …): ${KLANG.vol.umgebung ? pc(KLANG.vol.umgebung) : 'aus'}`, fn: () => { KLANG.vol.umgebung = step(KLANG.vol.umgebung); klangVolumes(); klangSave(); back(); } },
+    { label: `Ton auch bei Lautlos-Schalter (iPhone): ${KLANG.lautlos ? 'ja' : 'nein'}`, fn: () => { KLANG.lautlos = !KLANG.lautlos; klangVolumes(); klangSave(); back(); } },
+    { label: 'Zurück', fn: () => settingsMenu() }
+  ], { title: 'Klang', cancel: 4 });
 }
 
 </script>
