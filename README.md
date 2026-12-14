@@ -19,6 +19,10 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Fliegende Gegner: Riesenadler, Harpyien und Greifen am Tag, Riesen- und Vampirfledermäuse nachts – hoch oben treffen nur Bogen und Zauber, beim Herabstoßen auch die Klinge
 - Reittiere beim Stallmeister in den großen Städten: Pony, Elch, Reitpferd, Schlachtross – mit Taste H oder der Schnellleiste auf- und absitzen; Mitspieler sehen euer Tier
 - Schnellreise: in jeder Stadt und jedem Dorf ein Wegstein – berühren zum Freischalten, dann zwischen allen freigeschalteten Steinen reisen
+- Die Unterwelt: ein Höhlenreich so groß wie die Oberwelt, genau darunter – Tropfsteinhallen, Kristallgrotten, Pilzwälder, Unterseen, Glutspalten; fünf Schlünde führen hinab (erst ab Stufe 15), dort warten Tiefenspinnen, Steintrolle, Schattengeister, Glutschrate und der Tiefenkönig
+- Seltene Rohstoffe brauchen besseres Werkzeug: Stahlaxt/-hacke für Eiben, Riesenpilze, Gold, Mithril und Kristall; Mithrilaxt/-hacke für Glutbäume, Endurium und Toschkril; Steinabbau an Felsen, Geröll und Tropfsteinen
+- Neue Schmiede-Stufen: Toschkril-Waffen und -Rüstungen, Pilzholz- und Glutholz-Bögen und -Stäbe, Kristallschmuck
+- 24 weitere Unikate (6 davon nur aus der Tiefe) und astrale Gegenstände – weit stärker als jedes Unikat
 - Cheat-Modus (Einstellungen): Unverwundbar, doppeltes Tempo, Gold, Stufen, alle Zauber, Karte aufdecken, Teleport zur Markierung …
 - Niedergeschlagene Auftraggeber sind nur bewusstlos und stehen später wieder auf; erledigte Aufträge nimmt solange ein anderer Auftraggeber an
 - Inventar, Held, Karte, Quests und Spielerliste füllen den ganzen Bildschirm (auch quer am Handy)

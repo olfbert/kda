@@ -1800,6 +1800,7 @@ function buildOverworld(ow) {
     if (c === 'h') return { t: 'c', r: 1.05 };
     if (c === 'C') return { t: 'b', hx: 0.6, hz: 0.6 };
     if (c === 'W') return { t: 'c', r: 0.7 };
+    if (c === 'V') return { t: 'c', r: 1.3 };
     if (c === 'p') return { t: 'c', r: 0.25 };
     if (c === 'l') return (x + y) % 2 ? { t: 'b', hx: 1.35, hz: 0.4 } : { t: 'b', hx: 0.4, hz: 1.35 };
     // Ruinen: nur so dick wie die sichtbare Mauer (sonst kommt man zwischen den Mauerstücken nicht durch)
@@ -1932,12 +1933,12 @@ function buildEntrance(B, world, x, y, R) {
   }
 }
 // gefällte Bäume (Holzfällen) – wachsen nach einer Weile nach
-const felledAt = (w, x, y) => w.kind === 'over' && !!G.felled && (G.felled[x + ',' + y] || 0) > G.time;
+const felledAt = (w, x, y) => (w.kind === 'over' || w.kind === 'unter') && !!G.felled && (G.felled[(w.kind === 'unter' ? 'u:' : '') + x + ',' + y] || 0) > G.time;
 function rebuildChunkAt(w, x, y) {
   const k = Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK), ch = w.chunks && w.chunks.get(k);
   if (!ch) return;
   w.scene.remove(ch); ch.traverse(o => { if (o.geometry) o.geometry.dispose(); }); w.chunks.delete(k);
-  w.chunks.set(k, buildChunk(w, Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
+  w.chunks.set(k, (w.buildChunk || buildChunk)(w, Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
 }
 function buildChunk(world, ccx, ccy) {
   const B = new Batcher(), at = world.at, R = mulberry32(ccx * 7919 + ccy * 104729 + world.ow.seed);
@@ -2110,6 +2111,8 @@ function buildChunk(world, ccx, ccy) {
       owChestMesh(group, world, x, y);
     } else if (c === 'W') {
       waystoneMesh(B, group, x, y, R);
+    } else if (c === 'V') {
+      abyssMesh(B, group, x, y, R);
     } else if (c === 'B' || c === 'b') {
       const b = world.buildingAt(x, y);
       if (b && b.x0 === x && b.y0 === y) buildHouse(B, world, b, R);
@@ -2842,6 +2845,7 @@ function genOverworld(seed, opts = {}) {
   }
   const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
   placeWaystones(ow);
+  placeAbyss(ow);
   placeOwChests(ow);
   return ow;
 }
@@ -3229,7 +3233,7 @@ function rollItem(ilvl, o = {}) {
     rar = r < pu ? 3 : r < pu + pr ? 2 : r < pu + pr + pm ? 1 : 0;
   }
   if (rar === 3) {
-    const keys = Object.keys(UNIQUES).filter(k => !UNIQUES[k].quest && (!o.slot || BASES[UNIQUES[k].base].slot === o.slot) && fitsWeapon(BASES[UNIQUES[k].base], o.fit));
+    const keys = Object.keys(UNIQUES).filter(k => !UNIQUES[k].quest && isDeepOk(k, ilvl) && (!o.slot || BASES[UNIQUES[k].base].slot === o.slot) && fitsWeapon(BASES[UNIQUES[k].base], o.fit));
     if (keys.length) return makeUnique(pick(keys, R), ilvl);
     rar = 2;
   }
@@ -3269,7 +3273,7 @@ const itemRS = it => it.rs ?? (BASES[it.base].rs || 0);
 const itemPA = it => it.pa ?? (BASES[it.base].pa || 0);
 function itemValue(it) {
   const b = BASES[it.base];
-  let v = b.val * (1 + (it.t ?? 2) * 0.8) * (1 + (it.ilvl || 1) * 0.06) * [1, 2.2, 4, 7][it.rarity];
+  let v = b.val * (1 + (it.t ?? 2) * 0.8) * (1 + (it.ilvl || 1) * 0.06) * [1, 2.2, 4, 7, 16][it.rarity];
   v += it.mods.length * 15;
   return Math.round(v);
 }
@@ -3277,7 +3281,8 @@ function itemLines(it) {
   const b = BASES[it.base], L = [];
   L.push({ t: it.name, col: RARITY_COL[it.rarity] });
   if (it.rarity >= 2) L.push({ t: it.baseName || b.name, col: RARITY_COL[it.rarity] });
-  const u = it.unique && UNIQUES[it.unique];
+  const u = (it.unique && UNIQUES[it.unique]) || (it.astral && typeof ASTRALS !== 'undefined' && ASTRALS[it.astral]);
+  if (it.astral) L.push({ t: '★ Aus dem Licht der Sterne geschmiedet', col: RARITY_COL[4] });
   L.push({ t: `${SLOT_NAME[it.slot]}${it.rarity ? ' – ' + RARITY[it.rarity] : ''}${u && u.cls ? ' (' + u.cls + ')' : ''}`, col: COL.grey });
   if (it.t !== undefined && MATS_IT[b.mat]) L.push({ t: `Güte ${it.t + 1}/9: ${it.stem || MATS_IT[b.mat].stems[it.t]}${it.forged ? ' (selbst geschmiedet)' : ''}`, col: COL.grey });
   if (it.dmg) L.push({ t: `Schaden: ${diceStr(...it.dmg)}${b.ranged ? ' (Fernkampf)' : ''}`, col: COL.white });
@@ -3448,6 +3453,7 @@ function getWorld(id) {
   if (!WORLDS[id]) {
     if (id === 'over') WORLDS[id] = buildOverworld(OW);
     else if (id === 'rabe') WORLDS[id] = buildDungeon(rabenturmDef());
+    else if (id === 'unter') WORLDS[id] = buildUnderworld(underworldData());
     else WORLDS[id] = buildDungeon(dungeonDef(OW.entrances[+id.slice(1)], G.seed));
   }
   return WORLDS[id];
@@ -3582,6 +3588,7 @@ function gainAP(ap) {
   const pc = G.pc; pc.ap += ap;
   while (pc.ap >= AP_NEXT(pc.level)) {
     pc.level++; pc.attrPts += 1; pc.skillPts += 1;
+    if (pc.level === UNDER_MIN_LVL) later(2, underHint);
     recalc(); pc.le = G.st.leMax; pc.ae = G.st.aeMax; pc.down = false;
     for (const m of G.mercs) { m.level = pc.level; mercStats(m); m.le = m.leMax; m.down = false; }
     SFX.level(); toast(`Stufe ${pc.level}! +1 Eigenschaft, +1 Fertigkeit (C / K)`, COL.gold, 6);
@@ -3598,7 +3605,7 @@ function bearingTo(x, z) { return Math.atan2(x - P.x, -(z - P.z)); }
 function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
 function exploredSet() { const k = world.id; if (!G.explored[k]) G.explored[k] = new Uint8Array(world.w * world.h); return G.explored[k]; }
 function markExplored() {
-  const s = exploredSet(), r = world.kind === 'over' ? 7 : 2;
+  const s = exploredSet(), r = world.kind === 'over' ? 7 : world.kind === 'unter' ? 5 : 2;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (dx * dx + dy * dy > r * r + 1) continue;
     const x = G.px + dx, y = G.py + dy; if (x < 0 || y < 0 || x >= world.w || y >= world.h) continue;
@@ -3697,6 +3704,7 @@ function enterWorld(id, x, y, dir) {
   ensureQuestWorld();
   if (world.kind === 'over') { world.updateChunks(P.x, P.z, 99); applyDaylight(world, G.time); spawnTownNPCs(world); }
   if (world.kind === 'dungeon') { applyDungeonState(world); spawnDungeonMonsters(world); }
+  if (world.kind === 'unter') world.updateChunks(P.x, P.z, 99);
   for (const m of G.mercs) placeMerc(m);
   for (const d of DROPS) if (d.wid === id && (!d.sp || !d.sp.parent)) showDrop(d);
   syncCamera();
@@ -3756,10 +3764,13 @@ function cellTarget(nx, ny, d) {
     if (c === 'E') { const e = world.entrances.find(e => e.x === nx && e.y === ny); return { kind: 'entrance', e, verb: 'Hinabsteigen', label: `${e.name} (Stufe ${e.tier + tierBonus()})` }; }
     if (c === 'C' && world.chests[nx + ',' + ny]) return chestTarget(world.chests[nx + ',' + ny]);
     if (c === 'W') return waystoneTarget(nx, ny);
-    if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
+    if (c === 'V') return abyssTarget(nx, ny);
+    if ((c === '*' || c === 'k') && !world.townAt(nx, ny)) return quarryTarget(nx, ny, c === 'k' ? 'Geröll' : 'Felsen');
+    if (c === '%' && !felledAt(world, nx, ny) && !world.townAt(nx, ny)) return { kind: 'tree', x: nx, y: ny, wid: 'over', verb: hasTool('axt') ? 'Holz fällen' : 'Holz fällen (Axt fehlt)', label: 'Baum' };
     if (WALK_OW.has(c) || c === '~') return { kind: 'free' };
     return { kind: 'wall' };
-  } else {
+  } else if (world.kind === 'unter') return underCellTarget(nx, ny);
+  else {
     const key = nx + ',' + ny;
     if (c === 'C') return chestTarget(world.chests[key]);
     if (c === 'U') return { kind: 'stairs', verb: 'Hinaufsteigen', label: 'Treppe nach oben' };
@@ -3815,6 +3826,9 @@ function interact(f) {
     case 'chest': openChest(f.chest); break;
     case 'ko': koLook(f.npc); break;
     case 'waystone': waystoneMenu(f.ws); break;
+    case 'abyss': abyssMenu(f.ab); break;
+    case 'exitup': underExit(f); break;
+    case 'quarry': startQuarry(f); break;
     case 'stairs':
       if (G.fight) { flash('Nicht mitten im Kampf!'); return; }
       ask('Die Treppe führt zurück an die Oberfläche.', [
@@ -3986,12 +4000,7 @@ function getStock(b, kind) {
   return G.vendors[k];
 }
 // Werkzeug zum Holzfällen und Erzabbau
-function toolOptions(back) {
-  return ['holzfaelleraxt', 'spitzhacke'].filter(k => !(G.items[k] > 0)).map(k => ({
-    label: `${ITEMS[k].name} kaufen (${fmtMoney(rabattPrice(ITEMS[k].price))}) – ${ITEMS[k].desc.toLowerCase()}`,
-    fn: () => { if (pay(rabattPrice(ITEMS[k].price))) { addItem(k); SFX.coin(); flash(`${ITEMS[k].name} gekauft.`); } back(); }
-  }));
-}
+function toolOptions(back) { return toolUpgradeOptions(back); }
 function smithMenu(b) {
   const ores = matSaleValue(true);
   ask('Der Schmied wischt sich den Ruß von der Stirn: »Waffen, Rüstungen – oder habt ihr Erz und Holz? Dann schmiede ich euch etwas Eigenes.«', [
@@ -4016,7 +4025,7 @@ function shopMenu(b) {
       { label: 'Verlassen', fn: leaveBuilding }]), { title: b.name });
 }
 function matSurplus() {
-  qInit(); const keep = {};
+  qInit(); const keep = { stein: 1e9 };   // Steine behält man (zum Bauen)
   for (const id of activeQuests()) for (const o of QDEFS[id].obj) if (o.t === 'collect') keep[o.item] = (keep[o.item] || 0) + o.n;
   const out = {}; for (const k in G.pc.mats) { const n = (G.pc.mats[k] || 0) - (keep[k] || 0); if (n > 0) out[k] = n; } return out;
 }
@@ -4956,6 +4965,7 @@ function dropLoot(a) {
   // Zauberrollen: selten, bei Bossen öfter; höhere Zauber nur in höheren Welten
   if (Math.random() < (a.boss ? 0.35 : 0.025)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, scrollItem()); }
   keyDrop(a, pos);
+  bossExtraLoot(a, pos);
 }
 function scrollItem() { const k = scrollFor((G.flags && G.flags.tier) || 1); return { scroll: k, name: `Zauberrolle: ${SPELLS[k].name}`, rarity: SPELLS[k].tier >= 2 ? 2 : 1 }; }
 function chestLoot(w, ch) {
@@ -5499,7 +5509,7 @@ function renderActors(dt) {
     else if (a.kind === 'irrlicht' || a.kind === 'geist') sp.material.color.setRGB(1, 1, 1);
     else if (a.sleep > 0) sp.material.color.setRGB(0.6 * tint, 0.7 * tint, 1 * tint);
     else if (a.slowT > 0 || a.stunT > 0) sp.material.color.setRGB(0.55 * tint, 0.8 * tint, 1.1 * tint);
-    else sp.material.color.setRGB(tint, tint, tint);
+    else { const mt = a.type === 'mob' && MONSTERS[a.kind] && MONSTERS[a.kind].tint; if (mt) sp.material.color.setRGB(tint * mt[0], tint * mt[1], tint * mt[2]); else sp.material.color.setRGB(tint, tint, tint); }
     if (a.type === 'npc') updateFigure(a, a.set, a.heading ?? headingOf(a.dir || 0), a.walking, a.phase || 0);
     if (a.type === 'npc' && isMerchant(a)) renderCart(a, dt);
     if (a.proxy && a.flash > 0) a.flash -= dt;
@@ -5527,6 +5537,7 @@ function updateCombat(dt) {
   if (isHost()) {
     fighting = updateWorldActors(dt);
     if (WORLDS.over) wildDirector(dt);
+    if (WORLDS.unter) underDirector(dt);
     dungeonWander(dt);
   } else fighting = ACTORS.some(a => a.proxy && a.wid === world.id && !a.dead && ((a.aggro && !(isPassive(a) && !MONSTERS[a.kind].bite)) || a.hostile) && Math.hypot(a.x - P.x, a.z - P.z) < 25);
   setFight(fighting);
@@ -5746,7 +5757,7 @@ function hostRequest(pid, type, d) {
   else if (type === 'bounty') setBounty(pid, d.v, d.resist, d.calm);
   else if (type === 'ambush') { const w = WORLDS[d.wid], p = posOf(pid); if (w) spawnAmbushNear(w, p.x, p.z, 2, 4, true); }
   else if (type === 'dropItem') spawnDrop(d.wid, d.x, d.z, d.item);
-  else if (type === 'fell') { fellTree(d.x, d.y, d.until); NET.broadcast({ t: 'fell', x: d.x, y: d.y, until: d.until }); }
+  else if (type === 'fell') { fellTree(d.x, d.y, d.until, d.wid || 'over'); NET.broadcast({ t: 'fell', x: d.x, y: d.y, until: d.until, wid: d.wid || 'over' }); }
   else if (type === 'pvp') { if (G.flags.ff === false) return; const atk = Object.assign({}, d.atk, { name: (REMOTES[pid] && REMOTES[pid].name) || d.atk.name }); if (d.to === 'L') receiveAttack(atk, d.mid); else NET.sendTo(d.to, { t: 'atk', atk, mid: d.mid }); }
   else if (type === 'grp') hostGroupOp(pid, d);
   else if (type === 'mail') hostDeliverMail(pid, d.key, d.mail);
@@ -5829,7 +5840,7 @@ function clientOnMessage(msg) {
     case 'atk': receiveAttack(msg.atk, msg.mid); break;
     case 'kill': gainAP(msg.ap); toast(`+${msg.ap} AP`, COL.gold, 2); G.kills++; questOnKill(msg.kind, msg.wid, msg.boss); break;
     case 'gem': awardGem(msg.gem, msg.tier); break;
-    case 'fell': fellTree(msg.x, msg.y, msg.until); break;
+    case 'fell': fellTree(msg.x, msg.y, msg.until, msg.wid || 'over'); break;
     case 'drop': if (!DROPS.some(d => d.id === msg.d.id)) spawnDrop(msg.d.wid, msg.d.x, msg.d.z, msg.d.item, msg.d.id); break;
     case 'undrop': { const d = DROPS.find(x => x.id === msg.id); if (d) removeDrop(d); break; }
     case 'give': receiveItem(msg.item); break;
@@ -6249,13 +6260,19 @@ function genNodes(ow) {
   return out;
 }
 const nodeReady = n => (!NODE_TYPES[n.type].night || isNight()) && (!G.nodes || !G.nodes[n.id] || G.time >= G.nodes[n.id]);
+// Sammelstellen der aktuellen Welt (Oberwelt oder Unterwelt)
+function nodesHere() { return !world ? null : world.kind === 'over' ? NODES : world.kind === 'unter' ? underworldData().nodes : null; }
 function updateNodes(dt) {
-  if (!world || world.kind !== 'over') return;
+  const LIST = nodesHere(); if (!LIST) return;
   NODE_T -= dt; if (NODE_T > 0) return; NODE_T = 0.3;
-  // gefällte Bäume wachsen nach
-  if (G.felled) for (const k in G.felled) if (G.felled[k] <= G.time) { delete G.felled[k]; const [x, y] = k.split(',').map(Number); rebuildChunkAt(world, x, y); }
+  // gefällte Bäume (und abgebaute Tropfsteine) wachsen nach
+  if (G.felled) for (const k in G.felled) if (G.felled[k] <= G.time) {
+    delete G.felled[k]; if (k.startsWith('q:')) continue;
+    const wid = k.startsWith('u:') ? 'unter' : 'over', [x, y] = k.replace(/^u:/, '').split(',').map(Number);
+    if (WORLDS[wid]) rebuildChunkAt(WORLDS[wid], x, y);
+  }
   const tint = world.spriteTint || 1;
-  for (const n of NODES) {
+  for (const n of LIST) {
     const d = Math.hypot(n.wx - P.x, n.wz - P.z), show = d < 55 && nodeReady(n);
     if (show) {
       if (!n.sp || n.sp.parent !== world.scene) {
@@ -6269,15 +6286,16 @@ function updateNodes(dt) {
   }
 }
 function nodeTarget() {
-  if (!world || world.kind !== 'over') return null;
+  const LIST = nodesHere(); if (!LIST) return null;
   const vb = viewBearing(); let best = null, bs = 1e9;
-  for (const n of NODES) {
+  for (const n of LIST) {
     if (!n.sp || !nodeReady(n)) continue;
     const d = Math.hypot(n.wx - P.x, n.wz - P.z); if (d > 2.7) continue;
     const ang = Math.abs(angDiff(bearingTo(n.wx, n.wz), vb)); if (ang > 0.5 + 0.4 / Math.max(d, 0.6)) continue;
     const sc = ang * 2 + d * 0.3; if (sc < bs) { bs = sc; best = n; }
   }
-  return best ? { kind: 'node', node: best, verb: (NODE_TYPES[best.type].verb || 'Sammeln') + (NODE_TYPES[best.type].ore && !hasTool('hacke') ? ' (Spitzhacke fehlt)' : ''), label: NODE_TYPES[best.type].name, col: COL.green } : null;
+  const T = best && NODE_TYPES[best.type], need = T && T.ore ? (T.tool || 1) : 0;
+  return best ? { kind: 'node', node: best, verb: (T.verb || 'Sammeln') + (need && toolTier('hacke') < need ? ` (${toolName('hacke', need)} nötig)` : ''), label: T.name, col: COL.green } : null;
 }
 // Falls das Fadenkreuz knapp danebenliegt: nächstes Gegenüber in Reichweite
 function nearbyTarget() {
@@ -6286,7 +6304,7 @@ function nearbyTarget() {
     if (a.wid !== world.id || a.dead || a.type !== 'npc' || a.hostile) continue;
     const d = Math.hypot(a.x - P.x, a.z - P.z); if (d < bd) { bd = d; best = { kind: 'npc', npc: a, verb: 'Reden', label: a.title || a.name }; }
   }
-  if (world.kind === 'over') for (const n of NODES) {
+  for (const n of nodesHere() || []) {
     if (!n.sp || !nodeReady(n)) continue;
     const d = Math.hypot(n.wx - P.x, n.wz - P.z); if (d < Math.min(bd, 1.9)) { bd = d; best = { kind: 'node', node: n, verb: NODE_TYPES[n.type].verb || 'Sammeln', label: NODE_TYPES[n.type].name }; }
   }
@@ -6296,12 +6314,7 @@ function nearbyTarget() {
 }
 // Werkzeug: Bäume fällen geht nur mit einer Axt (Holzfälleraxt oder Beil/Streitaxt/Doppelaxt), Erz nur mit Spitzhacke
 const AXE_BASES = ['beil', 'streitaxt', 'doppelaxt'];
-function hasTool(k) {
-  if (!G.pc) return false;
-  if (Object.keys(ITEMS).some(i => ITEMS[i].tool === k && (G.items[i] || 0) > 0)) return true;
-  if (k === 'axt') { const ax = it => it && AXE_BASES.includes(it.base); return ax(G.pc.equip.waffe) || G.pc.inv.some(ax); }
-  return false;
-}
+function hasTool(k) { return toolTier(k) > 0; }
 function noTool(k) {
   const it = k === 'axt' ? 'Holzfälleraxt' : 'Spitzhacke';
   flash(k === 'axt' ? `Ohne Axt geht das nicht. Eine ${it} gibt es beim Schmied oder Krämer – ein Beil tut es auch.` : `Ohne ${it} geht das nicht. Spitzhacken verkaufen Schmied und Krämer.`);
@@ -6317,13 +6330,13 @@ function gatherAP(base) {
 function startGather(n) {
   if (G.gather || !nodeReady(n)) return;
   const T = NODE_TYPES[n.type];
-  if (T.ore && !hasTool('hacke')) { noTool('hacke'); return; }
+  if (T.ore && toolTier('hacke') < (T.tool || 1)) { needTool('hacke', T.tool || 1); return; }
   G.gather = { node: n, t: 0, dur: T.time || 1.1, x: P.x, z: P.z, label: T.verb === 'Abbauen' ? 'Abbauen…' : 'Sammeln…', ore: !!T.ore }; SFX.blip();
 }
 // Bäume fällen: echte Bäume der Landschaft, sie wachsen nach einer Weile nach
 function startChop(t) {
   if (G.gather) return;
-  if (!hasTool('axt')) { noTool('axt'); return; }
+  if (toolTier('axt') < (t.need || 1)) { needTool('axt', t.need || 1); return; }
   G.gather = { tree: t, t: 0, dur: 3.2, x: P.x, z: P.z, label: 'Holz fällen…', chop: true }; SFX.blip();
 }
 function woodFor(x, y) {
@@ -6333,9 +6346,9 @@ function woodFor(x, y) {
   if (bio === 3 || bio === 5 || bio === 7) return 'kiefernholz';
   return r < 0.45 ? 'birkenholz' : 'kiefernholz';
 }
-function fellTree(x, y, until) {
-  G.felled = G.felled || {}; G.felled[x + ',' + y] = until;
-  const w = WORLDS.over; if (w) rebuildChunkAt(w, x, y);
+function fellTree(x, y, until, wid = 'over') {
+  G.felled = G.felled || {}; G.felled[fellKey(wid, x, y)] = until;
+  const w = WORLDS[wid]; if (w) rebuildChunkAt(w, x, y);
 }
 function updateGather(dt) {
   const g = G.gather; if (!g) return;
@@ -6346,14 +6359,18 @@ function updateGather(dt) {
   if (g.t < g.dur) return;
   G.gather = null;
   if (g.chop) {
-    const { x, y } = g.tree, until = G.time + gameMin(900);
-    if (felledAt(getWorld('over'), x, y)) return;
-    if (NET.role === 'client') NET.request('fell', { x, y, until }); else NET.broadcast({ t: 'fell', x, y, until });
-    fellTree(x, y, until);
-    const m = woodFor(x, y); addMat(m, 2 + Math.floor(Math.random() * 3)); SFX.select();
+    const { x, y } = g.tree, wid = g.tree.wid || 'over', until = G.time + gameMin(g.tree.wood ? 1500 : 900);
+    if (felledAt(getWorld(wid), x, y)) return;
+    if (NET.role === 'client') NET.request('fell', { x, y, until, wid }); else NET.broadcast({ t: 'fell', x, y, until, wid });
+    fellTree(x, y, until, wid);
+    let m = g.tree.wood || woodFor(x, y);
+    // Eiben nur mit einer Stahlaxt (sonst wird es gewöhnliches Holz)
+    if (m === 'eibenholz' && toolTier('axt') < 2) { m = 'kiefernholz'; toast('Ein Eibenstamm – dafür bräuchtet ihr eine Stahlaxt.', COL.orange, 3); }
+    addMat(m, (g.tree.wood ? 1 : 2) + Math.floor(Math.random() * 3)); SFX.select();
     gatherAP(WOOD_AP[m] || 5);
     return;
   }
+  if (g.quarry) { finishQuarry(g.quarry); return; }
   const n = g.node, T = NODE_TYPES[n.type];
   if (!nodeReady(n)) return;
   G.nodes = G.nodes || {}; G.nodes[n.id] = G.time + gameMin(T.respawn);
@@ -7019,7 +7036,7 @@ function drawBar() {
   drawText(ts.hm, I.x + I.w - 3 - textW(ts.hm), I.y + 2, world && world.sky && world.light < 0.3 ? COL.blue : COL.hi);
   if (I.h >= 19) drawMoney(I.x + 3, I.y + 11, G.money, 3);
   if (I.h >= 28) {
-    const st = G.fight ? ['KAMPF', Math.floor(TIME * 3) % 2 ? COL.red : COL.orange] : G.pc.bounty ? ['GESUCHT', COL.red] : NET.role !== 'solo' ? ['Raum ' + (NET.room || ''), COL.cyan] : world.kind === 'dungeon' ? [world.name || '', COL.grey] : [currentTownName() || (world.biomeAt ? BIOME_NAMES[world.biomeAt(G.px, G.py)] : 'Wildnis'), COL.grey];
+    const st = G.fight ? ['KAMPF', Math.floor(TIME * 3) % 2 ? COL.red : COL.orange] : G.pc.bounty ? ['GESUCHT', COL.red] : NET.role !== 'solo' ? ['Raum ' + (NET.room || ''), COL.cyan] : world.kind === 'dungeon' ? [world.name || '', COL.grey] : world.kind === 'unter' ? [UBIO_NAMES[world.biomeAt(G.px, G.py)], COL.grey] : [currentTownName() || (world.biomeAt ? BIOME_NAMES[world.biomeAt(G.px, G.py)] : 'Wildnis'), COL.grey];
     drawText(st[0].slice(0, 12), I.x + 3, I.y + 20, st[1]);
   } else if (G.fight) drawText('KAMPF', I.x + I.w - 33, I.y + 11, Math.floor(TIME * 3) % 2 ? COL.red : COL.orange);
   // Fertigkeiten / Schnellleiste
@@ -7644,8 +7661,8 @@ function drawInventory() {
     if (!mats.length) drawText('leer – Tiere jagen, Nester und Kräuter sammeln', IX, IY + 14, COL.dgrey);
     wrapText(mats.map(k => `${matName(k, G.pc.mats[k])} ${G.pc.mats[k]}`).join(', '), cplFor(IW)).slice(0, 4).forEach((l, i) => drawText(l, IX, IY + 14 + i * 9, COL.text));
     // Werkzeug
-    const tools = [hasTool('axt') ? (G.items.holzfaelleraxt ? 'Holzfälleraxt' : 'Axt (Waffe)') : null, hasTool('hacke') ? 'Spitzhacke' : null].filter(Boolean);
-    drawText(`Werkzeug: ${tools.length ? tools.join(', ') : 'keins (Axt, Spitzhacke beim Schmied)'}`, IX, 180, tools.length ? COL.cyan : COL.dgrey);
+    const tl = toolsLine();
+    drawText(`Werkzeug: ${tl || 'keins (Axt, Spitzhacke beim Schmied)'}`, IX, 180, tl ? COL.cyan : COL.dgrey);
     const kl = keysLine(); if (kl) drawText(kl, IX, 171, COL.gold);
   } else if (!show) drawText('Fahre über einen Gegenstand oder tippe ihn an.', IX, IY + 4, COL.dgrey);
   if (sel && sel.it) {
@@ -7680,6 +7697,7 @@ let MAPCANVAS = null, MAPKEY = '';
 function drawMap() {
   screenBG(); screenTabs('map');
   const w = world, ex = exploredSet();
+  if (w.kind === 'unter') { drawUnderMap(w); return; }
   if (w.kind === 'over') {
     // Karte der großen Welt: zoom- und verschiebbar (Tippen zentriert)
     let cnt = 0; for (let i = 0; i < ex.length; i += 7) cnt += ex[i];
@@ -7707,6 +7725,7 @@ function drawMap() {
     ctx.save(); ctx.beginPath(); ctx.rect(MX, MY, MW, MH); ctx.clip();
     ctx.drawImage(MAPCANVAS, x0, y0, vw, vh, MX, MY, MW, MH);
     for (const t of OW.towns) if (ex[t.cy * w.w + t.cx] && sc >= 0.8) drawTextC(t.name, toX(t.cx), toY(t.y0) - 9, INK, '#e8d8b0');
+    for (const a of OW.abyss || []) if (ex[a.y * w.w + a.x]) { fillR(toX(a.x) - 3, toY(a.y) - 3, 7, 7, '#200830'); fillR(toX(a.x) - 2, toY(a.y) - 2, 5, 5, '#9040d0'); }
     for (const e of OW.entrances) {
       if (e.gem !== undefined) { const gm = GEMS[e.gem], has = heroGems().includes(gm.k); fillR(toX(e.x) - 3, toY(e.y) - 3, 7, 7, '#000'); fillR(toX(e.x) - 2, toY(e.y) - 2, 5, 5, has ? '#606060' : `rgb(${gm.col.join(',')})`); }
       else if (ex[e.y * w.w + e.x]) fillR(toX(e.x) - 2, toY(e.y) - 2, 4, 4, '#a01010');
@@ -8094,7 +8113,7 @@ function update(dt) {
   }
   if (canControl()) updateGather(dt); else if (G.gather && G.dlg.length) G.gather = null;
   syncCamera();
-  if (world.kind === 'over') world.updateChunks(P.x, P.z, 2);
+  if (world.kind === 'over' || world.kind === 'unter') world.updateChunks(P.x, P.z, 2);
   ensureQuestWorld(); updateNodes(dt); updateQuestMarkers();
   if (world.snowfall) {
     const inSnow = world.biomeAt(G.px, G.py) === 3 || world.biomeAt(G.px, G.py - 3) === 3;
@@ -8339,6 +8358,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   get SHOTS() { return SHOTS; }, blackTowerMenu, awardGem, sellMats, matSaleValue, castSpell, learnSpell, equipSpell, get SPELLS() { return SPELLS; }, get ZONES() { return ZONES; }, readScroll, mageMenu, scrollItem,
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   mapSections, mapShopMenu, sectionKnown, buySection, mapTap, myMarks, activeMark, openChest, nearChestTarget, chestLoot, knockOut, wakeUp, giverDown, orphanTurnIns, killActor, koTarget, gearMenu, keysLine, mercIdleGoal, shopMenu, merchantMenu,
   get world() { return world; }, get OW() { return OW; }, stop: () => { running = false; }, step: (dt) => { update(dt); draw(); } };
@@ -10275,7 +10295,7 @@ function owChestMesh(group, world, x, y) {
   const c = world.chests && world.chests[x + ',' + y]; if (!c) return;
   let od = 2; for (let d = 0; d < 4; d++) if (world.walkable(x + DX[d], y + DY[d])) { od = d; break; }
   const { g, lidP } = chestModel(x, y, od);
-  const fo = G.flags && G.flags.chests && G.flags.chests.over;
+  const fo = G.flags && G.flags.chests && G.flags.chests[world.id];
   if (fo && fo[x + ',' + y]) c.open = true;
   lidP.rotation.x = c.open ? -1.3 : 0; c.lid = lidP;
   group.add(g);
@@ -10369,7 +10389,8 @@ const MARK_MAX = 6;
 function myMarks() {
   if (!G.pc || !OW) return [];
   G.pc.marks = G.pc.marks || {};
-  return (G.pc.marks[OW.seed] = G.pc.marks[OW.seed] || []);
+  const k = (world && world.kind === 'unter' ? 'u' : '') + OW.seed;
+  return (G.pc.marks[k] = G.pc.marks[k] || []);
 }
 function freeMarkCol() { const used = myMarks().map(m => m.c); return MARK_COLS.findIndex((c, i) => !used.includes(i)); }
 // Tippen auf die Karte: im Markier-Modus setzen/entfernen, sonst dorthin schauen
@@ -10413,7 +10434,7 @@ function drawMarkList(lx, y, w) {
 }
 // Kompass: alle Markierungen in ihrer Farbe, die aktive auch am Rand und mit Entfernung
 function drawCompassMarks(cx, w, y, range, vb) {
-  if (!world || world.kind !== 'over') return;
+  if (!world || (world.kind !== 'over' && world.kind !== 'unter')) return;
   const act = activeMark();
   for (const m of myMarks()) {
     const p = markWorld(m), a = angDiff(bearingTo(p.x, p.z), vb), isA = m === act;
@@ -10430,7 +10451,7 @@ function drawCompassMarks(cx, w, y, range, vb) {
 }
 // angekommen? Dann verschwindet die Markierung
 function checkMarks() {
-  if (!world || world.kind !== 'over' || !G.pc) return;
+  if (!world || (world.kind !== 'over' && world.kind !== 'unter') || !G.pc) return;
   const M = myMarks();
   for (let i = M.length - 1; i >= 0; i--) if (markDist(M[i]) < 4) { M.splice(i, 1); toast('Markierung erreicht.', COL.cyan, 2.5); SFX.select(); }
 }
@@ -11004,6 +11025,561 @@ function settingsMenu() {
     { label: 'Spritesheet (NPCs bemalen)', fn: () => sheetMenu() },
     { label: 'Zurück', fn: () => openMenu() }
   ], { title: 'Einstellungen', cancel: 8 });
+}
+
+// ============================================================
+//  Die Unterwelt: ein Höhlenreich so groß wie die Oberwelt, genau
+//  darunter. Fünf Schlünde führen hinab (erst ab Stufe 15).
+//  Tropfsteinhallen, Kristallgrotten, Pilzwälder, Unterseen und
+//  Glutspalten – mit seltenen Erzen, Hölzern und starken Gegnern.
+// ============================================================
+const UNDER_MIN_LVL = 15, UCEIL = 9;
+const UBIO_NAMES = ['Tropfsteinhalle', 'Kristallgrotte', 'Pilzwald', 'Untersee', 'Glutspalte'];
+const ABYSS_NAMES = ['Der Schwarze Schlund', 'Die Tropfsteinpforte', 'Der Wurmgang', 'Das Tiefe Tor', 'Die Glutspalte'];
+
+// ---------- Schlünde in der Oberwelt ----------
+function placeAbyss(ow) {
+  const { W, H, g } = ow, R = mulberry32(ow.seed * 31 + 5); ow.abyss = [];
+  if (W < 200) return;
+  const reach = new Uint8Array(W * H), gt = ow.towns[0].gate, q = [gt.x + gt.y * W]; reach[q[0]] = 1;
+  for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % W, y = (i / W) | 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k], j = nx + ny * W; if (nx < 0 || ny < 0 || nx >= W || ny >= H || reach[j] || !WALK_OW.has(g[ny][nx])) continue; reach[j] = 1; q.push(j); } }
+  const hj = ow.towns[0];
+  for (let pass = 0; pass < 3 && ow.abyss.length < 5; pass++) {
+    const minHj = [130, 90, 50][pass], minSep = [100, 70, 45][pass];
+    for (let tries = 0; tries < 6000 && ow.abyss.length < 5; tries++) {
+      const x = 8 + Math.floor(R() * (W - 16)), y = 8 + Math.floor(R() * (H - 40));
+      if (g[y][x] !== ' ' || !reach[x + y * W] || ow.tmap[y * W + x]) continue;
+      let ok = true; for (let j = -2; j <= 2 && ok; j++) for (let i = -2; i <= 2; i++) if (!WALK_OW.has(g[y + j][x + i]) || g[y + j][x + i] === ',') { ok = false; break; }
+      if (!ok || Math.hypot(x - hj.cx, y - hj.cy) < minHj) continue;
+      if (ow.towns.some(t => Math.hypot(x - t.cx, y - t.cy) < 30) || ow.entrances.some(e => Math.hypot(x - e.x, y - e.y) < 8)) continue;
+      if (ow.abyss.some(a => Math.hypot(a.x - x, a.y - y) < minSep)) continue;
+      g[y][x] = 'V';
+      ow.abyss.push({ i: ow.abyss.length, x, y, name: ABYSS_NAMES[ow.abyss.length] });
+    }
+  }
+}
+let ABYSS_MAT = null;
+function abyssMesh(B, group, x, y, R) {
+  const X = cellX(x), Z = cellZ(y);
+  B.add(new THREE.CircleGeometry(1.35, 12).rotateX(-Math.PI / 2), MAT.void, M4(X, 0.03, Z));
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + R() * 0.4, rg = new THREE.DodecahedronGeometry(0.7 + R() * 0.35, 0); scaleUV(rg, 2, 2); rg.scale(1, 0.8 + R() * 0.6, 1); B.add(rg, MAT.rock, M4(X + Math.cos(a) * 1.75, 0.35, Z + Math.sin(a) * 1.75, R() * 6)); }
+  if (!ABYSS_MAT) {
+    const p = new Pix(12, 36), c = [200, 120, 255];
+    for (let i = 0; i < 4; i++) { const y0 = 2 + i * 9; p.line(3, y0, 3, y0 + 6, c); p.line(3, y0, 9, y0 + 3, c); p.line(9, y0 + 3, 3, y0 + 6, c); }
+    ABYSS_MAT = new THREE.MeshBasicMaterial({ map: makeTex(p.done(), false), transparent: true, alphaTest: 0.3, fog: false, side: THREE.DoubleSide });
+  }
+  for (const s of [-1, 1]) {
+    B.add(boxGeo(0.7, 3.4, 0.5, 1.5, 1.5), MAT.rock, M4(X + s * 2.3, 1.7, Z - 0.6, s * 0.3));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 1.4), ABYSS_MAT); m.position.set(X + s * 2.3 + Math.sin(s * 0.3) * 0.26, 2.0, Z - 0.6 + Math.cos(s * 0.3) * 0.26); m.rotation.y = s * 0.3; group.add(m);
+  }
+}
+const abyssAt = (x, y) => (OW.abyss || []).find(a => a.x === x && a.y === y);
+function abyssTarget(x, y) { const ab = abyssAt(x, y); return ab ? { kind: 'abyss', ab, verb: 'Hinabsteigen', label: `${ab.name} (Unterwelt, ab Stufe ${UNDER_MIN_LVL})`, col: '#c080ff' } : { kind: 'wall' }; }
+function abyssMenu(ab) {
+  if (G.fight) { flash('Nicht mitten im Kampf!'); return; }
+  if (G.pc.level < UNDER_MIN_LVL) { say(`Ein eisiger Hauch steigt aus der Tiefe. Die Runen am Rand des Schlunds glühen violett auf, und eine unsichtbare Kraft drängt euch zurück.\n\nNur wer Stufe ${UNDER_MIN_LVL} erreicht hat, kommt hier hinab. (Ihr seid Stufe ${G.pc.level}.)`, { title: ab.name }); return; }
+  ask(`${ab.name}. Grob behauene Stufen führen in endlose Finsternis. Von unten hört man Wasser tropfen – und etwas Großes atmen.\n\nIn der Unterwelt sind die Gegner sehr stark, dafür liegen dort seltene Erze, Kristalle und fremde Hölzer.`, [
+    { label: 'Hinabsteigen in die Unterwelt', fn: () => { const u = getWorld('unter'), c = freeAround(u, ab.x, ab.y); SFX.door(); enterWorld('unter', c.x, c.y, c.d); } },
+    { label: 'Lieber nicht', fn: () => { } }], { title: ab.name, cancel: 1 });
+}
+function freeAround(w, x, y) {
+  for (const [dx, dy, d] of [[0, 1, 2], [1, 0, 1], [-1, 0, 3], [0, -1, 0], [1, 1, 2], [-1, 1, 2], [1, -1, 0], [-1, -1, 0]]) if (w.walkable(x + dx, y + dy)) return { x: x + dx, y: y + dy, d };
+  return { x, y: y + 1, d: 2 };
+}
+
+// ---------- Erzeugung ----------
+let UW_DATA = null;
+function underworldData() {
+  if (UW_DATA && UW_DATA.seed === OW.seed) return UW_DATA;
+  UW_DATA = genUnderworld(OW);
+  return UW_DATA;
+}
+function genUnderworld(ow) {
+  const W = ow.W, H = ow.H, seed = (ow.seed * 7 + 9001) >>> 0, R = mulberry32(seed);
+  const open = new Uint8Array(W * H), id = (x, y) => y * W + x;
+  const nHall = fbm(seed + 1, 30), nTun = fbm(seed + 2, 20), nBio = fbm(seed + 4, 64), nFeat = fbm(seed + 5, 10), nLake = fbm(seed + 6, 16);
+  const M = 4;
+  // große Hallen aus Rauschen
+  for (let y = M; y < H - M; y++) for (let x = M; x < W - M; x++) if (nHall(x, y) > 0.565 || Math.abs(nTun(x, y) - 0.5) < 0.016) open[id(x, y)] = 1;
+  // Verbindungsgänge zwischen Knotenpunkten (Spannbaum) – so hängt alles zusammen
+  const hubs = (ow.abyss || []).map(a => ({ x: a.x, y: a.y, ent: true }));
+  for (let t = 0; t < 4000 && hubs.length < 70; t++) { const x = 12 + Math.floor(R() * (W - 24)), y = 12 + Math.floor(R() * (H - 24)); if (hubs.every(h => Math.hypot(h.x - x, h.y - y) > 40)) hubs.push({ x, y }); }
+  const carve = (cx, cy, r) => { for (let j = -Math.ceil(r); j <= Math.ceil(r); j++) for (let i = -Math.ceil(r); i <= Math.ceil(r); i++) { const x = Math.round(cx + i), y = Math.round(cy + j); if (x >= M && y >= M && x < W - M && y < H - M && i * i + j * j <= r * r) open[id(x, y)] = 1; } };
+  const tunnel = (a, b) => {
+    let x = a.x, y = a.y, n = 0; const r = 1.2 + R() * 1.3;
+    while (Math.hypot(b.x - x, b.y - y) > 1.5 && n++ < 2000) {
+      const ang = Math.atan2(b.y - y, b.x - x) + (nFeat(x * 0.7, y * 0.7) - 0.5) * 2.4;
+      x += Math.cos(ang) * 0.9; y += Math.sin(ang) * 0.9; carve(x, y, r);
+    }
+  };
+  const inT = [0], left = hubs.map((_, i) => i).slice(1);
+  while (left.length) {
+    let best = null, bd = 1e9;
+    for (const i of inT) for (const j of left) { const d = Math.hypot(hubs[i].x - hubs[j].x, hubs[i].y - hubs[j].y); if (d < bd) { bd = d; best = [i, j]; } }
+    tunnel(hubs[best[0]], hubs[best[1]]); inT.push(best[1]); left.splice(left.indexOf(best[1]), 1);
+  }
+  for (let k = 0; k < 10; k++) { const a = hubs[Math.floor(R() * hubs.length)], b = hubs[Math.floor(R() * hubs.length)]; if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < 90) tunnel(a, b); }
+  // Kammern an den Schlünden und an den Knoten
+  for (const h of hubs) carve(h.x, h.y, h.ent ? 4.5 : 2.5 + R() * 3);
+  // glätten
+  for (let pass = 0; pass < 2; pass++) {
+    const nxt = open.slice();
+    for (let y = M; y < H - M; y++) for (let x = M; x < W - M; x++) { let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) n += open[id(x + i, y + j)]; nxt[id(x, y)] = n >= 5 ? 1 : 0; }
+    open.set(nxt);
+  }
+  for (const h of hubs) if (h.ent) carve(h.x, h.y, 3.5);
+  // Landschaften
+  const bio = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = nBio(x, y); bio[id(x, y)] = v < 0.43 ? 0 : v < 0.48 ? 2 : v < 0.53 ? 1 : v < 0.575 ? 3 : 4; }
+  const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => open[id(x, y)] ? ' ' : '#'));
+  const wide = (x, y) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (g[y + j][x + i] !== ' ') return false; return true; };
+  const nearEnt = (x, y) => hubs.some(h => h.ent && Math.abs(h.x - x) < 6 && Math.abs(h.y - y) < 6);
+  for (let y = M; y < H - M; y++) for (let x = M; x < W - M; x++) {
+    if (g[y][x] !== ' ' || nearEnt(x, y)) continue;
+    const b = bio[id(x, y)], r = R(), lk = nLake(x, y);
+    if (b === 3 && lk > 0.57 && wide(x, y)) g[y][x] = '~';
+    else if (b === 4 && lk > 0.6 && wide(x, y)) g[y][x] = 'L';
+    else if (!wide(x, y)) continue;
+    else if (b === 0 && r < 0.06) g[y][x] = 's';
+    else if (b === 1 && r < 0.05) g[y][x] = 'k';
+    else if (b === 2 && r < 0.05) g[y][x] = 'P';
+    else if (b === 4 && r < 0.016) g[y][x] = 'G';
+    else if (r < 0.012) g[y][x] = 's';
+  }
+  // Ausgänge (Treppen nach oben) genau unter den Schlünden
+  for (const a of ow.abyss || []) g[a.y][a.x] = 'U';
+  // nur, was von den Schlünden aus erreichbar ist, bleibt offen
+  const walk = c => c === ' ';
+  const reach = new Uint8Array(W * H), q = [];
+  for (const a of ow.abyss || []) for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (walk(g[a.y + dy][a.x + dx])) { const i = id(a.x + dx, a.y + dy); if (!reach[i]) { reach[i] = 1; q.push(i); } }
+  const dist = new Int32Array(W * H).fill(-1); for (const i of q) dist[i] = 0;
+  for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % W, y = (i / W) | 0; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k], j = id(nx, ny); if (reach[j] || !walk(g[ny][nx])) continue; reach[j] = 1; dist[j] = dist[i] + 1; q.push(j); } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === ' ' && !reach[id(x, y)]) g[y][x] = '#';
+  // Kammer des Tiefenkönigs: am weitesten von allen Schlünden
+  let far = 0, fi = q[0] || 0; for (const i of q) if (dist[i] > far) { far = dist[i]; fi = i; }
+  const boss = { x: fi % W, y: (fi / W) | 0 };
+  for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const x = boss.x + i, y = boss.y + j; if (x > M && y > M && x < W - M && y < H - M && i * i + j * j <= 25 && g[y][x] !== 'U') g[y][x] = ' '; }
+  // Erzadern an den Wänden, Truhen in Nischen
+  const nodes = [], chests = {};
+  // Gefahr wächst mit der Entfernung zum nächsten Schlund (Luftlinie)
+  const depthLvl = (x, y) => { let d = 1e9; for (const a of ow.abyss || []) d = Math.min(d, Math.hypot(a.x - x, a.y - y)); return Math.min(26, UNDER_MIN_LVL + Math.floor(Math.max(0, d - 12) / 18)); };
+  for (let y = M; y < H - M; y++) for (let x = M; x < W - M; x++) {
+    if (g[y][x] !== ' ' || nearEnt(x, y)) continue;
+    let wdir = -1, walls = 0; for (let k = 0; k < 4; k++) if (g[y + DY[k]][x + DX[k]] === '#') { wdir = k; walls++; }
+    if (wdir < 0) continue;
+    const r = R(), b = bio[id(x, y)];
+    if (r < 0.02) {
+      // tiefer = seltener Toschkril; Kristallgrotten voller Kristalldrusen, Glutspalten voller Endurium
+      const df = (depthLvl(x, y) - UNDER_MIN_LVL) / 11, q2 = R();
+      const type = b === 1 ? (q2 < 0.7 ? 'erz_kristall' : 'erz_mithril') : b === 4 ? (q2 < 0.7 - df * 0.25 ? 'erz_endurium' : 'erz_toschkril') : q2 < 0.3 ? 'erz_gold' : q2 < 0.62 ? 'erz_mithril' : q2 < 0.88 - df * 0.12 ? 'erz_endurium' : 'erz_toschkril';
+      nodes.push({ id: 'u' + x + ',' + y, type, x, y, wx: cellX(x) + DX[wdir] * 0.9, wz: cellZ(y) + DY[wdir] * 0.9, sp: null, wid: 'unter' });
+    } else if (walls >= 2 && r < 0.05 && Object.keys(chests).length < 50 && Object.values(chests).every(c => Math.abs(c.x - x) + Math.abs(c.y - y) > 16)) {
+      g[y][x] = 'C';
+      chests[x + ',' + y] = { x, y, ow: true, tier: Math.round(depthLvl(x, y) / 2) - 2, lock: R() < 0.7, open: false, lid: null };
+    }
+  }
+  return { W, H, g, bio, dist, seed: ow.seed, boss, nodes, chests, depthLvl };
+}
+
+// ---------- Darstellung ----------
+let UMAT = null;
+function underMats() {
+  if (UMAT) return UMAT;
+  const lavaP = new Pix(32, 32), R = mulberry32(77);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const v = R(); lavaP.set(x, y, v < 0.15 ? [255, 220, 90] : v < 0.55 ? [250, 120, 30] : [200, 60, 20]); }
+  UMAT = {
+    floor: new THREE.MeshLambertMaterial({ map: makeTex(genNoise(611, [96, 88, 80], 0.22, 32, [[70, 64, 60], 0.12])) }),
+    ceil: new THREE.MeshLambertMaterial({ map: makeTex(genNoise(612, [62, 58, 62], 0.25, 32, [[44, 40, 46], 0.15])) }),
+    shaft: new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.16, depthWrite: false, fog: false }),
+    lava: new THREE.MeshBasicMaterial({ map: makeTex(lavaP.done()), fog: false }),
+    crys: [new THREE.MeshBasicMaterial({ color: 0x70e8ff }), new THREE.MeshBasicMaterial({ color: 0xc080ff }), new THREE.MeshBasicMaterial({ color: 0x80ffa0 })],
+    capA: new THREE.MeshLambertMaterial({ color: 0x5a7a78, flatShading: true }), capB: new THREE.MeshLambertMaterial({ color: 0x6a4a7a, flatShading: true }),
+    spot: new THREE.MeshBasicMaterial({ color: 0xa0ffe0 }), stem: new THREE.MeshLambertMaterial({ color: 0xc8c0a8 }),
+    glut: new THREE.MeshBasicMaterial({ color: 0xff7030 }), water: new THREE.MeshBasicMaterial({ color: 0x10203a })
+  };
+  return UMAT;
+}
+function buildUnderworld(uw) {
+  const W = uw.W, H = uw.H, scene = new THREE.Scene();
+  const world = { kind: 'unter', id: 'unter', name: 'Die Unterwelt', scene, w: W, h: H, g: uw.g, uw, chunks: new Map(), anim: [], smoke: [], sprites: [], chests: {}, entrances: [], tier: 8, spriteTint: 0.85 };
+  for (const k in uw.chests) world.chests[k] = Object.assign({}, uw.chests[k]);
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? '#' : uw.g[y][x];
+  world.at = at;
+  world.walkable = (x, y) => at(x, y) === ' ';
+  world.shape = (x, y) => {
+    const c = at(x, y);
+    if (c === ' ') return null;
+    if (c === 's') return felledAt(world, x, y) ? null : { t: 'c', r: 0.7 };
+    if (c === 'k') return { t: 'c', r: 0.8 };
+    if (c === 'P') return felledAt(world, x, y) ? { t: 'c', r: 0.35 } : { t: 'c', r: 0.6 };
+    if (c === 'G') return felledAt(world, x, y) ? { t: 'c', r: 0.3 } : { t: 'c', r: 0.5 };
+    if (c === 'C') return { t: 'b', hx: 0.6, hz: 0.6 };
+    if (c === 'U') return { t: 'c', r: 1.2 };
+    return { t: 'b', hx: CELL / 2, hz: CELL / 2 };
+  };
+  world.biomeAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? uw.bio[y * W + x] : 0;
+  world.townAt = () => null; world.buildingAt = () => null;
+  world.ambient = new THREE.AmbientLight(0x9aa0c8, 0.95); scene.add(world.ambient);
+  world.torch = new THREE.PointLight(0xffb060, 22, 26, 1.2); scene.add(world.torch);
+  scene.fog = new THREE.Fog(0x0a0a14, 4, 46);
+  scene.background = new THREE.Color(0x0a0a14);
+  world.buildChunk = buildUnderChunk;
+  world.updateChunks = (px, pz, budget = 2) => {
+    const pcx = Math.floor(px / CELL / CHUNK), pcy = Math.floor(pz / CELL / CHUNK), want = [];
+    for (let cy = pcy - 2; cy <= pcy + 2; cy++) for (let cx = pcx - 2; cx <= pcx + 2; cx++) {
+      if (cx < 0 || cy < 0 || cx * CHUNK >= W || cy * CHUNK >= H) continue;
+      const d = Math.hypot((cx + 0.5) * CHUNK * CELL - px, (cy + 0.5) * CHUNK * CELL - pz); if (d < 100) want.push([d, cx, cy]);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    let built = 0;
+    for (const [, cx, cy] of want) { const k = cx + ',' + cy; if (world.chunks.has(k)) continue; if (built++ >= budget) break; world.chunks.set(k, buildUnderChunk(world, cx, cy)); }
+    for (const [k, ch] of world.chunks) { const [cx, cy] = k.split(',').map(Number); if (Math.hypot((cx + 0.5) * CHUNK * CELL - px, (cy + 0.5) * CHUNK * CELL - pz) > 160) { scene.remove(ch); ch.traverse(o => { if (o.geometry) o.geometry.dispose(); }); world.chunks.delete(k); } }
+  };
+  // Lava glüht
+  world.anim.push(t => { const m = underMats().lava; m.color.setRGB(1, 0.8 + Math.sin(t * 2) * 0.2, 0.8 + Math.sin(t * 2) * 0.2); });
+  return world;
+}
+function buildUnderChunk(world, ccx, ccy) {
+  const B = new Batcher(), at = world.at, R = mulberry32(ccx * 7919 + ccy * 104729 + 31337), U = underMats();
+  const group = new THREE.Group(), quad = new THREE.PlaneGeometry(CELL, CELL).rotateX(-Math.PI / 2), ceil = new THREE.PlaneGeometry(CELL, CELL).rotateX(Math.PI / 2);
+  for (let y = ccy * CHUNK; y < Math.min(world.h, (ccy + 1) * CHUNK); y++) for (let x = ccx * CHUNK; x < Math.min(world.w, (ccx + 1) * CHUNK); x++) {
+    const c = at(x, y), X = cellX(x), Z = cellZ(y), b = world.biomeAt(x, y);
+    if (c === '#') {
+      let edge = false; for (let j = -1; j <= 1 && !edge; j++) for (let i = -1; i <= 1; i++) if (at(x + i, y + j) !== '#') { edge = true; break; }
+      if (!edge) continue;
+      B.add(boxGeo(CELL * 0.9, UCEIL, CELL * 0.9, 2.2, 2.2), MAT.rock, M4(X, UCEIL / 2, Z));
+      // zerklüftete Felswand: Brocken in verschiedenen Höhen
+      for (let k = 0; k < 3; k++) { const rg = new THREE.DodecahedronGeometry(1.3 + R() * 0.9, 0); scaleUV(rg, 2, 2); rg.scale(1, 1.2 + R() * 0.8, 1); B.add(rg, MAT.rock, M4(X + (R() - 0.5) * 1.6, k * 3 + R() * 2, Z + (R() - 0.5) * 1.6, R() * 6, R() * 0.5)); }
+      continue;
+    }
+    // Boden und Decke
+    if (c === '~') B.add(quad.clone(), U.water, M4(X, -0.3, Z));
+    else if (c === 'L') B.add(quad.clone(), U.lava, M4(X, -0.05, Z));
+    else B.add(quad.clone(), U.floor, M4(X, 0, Z));
+    B.add(ceil.clone(), U.ceil, M4(X, UCEIL, Z));
+    // Tropfsteine von der Decke
+    if (R() < (b === 0 ? 0.35 : 0.14)) { const h = 1 + R() * 2.6; B.add(new THREE.ConeGeometry(0.25 + R() * 0.35, h, 5), MAT.rock, M4(X + (R() - 0.5) * 2, UCEIL - h / 2, Z + (R() - 0.5) * 2, 0, Math.PI)); }
+    if (c === 's' && !felledAt(world, x, y)) {
+      const h = 2 + R() * 3; B.add(new THREE.ConeGeometry(0.75, h, 6), MAT.rock, M4(X, h / 2, Z, R() * 3));
+      for (let k = 0; k < 2; k++) { const h2 = 0.6 + R(); B.add(new THREE.ConeGeometry(0.28, h2, 5), MAT.rock, M4(X + (R() - 0.5) * 1.8, h2 / 2, Z + (R() - 0.5) * 1.8)); }
+    } else if (c === 's') {
+      B.add(new THREE.CylinderGeometry(0.5, 0.75, 0.4, 6), MAT.rock, M4(X, 0.2, Z));
+    } else if (c === 'k') {
+      const m = U.crys[(x * 7 + y * 3) % 3];
+      for (let k = 0; k < 4; k++) { const og = new THREE.OctahedronGeometry(0.35 + R() * 0.3, 0); og.scale(1, 2.4 + R() * 1.6, 1); B.add(og, m, M4(X + (R() - 0.5) * 1.2, 0.7 + R() * 0.4, Z + (R() - 0.5) * 1.2, R() * 3, (R() - 0.5) * 0.6, (R() - 0.5) * 0.6)); }
+      B.add(new THREE.DodecahedronGeometry(0.7, 0), MAT.rock, M4(X, 0.2, Z));
+    } else if (c === 'P') {
+      if (felledAt(world, x, y)) { B.add(new THREE.CylinderGeometry(0.35, 0.4, 0.5, 7), U.stem, M4(X, 0.25, Z)); }
+      else {
+        const s = 0.9 + R() * 0.6, hgt = 3.5 * s;
+        B.add(new THREE.CylinderGeometry(0.3 * s, 0.42 * s, hgt, 7), U.stem, M4(X, hgt / 2, Z));
+        const cap = new THREE.SphereGeometry(2.0 * s, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.55, 1);
+        B.add(cap, (x + y) % 2 ? U.capA : U.capB, M4(X, hgt - 0.2, Z));
+        for (let k = 0; k < 5; k++) { const a = R() * 6.28, r2 = R() * 1.5 * s; B.add(new THREE.BoxGeometry(0.18, 0.1, 0.18), U.spot, M4(X + Math.cos(a) * r2, hgt - 0.2 + 1.05 * s * Math.sqrt(Math.max(0, 1 - (r2 / (2 * s)) ** 2)) * 0.55 + 0.02, Z + Math.sin(a) * r2)); }
+      }
+    } else if (c === 'G') {
+      if (felledAt(world, x, y)) B.add(new THREE.CylinderGeometry(0.25, 0.32, 0.4, 6), MAT.deadwood, M4(X, 0.2, Z));
+      else {
+        B.add(new THREE.CylinderGeometry(0.16, 0.3, 3.2, 6), MAT.deadwood, M4(X, 1.6, Z));
+        for (let k = 0; k < 3; k++) { const dg = new THREE.DodecahedronGeometry(0.55 + R() * 0.35, 0); B.add(dg, U.glut, M4(X + (R() - 0.5) * 1.2, 3.0 + R() * 0.8, Z + (R() - 0.5) * 1.2, R() * 3)); }
+      }
+    } else if (c === 'U') {
+      // Felsstufen, darüber ein Schacht mit Tageslicht
+      for (let i = 0; i < 4; i++) B.add(new THREE.CylinderGeometry(1.4 - i * 0.28, 1.5 - i * 0.28, 0.35, 8), MAT.rock, M4(X, 0.17 + i * 0.35, Z));
+      B.add(new THREE.CylinderGeometry(1.3, 1.6, UCEIL, 10, 1, true), U.shaft, M4(X, UCEIL / 2, Z));
+      B.add(new THREE.CircleGeometry(1.4, 10).rotateX(Math.PI / 2), MAT.daylight, M4(X, UCEIL - 0.02, Z));
+    } else if (c === 'C') owChestMesh(group, world, x, y);
+  }
+  B.build(group);
+  world.scene.add(group);
+  return group;
+}
+
+// ---------- Blickziele unten ----------
+function underCellTarget(nx, ny) {
+  const c = world.at(nx, ny);
+  if (c === 'U') return { kind: 'exitup', verb: 'Hinaufsteigen', label: 'Treppe zur Oberwelt', x: nx, y: ny };
+  if (c === 'C' && world.chests[nx + ',' + ny]) return chestTarget(world.chests[nx + ',' + ny]);
+  if (c === 'P' && !felledAt(world, nx, ny)) return treeTarget(nx, ny, 'pilzholz', 2, 'Riesenpilz');
+  if (c === 'G' && !felledAt(world, nx, ny)) return treeTarget(nx, ny, 'glutholz', 3, 'Glutbaum');
+  if (c === 's' && !felledAt(world, nx, ny)) return quarryTarget(nx, ny, 'Tropfstein');
+  if (c === ' ') return { kind: 'free' };
+  return { kind: 'wall' };
+}
+function underExit(f) {
+  if (G.fight) { flash('Nicht mitten im Kampf!'); return; }
+  const ab = (OW.abyss || []).find(a => a.x === f.x && a.y === f.y) || OW.abyss[0];
+  ask('Die Stufen führen hinauf ans Tageslicht.', [
+    { label: 'Hinaufsteigen', fn: () => { const o = getWorld('over'), c = freeAround(o, ab.x, ab.y); SFX.door(); enterWorld('over', c.x, c.y, c.d); } },
+    { label: 'Hierbleiben', fn: () => { } }], { title: ab.name });
+}
+
+// ---------- Gegner der Tiefe ----------
+Object.assign(MONSTERS, {
+  tiefenspinne: { name: 'Tiefenspinne', le: 34, at: 13, pa: 5, tp: [2, 6, 2], rs: 2, ap: 40, money: [0, 30], h: 1.15, poison: true, speed: 4.2, cd: 1.3, reach: 2.2, sight: 11, art: 'spinne', tint: [0.75, 0.85, 1.25] },
+  steintroll: { name: 'Steintroll', le: 90, at: 13, pa: 6, tp: [3, 6, 4], rs: 6, ap: 110, money: [30, 120], h: 3.1, speed: 2.4, cd: 2.4, reach: 2.8, sight: 10, art: 'troll', tint: [0.72, 0.74, 0.8] },
+  grottenork: { name: 'Grottenork', le: 44, at: 13, pa: 8, tp: [2, 6, 4], rs: 4, ap: 55, money: [20, 90], h: 2.1, speed: 2.8, cd: 1.9, reach: 2.4, sight: 10, art: 'ork', tint: [0.78, 0.92, 0.88] },
+  schattengeist: { name: 'Schattengeist', le: 34, at: 14, pa: 5, tp: [2, 6, 2], rs: 0, ap: 50, money: [0, 30], h: 1.9, undead: true, ghost: true, speed: 3.2, cd: 1.5, reach: 2.1, sight: 12, art: 'geist', tint: [0.6, 0.45, 1.0] },
+  knochenritter: { name: 'Knochenritter', le: 50, at: 14, pa: 9, tp: [2, 6, 4], rs: 5, ap: 60, money: [10, 60], h: 2.0, undead: true, speed: 2.6, cd: 1.8, reach: 2.3, sight: 10, art: 'skelettkrieger', tint: [0.9, 0.85, 1.05] },
+  glutschrat: { name: 'Glutschrat', le: 30, at: 14, pa: 6, tp: [2, 6, 3], rs: 2, ap: 45, money: [5, 50], h: 1.5, speed: 3.4, cd: 1.5, reach: 2.1, sight: 10, art: 'goblin', tint: [1.45, 0.65, 0.45], fire: 4 },
+  tiefenkoenig: { name: 'Der Tiefenkönig', le: 260, at: 17, pa: 11, tp: [4, 6, 6], rs: 8, ap: 1600, money: [400, 900], h: 3.8, boss: true, speed: 2.5, cd: 2.0, reach: 3.2, sight: 14, art: 'trollkoenig', tint: [0.75, 0.55, 1.15] }
+});
+const UNDER_GROUPS = [
+  [['steintroll'], ['grottenork', 'grottenork'], ['tiefenspinne', 'tiefenspinne'], ['knochenritter', 'grottenork']],
+  [['schattengeist', 'schattengeist'], ['knochenritter', 'knochenritter'], ['tiefenspinne', 'schattengeist']],
+  [['tiefenspinne', 'tiefenspinne', 'tiefenspinne'], ['grottenork', 'grottenork', 'grottenork'], ['steintroll', 'tiefenspinne']],
+  [['schattengeist'], ['vampir', 'fledermaus', 'fledermaus'], ['knochenritter', 'schattengeist']],
+  [['glutschrat', 'glutschrat'], ['steintroll'], ['glutschrat', 'glutschrat', 'glutschrat']]
+];
+function underDirector(dt) {
+  const w = WORLDS.unter; if (!w || !isHost()) return;
+  w.dirT = (w.dirT ?? 1) - dt; if (w.dirT > 0) return; w.dirT = 5;
+  const players = []; if (world && world.id === 'unter' && G.mode === 'game') players.push({ x: P.x, z: P.z });
+  for (const pid in REMOTES) if (REMOTES[pid].wid === 'unter') players.push(REMOTES[pid]);
+  const all = ACTORS.filter(a => a.type === 'mob' && a.wid === 'unter');
+  for (const a of all) if (!a.aggro && !a.boss && players.every(p => Math.hypot(p.x - a.x, p.z - a.z) > 95)) removeActor(a);
+  if (!players.length) return;
+  const uw = w.uw;
+  // der Tiefenkönig wartet in seiner Halle
+  if (!(G.flags.tiefen > G.time) && !all.some(a => a.kind === 'tiefenkoenig') && players.some(p => Math.hypot(p.x - cellX(uw.boss.x), p.z - cellZ(uw.boss.y)) < 70)) spawnMob(w, 'tiefenkoenig', cellX(uw.boss.x), cellZ(uw.boss.y), 'boss', 24);
+  for (const p of players) {
+    if (all.filter(a => !a.dead && !a.passive && Math.hypot(p.x - a.x, p.z - a.z) < 60).length >= 6) continue;
+    for (let tries = 0; tries < 70; tries++) {
+      const ang = Math.random() * Math.PI * 2, r = 24 + Math.random() * 36, cx = Math.round((p.x + Math.cos(ang) * r) / CELL), cy = Math.round((p.z + Math.sin(ang) * r) / CELL);
+      if (!w.walkable(cx, cy) || players.some(o => Math.hypot(o.x - cellX(cx), o.z - cellZ(cy)) < 22)) continue;
+      if ((OW.abyss || []).some(a => Math.abs(a.x - cx) < 6 && Math.abs(a.y - cy) < 6)) continue;
+      const lvl = uw.depthLvl(cx, cy);
+      spawnGroup(w, pick(UNDER_GROUPS[w.biomeAt(cx, cy)] || UNDER_GROUPS[0]), cx, cy, 'u' + (ACTOR_SEQ++), lvl);
+      break;
+    }
+  }
+}
+// Unterwelt-Karte
+function drawUnderMap(w) {
+  const ex = exploredSet();
+  let cnt = 0; for (let i = 0; i < ex.length; i += 7) cnt += ex[i];
+  const key = 'unter:' + OW.seed + ':' + cnt;
+  if (key !== MAPKEY || !MAPCANVAS) {
+    MAPKEY = key; MAPCANVAS = mkCanvas(w.w, w.h);
+    const gg = MAPCANVAS.getContext('2d'), img = gg.createImageData(w.w, w.h);
+    const BIO = [[128, 118, 108], [110, 122, 156], [92, 124, 112], [96, 104, 126], [146, 94, 72]];
+    const pal = { '#': [46, 42, 48], '~': [40, 64, 120], 'L': [240, 110, 30], 'U': [250, 250, 230], 'k': [120, 230, 255], 'P': [80, 170, 150], 'G': [250, 130, 50], 's': [96, 90, 86], 'C': [230, 180, 50] };
+    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+      const i = (y * w.w + x) * 4, ch = w.at(x, y);
+      const c = ex[y * w.w + x] ? (pal[ch] || BIO[w.biomeAt(x, y)]) : [22, 20, 26];
+      img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+    }
+    gg.putImageData(img, 0, 0);
+  }
+  const MX = 10, MY = 22, MW = PW - 144, MH = 170, ox = OFF.x, oy = OFF.y;
+  const zooms = [0.39, 0.8, 1.5, 3], zi = G.mapZoom ?? 2, sc = zooms[zi];
+  if (!G.mapCU || G.mapFollow) G.mapCU = { x: P.x / CELL, y: P.z / CELL };
+  const vw = MW / sc, vh = MH / sc;
+  const cxm = clamp(G.mapCU.x, vw / 2, Math.max(vw / 2, w.w - vw / 2)), cym = clamp(G.mapCU.y, vh / 2, Math.max(vh / 2, w.h - vh / 2));
+  const x0 = cxm - vw / 2, y0 = cym - vh / 2, toX = cx => MX + (cx - x0) * sc, toY = cy => MY + (cy - y0) * sc;
+  fillR(MX - 1, MY - 1, MW + 2, MH + 2, INK);
+  ctx.save(); ctx.beginPath(); ctx.rect(MX, MY, MW, MH); ctx.clip();
+  ctx.drawImage(MAPCANVAS, x0, y0, vw, vh, MX, MY, MW, MH);
+  for (const a of OW.abyss || []) { fillR(toX(a.x) - 3, toY(a.y) - 3, 7, 7, '#000'); fillR(toX(a.x) - 2, toY(a.y) - 2, 5, 5, '#f8f0c0'); if (sc >= 0.8) drawTextC(a.name, toX(a.x), toY(a.y) - 11, '#f0e0b0', '#000'); }
+  for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === w.id) fillR(toX(r.x / CELL) - 1, toY(r.z / CELL) - 1, 3, 3, inMyGroup(pid) ? '#10e010' : '#b0b0c0'); }
+  drawMapMarks(toX, toY);
+  drawArrow(toX(P.x / CELL), toY(P.z / CELL), 4);
+  ctx.restore();
+  hit(MX, MY, MW, MH, () => { const cx = x0 + (MOUSE.x - ox - MX) / sc, cy = y0 + (MOUSE.y - oy - MY) / sc; if (G.markMode) mapTap(cx, cy, sc); else { G.mapFollow = false; G.mapCU = { x: cx, y: cy }; } });
+  const lx = MX + MW + 6;
+  button(lx, 24, 24, 12, '+', () => { G.mapZoom = Math.min(3, zi + 1); });
+  button(lx + 26, 24, 24, 12, '−', () => { G.mapZoom = Math.max(0, zi - 1); });
+  button(lx + 52, 24, 66, 12, G.mapFollow ? 'folgt dir' : 'Zu mir', () => { G.mapFollow = true; });
+  button(lx, 38, 118, 12, G.markMode ? '◆ Marker: an' : '◆ Marker setzen', () => { G.markMode = !G.markMode; SFX.blip(); }, { active: !!G.markMode });
+  drawText('Die Unterwelt', lx, 54, INKR, null);
+  [['#f8f0c0', 'Ausgang'], ['#e6b432', 'Truhe'], ['#78e6ff', 'Kristall'], ['#50aa96', 'Riesenpilz'], ['#f06e1e', 'Lava'], ['#284078', 'See']].forEach(([c, t], i) => { const x = lx + (i % 2) * 64, y = 65 + Math.floor(i / 2) * 9; fillR(x, y, 7, 7, c); drawText(t, x + 10, y, INK, null); });
+  drawText(UBIO_NAMES[w.biomeAt(G.px, G.py)], lx, 96, INK, null);
+  drawText(`Gefahr: Stufe ${w.uw.depthLvl(G.px, G.py) + tierBonus()}`, lx, 105, '#a01010', null);
+  const exn = (() => { let n = 0; for (let i = 0; i < ex.length; i += 16) n += ex[i]; return Math.round(n * 1600 / ex.length); })();
+  drawText(`Erkundet: ${exn}%`, lx, 114, INKL, null);
+  drawMarkList(lx, 126, 122);
+}
+// Mit Stufe 15: Hinweis auf die Unterwelt, der nächste Schlund kommt auf die Karte
+function underHint() {
+  if (!OW || !OW.abyss || !OW.abyss.length || !G.pc) return;
+  const near = OW.abyss.slice().sort((a, b) => Math.hypot(a.x - G.px, a.y - G.py) - Math.hypot(b.x - G.px, b.y - G.py))[0];
+  const ex = overExplored(); for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const x = near.x + i, y = near.y + j; if (x >= 0 && y >= 0 && x < OW.W && y < OW.H) ex[y * OW.W + x] = 1; }
+  say(`Stufe ${UNDER_MIN_LVL}! Nachts träumt ihr von endlosen Höhlen unter dem Nordland, von Kristallen, die wie Sterne leuchten, und von etwas, das dort unten wartet.\n\nFünf Schlünde führen in die Unterwelt. Der nächste – ${near.name} – liegt ${compassWord(near.x - G.px, near.y - G.py)} und ist jetzt auf eurer Karte eingezeichnet.`, { title: 'Die Unterwelt ruft' });
+}
+
+// ============================================================
+//  Werkzeugstufen, Steinabbau, seltene Erze und Hölzer
+//  Stufe 1: Holzfälleraxt/Spitzhacke  ·  2: Stahl  ·  3: Mithril
+// ============================================================
+Object.assign(ITEMS, {
+  stahlaxt: { name: 'Stahlaxt', price: 480, desc: 'Fällt auch Eiben und Riesenpilze', tool: 'axt', tier: 2 },
+  stahlhacke: { name: 'Stahlhacke', price: 560, desc: 'Baut auch Gold, Mithril und Kristall ab', tool: 'hacke', tier: 2 },
+  mithrilaxt: { name: 'Mithrilaxt', price: 2600, desc: 'Fällt sogar Glutbäume', tool: 'axt', tier: 3 },
+  mithrilhacke: { name: 'Mithrilhacke', price: 2900, desc: 'Baut Endurium und Toschkril ab', tool: 'hacke', tier: 3 }
+});
+Object.assign(MATS, {
+  stein: { name: 'Stein', pl: 'Steine', ab: 'Stein', val: 1 },
+  kristall: { name: 'Kristall', pl: 'Kristalle', ab: 'Kristall', val: 34 },
+  pilzholz: { name: 'Pilzholz', pl: 'Pilzholz', ab: 'Pilzholz', val: 22, holz: true },
+  glutholz: { name: 'Glutholz', pl: 'Glutholz', ab: 'Glutholz', val: 48, holz: true },
+  enduriumerz: { name: 'Enduriumerz', pl: 'Enduriumerz', ab: 'Endurium', val: 170, erz: true },
+  toschkrilerz: { name: 'Toschkrilerz', pl: 'Toschkrilerz', ab: 'Toschkril', val: 280, erz: true }
+});
+Object.assign(NODE_TYPES, {
+  erz_kristall: { name: 'Kristalldruse', mat: 'kristall', n: [1, 3], respawn: 1200, h: 1.0, time: 3.0, ore: [140, 225, 255], verb: 'Abbauen', glow: true, tool: 2 },
+  erz_endurium: { name: 'Enduriumader', mat: 'enduriumerz', n: [1, 2], respawn: 1500, h: 1.0, time: 4.4, ore: [170, 110, 220], verb: 'Abbauen', glow: true, tool: 3 },
+  erz_toschkril: { name: 'Toschkrilader', mat: 'toschkrilerz', n: [1, 2], respawn: 1800, h: 1.0, time: 5.0, ore: [120, 70, 140], verb: 'Abbauen', glow: true, tool: 3 }
+});
+NODE_TYPES.erz_gold.tool = 2; NODE_TYPES.erz_mithril.tool = 2;
+Object.assign(GATHER_AP, { erz_kristall: 26, erz_endurium: 48, erz_toschkril: 64 });
+Object.assign(WOOD_AP, { pilzholz: 20, glutholz: 34 });
+// Schmiede: neue Metalle und Hölzer
+FORGE_METALS.push({ name: 'Toschkril', per: { toschkrilerz: 1 }, extra: { enduriumerz: 2 }, coal: 1, t: { metall: 8, ruest: 8 } });
+FORGE_JEWEL.push({ name: 'Kristall', need: { kristall: 2, golderz: 1 }, t: 7 });
+Object.assign(FORGE_WOODS, { pilzholz: { stem: 'Pilzholz', t: 6 }, glutholz: { stem: 'Glutholz', t: 8 } });
+WOOD_KEYS.push('pilzholz', 'glutholz');
+
+// ---------- Werkzeug ----------
+const TOOL_NAMES = { axt: ['', 'Axt', 'Stahlaxt', 'Mithrilaxt'], hacke: ['', 'Spitzhacke', 'Stahlhacke', 'Mithrilhacke'] };
+function toolTier(k) {
+  if (!G.pc) return 0;
+  let t = 0;
+  for (const i in ITEMS) if (ITEMS[i].tool === k && (G.items[i] || 0) > 0) t = Math.max(t, ITEMS[i].tier || 1);
+  if (k === 'axt' && !t) { const ax = it => it && AXE_BASES.includes(it.base); if (ax(G.pc.equip.waffe) || G.pc.inv.some(ax)) t = 1; }
+  return t;
+}
+function toolName(k, tier) { return TOOL_NAMES[k][tier] || TOOL_NAMES[k][1]; }
+function needTool(k, tier) {
+  SFX.bump();
+  if (tier <= 1) { noTool(k); return; }
+  flash(`Dafür braucht ihr mindestens eine ${toolName(k, tier)} – beim Schmied zu haben.`, 3);
+}
+function toolsLine() {
+  const a = toolTier('axt'), h = toolTier('hacke');
+  const L = [a ? (a === 1 && !G.items.holzfaelleraxt ? 'Axt (Waffe)' : toolName('axt', a) === 'Axt' ? 'Holzfälleraxt' : toolName('axt', a)) : null, h ? toolName('hacke', h) : null].filter(Boolean);
+  return L.length ? L.join(', ') : '';
+}
+// Werkzeuge kaufen: nur, was besser ist als das, was man hat
+function toolUpgradeOptions(back) {
+  const out = [];
+  for (const [k, list] of [['axt', ['holzfaelleraxt', 'stahlaxt', 'mithrilaxt']], ['hacke', ['spitzhacke', 'stahlhacke', 'mithrilhacke']]]) {
+    const have = toolTier(k) - (k === 'axt' && !G.items.holzfaelleraxt && toolTier(k) === 1 ? 1 : 0);
+    for (const i of list) {
+      const T = ITEMS[i], tier = T.tier || 1; if (tier <= have) continue;
+      const pr = rabattPrice(T.price);
+      out.push({ label: `${T.name} kaufen (${fmtMoney(pr)}) – ${T.desc.charAt(0).toLowerCase() + T.desc.slice(1)}`, fn: () => { if (pay(pr)) { addItem(i); SFX.coin(); flash(`${T.name} gekauft.`); } back(); } });
+    }
+  }
+  return out;
+}
+
+// ---------- Bäume (auch unten) ----------
+function treeTarget(x, y, wood, need, label) {
+  const ok = toolTier('axt') >= need;
+  return { kind: 'tree', x, y, wid: world.id, wood, need, verb: ok ? 'Holz fällen' : `Holz fällen (${toolName('axt', need)} nötig)`, label };
+}
+const fellKey = (wid, x, y) => (wid === 'unter' ? 'u:' : '') + x + ',' + y;
+
+// ---------- Steinabbau ----------
+function quarryTarget(x, y, label) {
+  const k = 'q:' + world.id + ':' + x + ',' + y;
+  if (G.felled && G.felled[k] > G.time) return { kind: 'wall' };
+  return { kind: 'quarry', x, y, wid: world.id, label, verb: toolTier('hacke') ? 'Stein brechen' : 'Stein brechen (Spitzhacke fehlt)' };
+}
+function startQuarry(t) {
+  if (G.gather) return;
+  if (!toolTier('hacke')) { noTool('hacke'); return; }
+  G.gather = { quarry: t, t: 0, dur: 2.6, x: P.x, z: P.z, label: 'Stein brechen…', ore: true }; SFX.blip();
+}
+function finishQuarry(t) {
+  G.felled = G.felled || {};
+  G.felled['q:' + t.wid + ':' + t.x + ',' + t.y] = G.time + gameMin(480);
+  addMat('stein', 2 + Math.floor(Math.random() * 3));
+  if (t.wid === 'unter') {
+    // Tropfsteine brechen ab (wachsen langsam nach), manchmal steckt ein Kristall darin
+    const until = G.time + gameMin(1200); G.felled[fellKey('unter', t.x, t.y)] = until;
+    if (NET.role === 'client') NET.request('fell', { x: t.x, y: t.y, until, wid: 'unter' }); else NET.broadcast({ t: 'fell', x: t.x, y: t.y, until, wid: 'unter' });
+    rebuildChunkAt(WORLDS.unter, t.x, t.y);
+    if (Math.random() < 0.18) { addMat('kristall', 1); toast('Ein Kristall!', COL.cyan, 2); }
+  }
+  SFX.select(); gatherAP(4);
+}
+
+// ============================================================
+//  Mehr Unikate (auch tiefe aus der Unterwelt) und astrale
+//  Gegenstände – weit stärker als jedes Unikat.
+// ============================================================
+RARITY.push('Astral'); RARITY_COL.push('#7ff8ff');
+Object.assign(UNIQUES, {
+  // Krieger
+  morgenroete: { cls: 'Krieger', name: 'Morgenröte', base: 'saebel', t: 5, mods: [['dmgp', 35], ['fire', 5], ['krit', 8]] },
+  eidbrecher: { cls: 'Krieger', name: 'Eidbrecher', base: 'zweihaender', t: 6, mods: [['dmgp', 45], ['at', 3], ['p_furcht', 20]] },
+  schildwall: { cls: 'Krieger', name: 'Schildwall der Thorwaler', base: 'rundschild', t: 4, mods: [['pa', 3], ['rs', 1], ['dornen', 20]] },
+  visier_des_jarls: { cls: 'Krieger', name: 'Visier des Jarls', base: 'visierhelm', t: 6, mods: [['rs', 2], ['attr:MU', 3], ['le', 25]] },
+  // Barbar
+  sturmaxt: { cls: 'Barbar', name: 'Sturmaxt', base: 'doppelaxt', t: 6, mods: [['dmgp', 50], ['p_blitz', 25], ['attr:KK', 2]] },
+  baerentatze: { cls: 'Barbar', name: 'Bärentatze', base: 'morgenstern', t: 5, mods: [['dmg', 4], ['steal', 6], ['le', 20]] },
+  wolfszahnkette: { cls: 'Barbar', name: 'Wolfszahnkette', base: 'halskette', t: 3, mods: [['attr:KK', 2], ['ias', 12], ['tier', 40]] },
+  frostfaust: { cls: 'Barbar', name: 'Frostfaust', base: 'kettenhandschuhe', t: 5, mods: [['p_frost', 25], ['attr:KK', 2], ['rs', 1]] },
+  // Jäger
+  schwarzfeder: { cls: 'Jäger', name: 'Schwarzfeder', base: 'kompositbogen', t: 5, mods: [['dmg', 4], ['krit', 12], ['p_furcht', 15]] },
+  armbrust_der_wacht: { cls: 'Jäger', name: 'Armbrust der Grenzwacht', base: 'armbrust', t: 5, mods: [['dmgp', 40], ['at', 2], ['p_doppel', 15]] },
+  luchsfell: { cls: 'Jäger', name: 'Luchsfell', base: 'fellumhang', t: 4, mods: [['ausweichen', 10], ['attr:GE', 2], ['stealth', 1]] },
+  pirschstiefel: { cls: 'Jäger', name: 'Pirschstiefel', base: 'lederstiefel', t: 4, mods: [['tempo', 12], ['stealth', 1], ['attr:FF', 2]] },
+  // Magier
+  glutfoliant: { cls: 'Magier', name: 'Foliant der Glut', base: 'foliant', t: 6, mods: [['fire', 7], ['ae', 15], ['sp_feuerball', 1]] },
+  runenstab_der_alten: { cls: 'Magier', name: 'Runenstab der Alten', base: 'runenstab', t: 6, mods: [['spell', 2], ['ae', 25], ['regenae', 3]] },
+  sternenseide: { cls: 'Magier', name: 'Gewand aus Sternenseide', base: 'robe', t: 7, mods: [['ae', 30], ['ausweichen', 8], ['sp_schutz', 1]] },
+  traumfaenger: { cls: 'Magier', name: 'Traumfänger', base: 'talisman', t: 4, mods: [['attr:IN', 3], ['ae', 15], ['mf', 20]] },
+  // ohne Klasse
+  goldgier: { name: 'Goldgier', base: 'ring', t: 4, mods: [['gold', 60], ['mf', 30]] },
+  seefahrerstiefel: { name: 'Stiefel des Seefahrers', base: 'reitstiefel', t: 3, mods: [['tempo', 10], ['le', 15], ['regen', 2]] },
+  // tief: nur ab Gegenstandsstufe 28 (Unterwelt, späte Weltstufen)
+  tiefenklinge: { name: 'Klinge der Tiefe', base: 'bastardschwert', t: 8, deep: true, mods: [['dmgp', 60], ['at', 4], ['steal', 6], ['untot', 50]] },
+  kristallpanzer: { name: 'Kristallpanzer', base: 'brustplatte', t: 8, deep: true, mods: [['rs', 4], ['le', 50], ['dornen', 30], ['regen', 4]] },
+  pilzkrone: { name: 'Krone des Pilzkönigs', base: 'spitzhut', t: 7, deep: true, mods: [['attr:KL', 4], ['ae', 30], ['regenae', 4], ['mf', 25]] },
+  glutherz: { name: 'Glutherz', base: 'amulett', t: 8, deep: true, mods: [['fire', 9], ['le', 30], ['attr:KK', 3]] },
+  schattenschritt: { name: 'Schattenschritt', base: 'kettenstiefel', t: 7, deep: true, mods: [['tempo', 18], ['ausweichen', 12], ['sp_unsicht', 1]] },
+  tiefenbogen: { name: 'Bogen der Tiefe', base: 'kriegsbogen', t: 8, deep: true, mods: [['dmg', 7], ['ias', 25], ['p_frost', 30]] }
+});
+// tiefe Unikate erst in passender Stufe
+// (die Auswahl der Unikate in rollItem filtert über isDeepOk)
+function isDeepOk(k, ilvl) { return !UNIQUES[k].deep || ilvl >= 28; }
+
+// ---------- Astrale Gegenstände ----------
+const ASTRALS = {
+  himmelsbrecher: { cls: 'Krieger', name: 'Himmelsbrecher', base: 'zweihaender', dmg: [3, 6, 14], mods: [['dmgp', 80], ['at', 5], ['krit', 15], ['p_blitz', 30], ['attr:MU', 5], ['sp_blitz', 1]] },
+  ragnarhammer: { cls: 'Barbar', name: 'Ragnars Hammer', base: 'kriegshammer', dmg: [3, 6, 15], mods: [['dmgp', 90], ['attr:KK', 6], ['steal', 10], ['p_furcht', 30], ['sp_beben', 1]] },
+  weltenesche: { cls: 'Jäger', name: 'Weltenesche', base: 'kriegsbogen', dmg: [2, 6, 14], mods: [['dmg', 8], ['ias', 30], ['krit', 15], ['attr:FF', 5], ['p_frost', 30], ['sp_mehrschuss', 1]] },
+  aetherstab: { cls: 'Magier', name: 'Ätherstab', base: 'runenstab', mods: [['spell', 3], ['ae', 60], ['regenae', 6], ['attr:KL', 5], ['fire', 10], ['sp_feuerball', 1]] },
+  sternenpanzer: { name: 'Sternenpanzer', base: 'plattenpanzer', mods: [['rs', 6], ['le', 80], ['dornen', 40], ['attr:KK', 3], ['regen', 6]] },
+  nordlichtmantel: { name: 'Nordlichtmantel', base: 'mantel', mods: [['ausweichen', 20], ['tempo', 20], ['mf', 60], ['ae', 30], ['sp_unsicht', 1]] },
+  ahnenkrone: { name: 'Krone der Ahnen', base: 'visierhelm', mods: [['attr:MU', 4], ['attr:KL', 4], ['attr:GE', 4], ['attr:KK', 4], ['le', 40], ['ae', 30]] },
+  ring_der_welten: { name: 'Ring der Welten', base: 'siegelring', mods: [['at', 4], ['pa', 4], ['krit', 12], ['steal', 6], ['gold', 50], ['mf', 40]] }
+};
+function makeAstral(key, ilvl = 40) {
+  const u = ASTRALS[key], it = newItem(u.base, ilvl, 8);
+  it.rarity = 4; it.astral = key; it.name = u.name; it.ilvl = Math.max(ilvl, 40);
+  const base = it.mods.filter(m => m.k === 'ae' || m.k === 'le' || m.k === 'tempo');
+  it.mods = base.concat(u.mods.map(([k, v]) => ({ k, v })));
+  const merged = {}; it.mods = it.mods.filter(m => { if (merged[m.k]) { merged[m.k].v += m.v; return false; } merged[m.k] = m; return true; });
+  if (u.dmg) it.dmg = u.dmg.slice();
+  if (it.rs !== undefined) it.rs += 2;
+  it.req = 1;
+  return it;
+}
+function rollAstral(fit) {
+  const keys = Object.keys(ASTRALS).filter(k => fitsWeapon(BASES[ASTRALS[k].base], fit));
+  return makeAstral(pick(keys.length ? keys : Object.keys(ASTRALS)));
+}
+// Bosse der Tiefe
+function bossExtraLoot(a, pos) {
+  if (a.kind !== 'tiefenkoenig') return;
+  G.flags.tiefen = G.time + gameMin(3 * 24 * 60);
+  for (let i = 0; i < 2; i++) { const [x, z] = pos(); spawnDrop(a.wid, x, z, rollItem((a.ml || 24) + 6, { rarity: 3 })); }
+  if (Math.random() < 0.25) { const [x, z] = pos(); spawnDrop(a.wid, x, z, rollAstral(G.st && G.st.wtype)); }
+  for (const k of ['kristall', 'enduriumerz', 'toschkrilerz']) addMat(k, 2 + Math.floor(Math.random() * 3));
+  if (a.wid === world.id) say('Der Tiefenkönig stürzt mit einem Grollen, das durch die ganze Unterwelt hallt. In seiner Halle glitzern Kristalle und Erz.', { title: 'Der Tiefenkönig ist besiegt' });
 }
 
 </script>
