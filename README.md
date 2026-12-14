@@ -16,7 +16,7 @@ Ein Rollenspiel im Stil von „Das Schwarze Auge: Die Schicksalsklinge“ (MS-DO
 - Erze abbauen (mit Spitzhacke, Kupfer bis Mithril), Bäume fällen (mit Axt), Kräuter und Nester sammeln – alles bringt Erfahrung; beim Schmied bzw. Krämer verkaufen
 - Truhen in Verliesen und in der Wildnis (bei Ruinen, Steinkreisen, im Wald und Moor) – manche verschlossen: Truhenschlüssel, Dietrich (FF-Probe) oder Aufbrechen (KK-Probe); Schlüssel und Dietriche beim Krämer, bei Wanderhändlern und als Beute
 - Eigene Markierungen auf der Karte (bis zu 6 Farben), im Kompass mit Entfernung; teure Kartenabschnitte beim Krämer und bei Wanderhändlern
-- Söldner schlendern in 2–3 m Abstand um euch herum
+- Söldner schlendern frei in 2,5–6 m Abstand um euch herum, bleiben auf ihrer Seite und weichen aus, wenn ihr ihnen näher als 2 m kommt (im Kampf mindestens gut 1 m)
 - Fliegende Gegner: Riesenadler, Harpyien und Greifen am Tag, Riesen- und Vampirfledermäuse nachts – hoch oben treffen nur Bogen und Zauber, beim Herabstoßen auch die Klinge
 - Reittiere beim Stallmeister am Tor der großen Städte (auch nachts dort): Pony, Elch, Reitpferd, Schlachtross – mit Taste H, der Schnellleiste (immer mit eigenem Platz) oder im Menü auf- und absitzen; Mitspieler sehen euer Tier
 - Flieger am Tag und in der Nacht: Riesenadler, Harpyien, Greife, Fledermäuse – sie kreisen hoch über den Baumkronen, folgen Wanderern, werfen Schatten und stoßen mit einem Schrei herab
