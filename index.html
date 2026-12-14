@@ -1860,6 +1860,8 @@ function buildOverworld(ow) {
   outer.build(scene);
   world.hemi = new THREE.HemisphereLight(0xd8e8ff, 0x705c40, 1.6); scene.add(world.hemi);
   world.sun = new THREE.DirectionalLight(0xfff0d0, 1.9); world.sun.position.set(40, 60, 25); scene.add(world.sun); scene.add(world.sun.target);
+  // Fackel in der Hand: immer vorhanden (Stärke 0, wenn aus) – so muss beim Anzünden nichts neu übersetzt werden
+  world.handTorch = new THREE.PointLight(0xffa860, 0, 24, 1.3); scene.add(world.handTorch);
   world.sky = makeSky(); scene.add(world.sky);
   scene.background = new THREE.Color(0x2858b0);
   scene.fog = new THREE.Fog(0xb0cce8, 14, 70);
@@ -3540,6 +3542,7 @@ function setupWorld(rec) {
 // Held betritt eine Welt (eigene oder neue); pos = gespeicherter Ort dieses Helden in dieser Welt
 function enterHeroWorld(rec) {
   setupWorld(rec);
+  if (!G.pc.fackelGabe) { G.pc.fackelGabe = 1; G.items.fackel = (G.items.fackel || 0) + 2; }   // ältere Helden: zwei Fackeln im Rucksack
   heroEnterWorldKey(String(rec.seed));
   recalc();
   const pos = rec.pos && rec.pos[G.heroId];
@@ -4074,7 +4077,7 @@ function shopMenu(b) {
   ask(`»Tränke, Kräuter, Proviant – und Schmuck!« Ihr habt ${fmtMoney(G.money)}.`, goods.map(k => ({
     label: `${ITEMS[k].name} (${fmtMoney(rabattPrice(ITEMS[k].price))}) – habt ${G.items[k] || 0}`,
     fn: () => { if (pay(rabattPrice(ITEMS[k].price))) { addItem(k); flash(`${ITEMS[k].name} gekauft.`); } shopMenu(b); } }))
-    .concat([{ label: 'Werkzeug, Truhenschlüssel, Dietriche…', fn: () => gearMenu(b.name, () => shopMenu(b)) },
+    .concat([{ label: 'Werkzeug, Schlüssel, Dietriche, Fackeln…', fn: () => gearMenu(b.name, () => shopMenu(b)) },
       { label: 'Karten der Umgebung…', fn: () => { const t = OW.towns[b.town]; mapShopMenu(b.name, t ? { x: t.cx, y: t.cy } : null, () => shopMenu(b)); } }])
     .concat([{ label: `Lieferaufträge${liefData().active.some(j => j.to === b.town) ? ' – ✓ Ladung für hier!' : ''}`, fn: () => liefMenu(b, () => shopMenu(b)) }])
     .concat([{ label: 'Schmuck und Umhänge ansehen', fn: () => { G.interior = null; openTrade(b.name, getStock(b, 'kraemer'), 'Schmuck, Umhänge'); } },
@@ -4145,7 +4148,11 @@ function openStall(x, y) {
   else if (v === 1) ask('»Kräuter! Heilsame Kräuter!«', [
     { label: `Heiltrank (${fmtMoney(100)}) – habt ${G.items.heiltrank || 0}`, fn: () => { if (pay(100)) addItem('heiltrank'); openStall(x, y); } },
     { label: 'Weitergehen', fn: () => { } }], { title: 'Kräuterstand' });
-  else say('»Äpfel! Rote Äpfel aus dem Süden!« Ihr kauft einen. Sauer. Sehr sauer.', { title: 'Obststand' });
+  else ask('»Fackeln! Pech und Werg, brennen eine Viertelstunde! Und Äpfel, rote Äpfel aus dem Süden!«', [
+    { label: `Fackel (${fmtMoney(ITEMS.fackel.price)}) – habt ${G.items.fackel || 0}`, fn: () => { if (pay(ITEMS.fackel.price)) addItem('fackel'); openStall(x, y); } },
+    { label: `3 Fackeln (${fmtMoney(ITEMS.fackel.price * 3 - 10)})`, fn: () => { if (pay(ITEMS.fackel.price * 3 - 10)) addItem('fackel', 3); openStall(x, y); } },
+    { label: 'Einen Apfel kaufen', fn: () => say('Ihr kauft einen. Sauer. Sehr sauer.', { title: 'Obststand' }) },
+    { label: 'Weitergehen', fn: () => { } }], { title: 'Fackel- und Obststand' });
 }
 
 // ---------- Söldner anheuern ----------
@@ -4249,9 +4256,9 @@ const worldList = () => loadList(WORLD_KEY).sort((a, b) => (b.played || 0) - (a.
 function newId() { return Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
 function createHero(data) {
   G.pc = makePC(data); G.mercs = [];
-  G.money = 600; G.items = { heiltrank: 3, zaubertrank: 1, proviant: 3, dietrich: 2 };
+  G.money = 600; G.items = { heiltrank: 3, zaubertrank: 1, proviant: 3, dietrich: 2, fackel: 2 };
   G.blessing = 0; G.steps = 0; G.kills = 0; G.playTime = 0; G.dist = 0;
-  G.pc.quests = {}; G.pc.mats = {}; G.pc.qw = {}; G.pc.gems = {}; G.pc.maxTier = 1;
+  G.pc.quests = {}; G.pc.mats = {}; G.pc.qw = {}; G.pc.gems = {}; G.pc.maxTier = 1; G.pc.fackelGabe = 1; G.pc.torchLeft = 0;
   G.heroId = newId();
   recalc();
   saveHero();
@@ -4699,7 +4706,7 @@ function updateMob(a, w, dt) {
   if (a.passive && !(a.bite && a.aggro)) return updateCritter(a, w, dt);
   if (!a.aggro) {
     a.look -= dt;
-    if (a.look <= 0) { a.look = 0.3; const t = pickTarget(a, w, a.sight * (w.kind === 'over' && (w.light ?? 1) < 0.3 && !a.night ? 0.6 : 1)); if (t) aggroGroup(a); }
+    if (a.look <= 0) { a.look = 0.3; const t = pickTarget(a, w, a.sight * (w.kind === 'over' && (w.light ?? 1) < 0.3 && !a.night && !torchLit() ? 0.6 : 1)); if (t) aggroGroup(a); }
     // Fehde: gegen andere Monster, Tiere oder Bürger kämpfen
     if (feud && !a.aggro) { fightActor(a, w, dt); return false; }
     return false;
@@ -5024,7 +5031,7 @@ function dropLoot(a) {
   if (Math.random() < (a.boss ? 1 : 0.12)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { potion: Math.random() < 0.7 ? 'heiltrank' : 'zaubertrank' }); }
   // Zauberrollen: selten, bei Bossen öfter; höhere Zauber nur in höheren Welten
   if (Math.random() < (a.boss ? 0.35 : 0.025)) { const [x, z] = pos(); spawnDrop(a.wid, x, z, scrollItem()); }
-  keyDrop(a, pos);
+  keyDrop(a, pos); torchDrop(a, pos);
   bossExtraLoot(a, pos);
 }
 function scrollItem() { const k = scrollFor((G.flags && G.flags.tier) || 1); return { scroll: k, name: `Zauberrolle: ${SPELLS[k].name}`, rarity: SPELLS[k].tier >= 2 ? 2 : 1 }; }
@@ -5277,6 +5284,7 @@ function hotbarList() {
   fix.push({ item: 'heiltrank', label: 'Heiltrank' });
   fix.push({ item: 'zaubertrank', label: 'Zaubertr.' });
   if (G.pc.mount) fix.push({ mount: true, label: 'Reittier' });
+  if ((G.items.fackel || 0) > 0 || G.pc.torchLeft > 0) fix.push({ torch: true, label: 'Fackel' });
   // Tränke und Reittier haben immer einen Platz, Zauber füllen den Rest, Essbares kommt dazu, wenn Platz ist
   const out = L.slice(0, 9 - fix.length).concat(fix);
   for (const k of ['einbeere', 'pilz']) if (G.pc.mats[k] > 0 && out.length < 9) out.push({ food: k, label: MATS[k].name });
@@ -5286,6 +5294,7 @@ function hotbarState(s) {
   if (s.item) return { ok: hasItem(s.item), info: 'x' + (G.items[s.item] || 0) };
   if (s.food) return { ok: (G.pc.mats[s.food] || 0) > 0, info: 'x' + (G.pc.mats[s.food] || 0) };
   if (s.mount) return { ok: !!world && world.kind === 'over' && !G.interior, info: G.riding ? 'ab' : 'auf' };
+  if (s.torch) return { ok: torchLit() || (G.items.fackel || 0) > 0 || G.pc.torchLeft > 0, info: torchLit() ? Math.ceil(G.pc.torchLeft / 60) + 'm' : 'x' + (G.items.fackel || 0) };
   if (s.ispell) { const r = Math.max(0, ((G.icd || {})[s.ispell] || 0) - TIME); return { ok: !G.pc.down && r <= 0, info: r > 0 ? String(Math.ceil(r)) : '', cd: r, cdMax: ISPELLS[s.ispell].cd }; }
   const sp = SPELLS[s.spell], scd = Math.max(0, ((G.scd || {})[s.spell] || 0) - TIME);
   return { ok: !G.pc.down && G.pc.ae >= sp.ae && G.pc.cd <= 0 && scd <= 0, info: scd > 0 ? String(Math.ceil(scd)) : String(sp.ae), cd: scd > 0 ? scd : G.pc.cd, cdMax: scd > 0 ? sp.cd : undefined };
@@ -5295,6 +5304,7 @@ function useHotbar(i) {
   const s = hotbarList()[i]; if (!s) return;
   if (s.food) { eatFood(s.food); return; }
   if (s.mount) { toggleMount(); return; }
+  if (s.torch) { toggleTorch(); return; }
   if (s.item) {
     let h;
     if (s.item === 'heiltrank') h = partyList().slice().sort((a, b) => (a.down ? -1 : a.le / (a === G.pc ? G.st.leMax : a.leMax)) - (b.down ? -1 : b.le / (b === G.pc ? G.st.leMax : b.leMax)))[0];
@@ -5368,6 +5378,7 @@ function updateMercs(dt) {
       const hostile = o.type === 'mob' ? (isPassive(o) ? !!o.aggro || (o.flee > 0 && o.hitBy) : (o.aggro || Math.hypot(o.x - a.x, o.z - a.z) < 6)) : o.type === 'npc' ? hostileMe(o) : false;
       if (!hostile) continue;
       if (!m.ranged && (o.alt || 0) > 2) continue;   // hoch fliegende Gegner nur mit Bogen oder Zauber
+      if (o.type === 'mob' && MONSTERS[o.kind] && MONSTERS[o.kind].flyer && !o.aggro) continue;   // friedlich kreisende Flieger in Ruhe lassen
       const d = Math.hypot(o.x - a.x, o.z - a.z), dp = Math.hypot(o.x - P.x, o.z - P.z);
       if (d < fd && dp < 16 && los(world, a.x, a.z, o.x, o.z)) { fd = d; foe = o; }
     }
@@ -5419,7 +5430,7 @@ function updateMercs(dt) {
       }
     }
     a.sp.position.set(a.x, 0, a.z);
-    a.sp.material.color.setScalar(world.spriteTint || 1);
+    a.sp.material.color.setScalar(litTint(a.x, a.z));
     if (m.hurt > 0) a.sp.material.color.setRGB(1, 0.4, 0.4);
     updateFigure(a, a.set, a.heading ?? 0, a.walking, a.phase || 0);
   });
@@ -5557,11 +5568,12 @@ function spawnAmbushNear(w, x, z, dmin, dmax, aggro) {
 
 // ---------- Darstellung aller Akteure ----------
 function renderActors(dt) {
-  const tint = world.spriteTint || 1;
+  const tint0 = world.spriteTint || 1, lit = torchLit();
   updateAmbient(dt);
   for (const a of ACTORS) {
     if (a.wid !== world.id || a.type === 'merc') continue;
     const sp = a.sp; if (!sp) continue;
+    const tint = lit ? tint0 + (1 - tint0) * torchLight(a.x, a.z) * 0.9 : tint0;   // Fackelschein hellt Figuren in der Nähe auf
     if (a.proxy) { a.x = lerp(a.x, a.nx, Math.min(1, dt * 10)); a.z = lerp(a.z, a.nz, Math.min(1, dt * 10)); }
     if (a.dead && a.alt > 0) { a.alt = Math.max(0, a.alt - dt * 6); sp.position.y = a.alt; }
     if (a.ko) { sp.material.opacity = 1; sp.material.rotation = Math.PI / 2; sp.scale.set(0.95, 1.9, 1); sp.position.set(a.x, 0.42, a.z); sp.material.color.setScalar(0.62 * (world.spriteTint || 1)); continue; }
@@ -5618,7 +5630,7 @@ function updateCombat(dt) {
   setFight(fighting);
   updateDowned(dt);
   updateMercs(dt); updateMinions(dt); updateZones(dt);
-  checkMarks(); cheatTick(); storyTick(); landTick(dt);
+  checkMarks(); cheatTick(); storyTick(); landTick(dt); torchTick(dt);
   updateShots(dt); updateFx(dt);
   renderActors(dt);
   // Gold automatisch aufsammeln
@@ -5764,7 +5776,7 @@ function loadPeerJS() {
 function wtypeOf() { const w = G.pc.equip.waffe; return w ? BASES[w.base].w : 'faust'; }
 function helloData() { return { name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), level: G.pc.level, heroId: G.heroId }; }
 function myState() {
-  const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0, mt: G.riding ? G.pc.mount : 0,
+  const s = { wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, name: G.pc.name, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0, mt: G.riding ? G.pc.mount : 0, tc: torchLit() ? 1 : 0,
     mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })).concat(minionStates()) };
   if (NET.lookDirty) { s.look = G.pc.look; s.wtype = wtypeOf(); NET.lookDirty = false; }
   return s;
@@ -5787,7 +5799,7 @@ function hostOnMessage(pid, msg) {
     const s = msg.s;
     if (s.wid !== r.wid) { dropRemoteSprites(r); if (!WORLDS[s.wid]) { const w = getWorld(s.wid); if (w.kind === 'dungeon') applyDungeonState(w); } const w = WORLDS[s.wid]; if (w.kind === 'dungeon') spawnDungeonMonsters(w); }
     if (s.look) { r.look = s.look; r.wtype = s.wtype; r.set = null; r.sp && (r.sp.material.map = null); dropRemoteSprites(r); }
-    Object.assign(r, { wid: s.wid, nx: s.x, nz: s.z, yaw: s.yaw, le: s.le, leMax: s.leMax, down: s.down, level: s.level, name: s.name, jy: s.jy || 0, bl: s.bl || 0, iv: s.iv || 0, stl: s.stl || 0, mt: s.mt || 0 });
+    Object.assign(r, { wid: s.wid, nx: s.x, nz: s.z, yaw: s.yaw, le: s.le, leMax: s.leMax, down: s.down, level: s.level, name: s.name, jy: s.jy || 0, bl: s.bl || 0, iv: s.iv || 0, stl: s.stl || 0, mt: s.mt || 0, tc: s.tc || 0 });
     if (r.x === undefined || s.wid !== r.wid) { r.x = s.x; r.z = s.z; }
     syncRemoteMercs(r, s.mercs || []);
   } else if (msg.t === 'req') hostRequest(pid, msg.type, msg.data || {});
@@ -5859,9 +5871,9 @@ function snapshotFor(pid) {
     if (a.type === 'npc' && !a.sp.visible) continue;
     acts.push({ i: a.id, y: a.type === 'mob' ? 'm' : 'n', k: a.type === 'mob' ? a.kind : a.typeKey, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +(a.heading || 0).toFixed(2), f, l: a.le, m: a.leMax, n: a.name, t: a.title || '', p: a.pa, r: a.rs || 0, u: (a.undead ? 1 : 0) | (a.boss ? 2 : 0), g: a.guard ? 1 : 0, a: a.alt ? +a.alt.toFixed(2) : 0, q: a.qg || 0 });
   }
-  const players = [{ pid: 'L', hid: G.heroId, name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0, mt: G.riding ? G.pc.mount : 0,
+  const players = [{ pid: 'L', hid: G.heroId, name: G.pc.name, look: G.pc.look, wtype: wtypeOf(), wid: world.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), le: G.pc.le, leMax: G.st.leMax, down: G.pc.down, level: G.pc.level, jy: +(P.jy || 0).toFixed(2), bl: G.block ? 1 : 0, iv: ibuf('unsicht') > 0 ? 1 : 0, stl: G.st && G.st.stealth ? 1 : 0, mt: G.riding ? G.pc.mount : 0, tc: torchLit() ? 1 : 0,
     mercs: G.mercs.filter(m => m.actor).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, x: +m.actor.x.toFixed(2), z: +m.actor.z.toFixed(2), h: +(m.actor.heading || 0).toFixed(2), w: m.actor.walking ? 1 : 0, down: m.down, le: m.le, leMax: m.leMax, s: m.swing > 0.4 ? 1 : 0 })).concat(minionStates()) }];
-  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, hid: o.heroId, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, iv: o.iv || 0, stl: o.stl || 0, mt: o.mt || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, sk: m.sk, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
+  for (const op in REMOTES) if (op !== pid) { const o = REMOTES[op]; players.push({ pid: op, hid: o.heroId, name: o.name, look: o.look, wtype: o.wtype, wid: o.wid, x: o.x, z: o.z, yaw: o.yaw, le: o.le, leMax: o.leMax, down: o.down, level: o.level, jy: o.jy || 0, bl: o.bl || 0, iv: o.iv || 0, stl: o.stl || 0, mt: o.mt || 0, tc: o.tc || 0, mercs: (o.mercs || []).map(m => ({ id: m.id, name: m.name, cls: m.cls, look: m.look, sk: m.sk, x: m.x, z: m.z, h: m.h, w: m.w, down: m.down, le: m.le, leMax: m.leMax, s: m.s })) }); }
   return { t: 'snap', time: G.time, players, actors: acts, quest: G.flags.quest, ff: G.flags.ff !== false };
 }
 
@@ -5896,7 +5908,7 @@ function clientOnMessage(msg) {
         let r = REMOTES[p.pid];
         if (!r) r = REMOTES[p.pid] = Object.assign({ x: p.x, z: p.z, mercs: [] }, p);
         if (p.wid !== r.wid || JSON.stringify(p.look) !== JSON.stringify(r.look) || p.wtype !== r.wtype) dropRemoteSprites(r);
-        Object.assign(r, { heroId: p.hid, name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0, iv: p.iv || 0, stl: p.stl || 0, mt: p.mt || 0 });
+        Object.assign(r, { heroId: p.hid, name: p.name, look: p.look, wtype: p.wtype, wid: p.wid, nx: p.x, nz: p.z, yaw: p.yaw, le: p.le, leMax: p.leMax, down: p.down, level: p.level, jy: p.jy || 0, bl: p.bl || 0, iv: p.iv || 0, stl: p.stl || 0, mt: p.mt || 0, tc: p.tc || 0 });
         syncRemoteMercs(r, p.mercs || []);
       }
       for (const pid in REMOTES) if (!seen.has(pid)) { dropRemoteSprites(REMOTES[pid]); delete REMOTES[pid]; }
@@ -5967,6 +5979,7 @@ function syncRemoteMercs(r, list) {
 function dropRemoteSprites(r) {
   if (r.sp && r.sp.parent) r.sp.parent.remove(r.sp); r.sp = null;
   if (r.horse && r.horse.parent) r.horse.parent.remove(r.horse); r.horse = null;
+  if (r.torchSp && r.torchSp.parent) r.torchSp.parent.remove(r.torchSp); r.torchSp = null;
   for (const m of r.mercs || []) { if (m.sp && m.sp.parent) m.sp.parent.remove(m.sp); m.sp = null; }
 }
 function renderRemotes(dt) {
@@ -5989,6 +6002,7 @@ function renderRemotes(dt) {
       r.prevLe = r.le;
       const fy = Math.atan2(-Math.sin(r.yaw), -Math.cos(r.yaw)), lunge = r.swingT > 0 ? Math.sin((r.swingT / 0.3) * Math.PI) * 0.45 : 0;
       r.sp.position.set(r.x + Math.sin(fy) * lunge, (r.jy || 0) + renderRemoteMount(r), r.z + Math.cos(fy) * lunge);
+      renderRemoteTorch(r);
       if (r.down) { r.sp.scale.set(1.5, 0.6, 1); r.sp.material.color.setRGB(0.5, 0.5, 0.5); }
       else {
         r.sp.scale.set(0.95 * (r.crouchT > 0 ? 1.08 : 1), 1.9 * (r.crouchT > 0 ? 0.78 : 1), 1);
@@ -7051,7 +7065,7 @@ function drawMoney(x, y, h, max = 3) {
   }
   return x;
 }
-function slotIcon(e) { if (e.mount) return iconCanvas('reittier'); if (e.food) { foodIcons(); return ICON_CACHE[e.food]; } return e.spell ? BAR_ICONS[e.spell] : e.ispell ? BAR_ICONS['i_' + e.ispell] : iconCanvas(e.item); }
+function slotIcon(e) { if (e.mount) return iconCanvas('reittier'); if (e.torch) return iconCanvas('fackel'); if (e.food) { foodIcons(); return ICON_CACHE[e.food]; } return e.spell ? BAR_ICONS[e.spell] : e.ispell ? BAR_ICONS['i_' + e.ispell] : iconCanvas(e.item); }
 const BAR_BTNS = [
   { label: 'Inventar', icon: 'bag', key: 'I', fn: () => openScreen('inv') },
   { label: 'Held', icon: 'hero', key: 'C', fn: () => openScreen('sheet'), hi: () => G.pc.attrPts > 0 },
@@ -7232,7 +7246,7 @@ function drawWeapons() {
     if (G.block) { rot = 1.2; px = cx + 26 * k; py = by + 6 * k; }
     ctx.save(); ctx.translate(Math.round(px), Math.round(py)); ctx.rotate(-rot); ctx.scale(1.35 * k, 1.35 * k); ctx.drawImage(art, -12, -66); ctx.restore();
   }
-  if (G.pc.equip.schild && !G.st.ranged) {
+  if (G.pc.equip.schild && !G.st.ranged && !(torchLit() && !G.block)) {
     const px = cx - (G.block ? 42 : 82) * k + bobX, py = by - (G.block ? 52 : 26) * k + bobY;
     ctx.drawImage(SHIELD_ART, Math.round(px), Math.round(py), Math.round(45 * k), Math.round(51 * k));
   }
@@ -7309,7 +7323,7 @@ function drawHUD() {
   if (ibuf('unsicht') > 0) { ctx.fillStyle = 'rgba(60,80,160,0.18)'; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); }
 
   if (G.breathFlash > 0) { ctx.fillStyle = `rgba(120,60,200,${G.breathFlash * 0.45})`; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); }
-  drawWeapons();
+  drawWeapons(); drawTorchHand();
   const play = canControl();
   // Beute-Beschriftung (wie in Diablo)
   const labels = [];
@@ -7451,6 +7465,7 @@ function openMenu() {
     NET.role === 'solo' ? { label: `Briefkasten${nm ? ` (${nm} neu)` : ''}`, fn: () => openMailbox() } : { label: `Spieler, Gruppe, Handel, Briefe (P)${nm ? ` – ${nm} neu` : ''}`, fn: () => openPlayers() },
     { label: 'Rasten (Proviant)', fn: () => restMenu() },
     G.pc && G.pc.mount ? { label: G.riding ? 'Absitzen (H)' : `Aufsitzen: ${myMount().name} (H)`, fn: () => toggleMount() } : null,
+    G.pc && ((G.items.fackel || 0) > 0 || G.pc.torchLeft > 0) ? { label: torchLit() ? 'Fackel löschen (T)' : `Fackel anzünden (T) – ${G.items.fackel || 0} übrig`, fn: () => toggleTorch() } : null,
     { label: 'Spiel speichern', fn: () => { saveGame(); } },
     { label: 'Welt oder Held wechseln', fn: () => { saveGame(true); if (NET.role !== 'solo') NET.leave(); openWorlds(); playMusic('town'); } },
     { label: 'Einstellungen (Uhrzeit, Maus, Ton, Cheat-Modus …)', fn: () => settingsMenu() },
@@ -8225,7 +8240,7 @@ function update(dt) {
   for (const fn of world.anim) fn(TIME);
   if (world.water) world.water.material.map = TEX.water[Math.floor(TIME * 1.5) % 2];
   if (world.kind === 'over') updateSmoke(world, dt, TIME);
-  if (world.torch) world.torch.intensity = 15 + Math.sin(TIME * 13) * 1.0 + Math.sin(TIME * 7.3) * 0.8;
+  if (world.torch) torchBoost(15 + Math.sin(TIME * 13) * 1.0 + Math.sin(TIME * 7.3) * 0.8);
   if (world.vendors) for (const v of world.vendors) v.visible = (world.light ?? 1) >= 0.3;
   renderRemotes(dt);
 }
@@ -8300,6 +8315,7 @@ function keyDown(code, repeat = false) {
   if (repeat) return;
   if (code === 'KeyE' || code === 'KeyF' || code === 'Enter') { interact(lookTarget() || nearbyTarget()); return; }
   if (code === 'KeyH') { toggleMount(); return; }
+  if (code === 'KeyT') { toggleTorch(); return; }
   if (code === 'KeyL' || code === 'KeyJ') { openScreen('quests'); return; }
   if (code === 'KeyP') { openPlayers(); return; }
   if (code === 'Space') { jump(); return; }
@@ -8449,7 +8465,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -9191,7 +9207,7 @@ function merchantMenu(n) {
       readScroll(k);
     } });
   }
-  opts.push({ label: 'Werkzeug, Truhenschlüssel, Dietriche…', fn: () => gearMenu(`${n.name}, Wanderhändler`, () => merchantMenu(n), 1.2) });
+  opts.push({ label: 'Werkzeug, Schlüssel, Dietriche, Fackeln…', fn: () => gearMenu(`${n.name}, Wanderhändler`, () => merchantMenu(n), 1.2) });
   opts.push({ label: 'Karten (Gegend hier)…', fn: () => mapShopMenu(`${n.name}, Wanderhändler`, { x: Math.round(n.x / CELL), y: Math.round(n.z / CELL) }, () => merchantMenu(n), 1.25) });
   opts.push({ label: `Ein Gerücht kaufen (${fmtMoney(rumorPrice())})`, fn: () => buyRumor(n) });
   opts.push({ label: `Rohstoffe verkaufen (${fmtMoney(mats)})`, fn: () => {
@@ -10469,6 +10485,7 @@ function unlockChest(c, msg) {
 function chestExtra(w, ch, X, Z) {
   if (Math.random() < (ch.lock ? 0.18 : 0.3)) spawnDrop(w.id, X - 0.4, Z - 0.5, { key: 'truhenschluessel' });
   if (Math.random() < 0.22) spawnDrop(w.id, X + 0.45, Z + 0.5, { key: 'dietrich' });
+  if (Math.random() < 0.3) spawnDrop(w.id, X, Z - 0.7, { key: 'fackel' });
 }
 // Monster tragen manchmal Schlüssel oder Dietriche
 const KEY_CARRIERS = new Set(['bandit', 'goblin', 'ork', 'skelett', 'kultist', 'schmuggler', 'dieb', 'raeuber']);
@@ -10478,7 +10495,8 @@ function keyDrop(a, pos) {
 }
 function keysLine() {
   const k = G.items.truhenschluessel || 0, d = G.items.dietrich || 0;
-  return k || d ? `Schlüssel: ${[k ? `${k} Truhenschlüssel` : '', d ? `${d} Dietrich${d > 1 ? 'e' : ''}` : ''].filter(Boolean).join(', ')}` : '';
+  const kl = k || d ? `Schlüssel: ${[k ? `${k} Truhenschlüssel` : '', d ? `${d} Dietrich${d > 1 ? 'e' : ''}` : ''].filter(Boolean).join(', ')}` : '', tl = torchLine();
+  return [kl, tl].filter(Boolean).join('  ');
 }
 // Kaufen beim Krämer und Wanderhändler
 function keyShopOptions(back, mul = 1) {
@@ -10490,7 +10508,7 @@ function keyShopOptions(back, mul = 1) {
 function gearMenu(title, back, mul = 1) {
   const again = () => gearMenu(title, back, mul);
   const opts = toolOptions(again).concat(keyShopOptions(again, mul)).concat([{ label: 'Zurück', fn: back }]);
-  ask(`Werkzeug und Schlüssel. Ihr habt ${fmtMoney(G.money)}.`, opts, { title, cancel: opts.length - 1 });
+  ask(`Werkzeug, Schlüssel und Fackeln. Ihr habt ${fmtMoney(G.money)}.`, opts, { title, cancel: opts.length - 1 });
 }
 
 // ============================================================
@@ -10784,15 +10802,12 @@ function updateFlyer(a, w, dt) {
   if (a.sleep > 0) { a.sleep -= dt; a.alt = Math.max(0.15, a.alt - dt * 5); a.walking = false; return !!a.aggro; }
   const top = w.kind === 'unter' && w.ceilAt ? w.ceilAt(a.x, a.z) - 1.6 : 99;
   if (!a.aggro) {
-    // hoch über den Baumkronen kreisen und dabei Wanderern folgen – so sieht man sie schon von weitem
-    a.circ = (a.circ ?? Math.random() * 6.28) + dt * 0.45;
-    a.hunt = (a.hunt ?? 0) - dt;
-    if (a.hunt <= 0) { a.hunt = 1; const t = pickTarget(a, w, 75, null, true); a.prey = t ? { x: t.x, z: t.z } : null; }
-    if (a.prey) { const hx = a.prey.x - a.homeX, hz = a.prey.z - a.homeZ, hd = Math.hypot(hx, hz); if (hd > 6) { const st = Math.min(hd - 6, 2.2 * dt); a.homeX += hx / hd * st; a.homeZ += hz / hd * st; } }
-    flyTo(a, a.homeX + Math.cos(a.circ) * 9, a.homeZ + Math.sin(a.circ) * 9, a.speed * 0.5, dt);
+    // friedlich hoch über den Baumkronen kreisen; angegriffen wird nur, wer sie angreift oder direkt unter ihnen steht
+    a.circ = (a.circ ?? Math.random() * 6.28) + dt * 0.4;
+    flyTo(a, a.homeX + Math.cos(a.circ) * 9, a.homeZ + Math.sin(a.circ) * 9, a.speed * 0.45, dt);
     a.alt += (Math.min(top, 10 + (a.id % 3)) - a.alt) * Math.min(1, dt);
     a.look -= dt;
-    if (a.look <= 0) { a.look = 0.35; const t = pickTarget(a, w, a.sight * 1.7 * ((w.light ?? 1) < 0.3 && !a.night ? 0.6 : 1), null, true); if (t) { aggroGroup(a); a.fph = 'kreis'; a.fT = 1.2 + Math.random(); flyerAlarm(a, t); } }
+    if (a.look <= 0) { a.look = 0.3; const t = flyerUnder(a, w); if (t) { aggroGroup(a); a.fph = 'kreis'; a.fT = 1 + Math.random(); flyerAlarm(a, t); } }
     return false;
   }
   const t = pickTarget(a, w, 40, null, true);
@@ -10847,14 +10862,17 @@ function flyerRender(a, dt) {
   return (a.alt || 0) + (a.dead ? 0 : Math.sin(TIME * 2 + a.id) * 0.08);
 }
 
-// Wenn ein Flieger angreift: Schrei und Hinweis, damit man nach oben schaut
+// Wer steht direkt unter einem Flieger? (Spieler, keine Söldner oder Bürger)
+function flyerUnder(a, w) {
+  const R = 4.5;
+  if (a.wid === world.id && G.mode === 'game' && !G.pc.down && !G.interior && Math.hypot(P.x - a.x, P.z - a.z) < R) return { kind: 'pc', id: 'L', x: P.x, z: P.z };
+  if (NET.role === 'host') for (const pid in REMOTES) { const r = REMOTES[pid]; if (r && r.wid === a.wid && !r.down && Math.hypot(r.x - a.x, r.z - a.z) < R) return { kind: 'pc', id: pid, x: r.x, z: r.z }; }
+  return null;
+}
+// nur ein kurzer Schrei, wenn man unter ihnen hindurchläuft
 function flyerAlarm(a, t) {
-  if (!t || t.kind !== 'pc' || a.wid !== world.id) return;
-  if ((G.flyAlarmT || 0) > TIME) return;
-  G.flyAlarmT = TIME + 20;
-  const M = MONSTERS[a.kind], n = ACTORS.filter(b => b.group === a.group && !b.dead).length;
-  tone(a.kind === 'fledermaus' || a.kind === 'vampir' ? 1900 : 1250, 0.35, 'sawtooth', 0.06, a.kind === 'greif' ? -700 : 500);
-  toast(n > 1 ? `Von oben! ${n} Flieger stoßen herab – ${M.name}.` : `Von oben! ${/^(Harpyie)$/.test(M.name) ? 'Eine' : 'Ein'} ${M.name} stößt herab.`, COL.red, 3);
+  if (!t || t.id !== 'L' || a.wid !== world.id) return;
+  tone(a.kind === 'fledermaus' || a.kind === 'vampir' ? 1900 : 1250, 0.3, 'sawtooth', 0.05, a.kind === 'greif' ? -700 : 500);
 }
 
 // ============================================================
@@ -12835,6 +12853,122 @@ function worldBound(key) {
   G.mercs = (e.mercs || []).map(mercRestore).concat(carry.filter(m => !(e.mercs || []).some(o => o.id === m.id)));
   delete pc.wb[key];
   pc.wbKey = key;
+}
+
+// ============================================================
+//  Fackeln: kaufen (Krämer, Wanderhändler, Marktstand) oder finden
+//  (Truhen, Banditen, Goblins …). Eine Fackel brennt eine Viertelstunde,
+//  erhellt die Nacht rund um den Helden und lässt Verliese und
+//  Unterwelt weiter ausleuchten. Taste T, Schnellleiste oder Menü.
+// ============================================================
+const TORCH_BURN = 900;   // Sekunden Brenndauer je Fackel
+Object.assign(ITEMS, { fackel: { name: 'Fackel', price: 25, desc: 'Pech und Werg – brennt eine Viertelstunde und erhellt die Nacht (Taste T)' } });
+Object.assign(ITEM_ICONS, { fackel: ['.....G......', '....GgG.....', '...GgrgG....', '...grrrg....', '....rrr.....', '....WkW.....', '.....wW.....', '.....wW.....', '.....ww.....', '.....wW.....', '.....ww.....', '.....W......'] });
+KEY_ITEMS.push('fackel');
+
+function torchLit() { return !!G.torchOn && !!G.pc && G.pc.torchLeft > 0; }
+function toggleTorch() {
+  if (!G.pc || G.pc.down) return;
+  if (G.torchOn) { G.torchOn = false; SFX.door && SFX.door(); flash(`Fackel gelöscht (noch ${Math.ceil(G.pc.torchLeft / 60)} Min.).`, 1.5); return; }
+  if (!(G.pc.torchLeft > 0)) {
+    if (!((G.items.fackel || 0) > 0)) { flash('Ihr habt keine Fackel. Krämer und Wanderhändler verkaufen welche.', 2.5); return; }
+    addItem('fackel', -1); G.pc.torchLeft = TORCH_BURN;
+  }
+  G.torchOn = true; tone(180, 0.25, 'sawtooth', 0.04, 120);
+  flash(`Die Fackel brennt (${Math.ceil(G.pc.torchLeft / 60)} Min.).`, 1.5);
+}
+// wie stark ein Punkt vom Fackelschein erhellt wird (0..1)
+function torchLight(x, z) {
+  if (!torchLit()) return 0;
+  const d = Math.hypot(x - P.x, z - P.z);
+  return Math.pow(clamp(1 - d / 16, 0, 1), 1.2);
+}
+function litTint(x, z) { const b = world.spriteTint || 1; return b + (1 - b) * torchLight(x, z) * 0.9; }
+function torchTick(dt) {
+  if (!G.pc) return;
+  if (torchLit() && G.mode === 'game') {
+    G.pc.torchLeft -= dt;
+    if (G.pc.torchLeft <= 0) {
+      G.pc.torchLeft = 0;
+      if ((G.items.fackel || 0) > 0) { addItem('fackel', -1); G.pc.torchLeft = TORCH_BURN; toast('Die Fackel ist heruntergebrannt – ihr entzündet die nächste.', COL.orange, 3); }
+      else { G.torchOn = false; toast('Die Fackel ist erloschen.', COL.grey, 3); }
+    }
+  }
+  const w = world; if (!w) return;
+  const fl = 0.86 + Math.sin(TIME * 11.3) * 0.07 + Math.sin(TIME * 23.7) * 0.04 + Math.sin(TIME * 4.1) * 0.05;
+  if (w.handTorch) {
+    const on = torchLit() && !G.interior;
+    w.handTorch.intensity = on ? 19 * fl * (w.light < 0.6 ? 1 : 0.35) : 0;
+    if (on) { const [fx, fz] = fwdVec(); w.handTorch.position.set(P.x + fx * 0.6 + fz * 0.35, 2.1 + (P.jy || 0), P.z + fz * 0.6 - fx * 0.35); }
+  }
+}
+// Fackelschein in Verliesen und Unterwelt: heller und weiter
+function torchBoost(base) {
+  if (!world.torch) return;
+  if (world.torchD === undefined) world.torchD = world.torch.distance;
+  const on = torchLit();
+  world.torch.distance = world.torchD * (on ? 1.6 : 1);
+  world.torch.intensity = base * (on ? 1.5 : 1);
+}
+// Fackel in der linken Hand
+let TORCH_ART = null;
+function torchArt() {
+  if (TORCH_ART) return TORCH_ART;
+  const stick = new Pix(10, 46);
+  for (let y = 12; y < 46; y++) for (let x = 3; x < 7; x++) stick.set(x, y, (x === 3 ? [70, 44, 24] : x === 6 ? [86, 56, 30] : [118, 80, 44]));
+  for (let y = 4; y < 14; y++) for (let x = 1; x < 9; x++) if ((x + y) % 3) stick.set(x, y, (y + x) % 2 ? [74, 54, 38] : [52, 38, 28]);
+  for (let x = 2; x < 8; x++) { stick.set(x, 4, [40, 30, 24]); stick.set(x, 13, [40, 30, 24]); }
+  const flames = [0, 1, 2].map(f => {
+    const p = new Pix(18, 26), R = mulberry32(17 + f * 5);
+    for (let y = 0; y < 26; y++) {
+      const t = y / 25, w = Math.round(2 + 6.5 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62) + (R() - 0.5) * 2), sway = Math.round(Math.sin(y * 0.45 + f * 2.1) * 1.6 * (1 - t));
+      for (let x = 9 - w + sway; x <= 8 + w + sway; x++) {
+        const e = Math.abs(x - 8.5 - sway) / Math.max(1, w), c = t < 0.25 ? (e < 0.7 ? [255, 210, 90] : [240, 110, 30]) : e < 0.35 && t > 0.45 ? [255, 250, 200] : e < 0.7 ? [255, 190, 60] : [230, 90, 20];
+        if (x >= 0 && x < 18 && !(t < 0.18 && R() < 0.5)) p.set(x, y, c);
+      }
+    }
+    return p.done();
+  });
+  return (TORCH_ART = { stick: stick.done(), flames });
+}
+function drawTorchHand() {
+  if (!torchLit() || G.pc.down || G.interior || G.mode !== 'game') return;
+  if (G.block && G.pc.equip.schild && !G.st.ranged) return;   // beim Blocken hält man den Schild
+  const A = torchArt(), k = Math.max(1, Math.min(VIEW.w / 208, VIEW.h / 128)), cx = VIEW.x + VIEW.w / 2, by = VIEW.y + VIEW.h;
+  const bobX = Math.cos(P.bob * 0.5) * 2.5 * Math.min(1, P.moving / 3), bobY = Math.abs(Math.sin(P.bob * 0.5)) * 3 * Math.min(1, P.moving / 3);
+  const px = Math.round(cx - 74 * k + bobX), py = Math.round(by - 52 * k + bobY), s = 1.5 * k;
+  ctx.save(); ctx.beginPath(); ctx.rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); ctx.clip();
+  // warmer Lichtschein
+  const fx = px + 5 * s, fy = py - 8 * s, gl = 0.16 + Math.sin(TIME * 11) * 0.03;
+  const gr = ctx.createRadialGradient(fx, fy, 2, fx, fy, 70 * k);
+  gr.addColorStop(0, `rgba(255,170,70,${gl})`); gr.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gr; ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h); ctx.globalCompositeOperation = 'source-over';
+  ctx.translate(px, py); ctx.rotate(0.18);
+  ctx.drawImage(A.stick, 0, 0, 10 * s, 46 * s);
+  const f = A.flames[Math.floor(TIME * 9) % 3];
+  ctx.drawImage(f, (5 - 9) * s, -22 * s, 18 * s, 26 * s);
+  ctx.restore();
+}
+// Mitspieler mit Fackel: Flamme neben der Figur
+let TORCH_REMOTE_TEX = null;
+function renderRemoteTorch(r) {
+  if (!r.tc || !r.sp || r.down) { if (r.torchSp) r.torchSp.visible = false; return; }
+  if (!TORCH_REMOTE_TEX) TORCH_REMOTE_TEX = torchArt().flames.map(c => makeTex(c, false));
+  if (!r.torchSp) { r.torchSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TORCH_REMOTE_TEX[0], alphaTest: 0.3, fog: false })); r.torchSp.scale.set(0.32, 0.46, 1); }
+  if (r.torchSp.parent !== world.scene) world.scene.add(r.torchSp);
+  r.torchSp.visible = true; r.torchSp.material.map = TORCH_REMOTE_TEX[Math.floor(TIME * 9 + r.x) % 3];
+  const yaw = r.yaw || 0, sx = Math.cos(yaw) * 0.38, sz = -Math.sin(yaw) * 0.38;
+  r.torchSp.position.set(r.x - sx, r.sp.position.y + 1.62, r.z - sz);
+}
+function torchLine() {
+  const n = G.items.fackel || 0, left = G.pc.torchLeft || 0;
+  if (!n && !left) return '';
+  return `Fackeln: ${n}${left > 0 ? ` (${torchLit() ? 'brennt' : 'angebrannt'}, noch ${Math.ceil(left / 60)} Min.)` : ''}`;
+}
+// Fundorte: Truhen und Leute, die so etwas bei sich tragen
+function torchDrop(a, pos) {
+  const p = a.boss ? 0.35 : KEY_CARRIERS.has(a.kind) ? 0.12 : 0.012;
+  if (Math.random() < p) { const [x, z] = pos(); spawnDrop(a.wid, x, z, { key: 'fackel' }); }
 }
 
 </script>
