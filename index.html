@@ -3431,6 +3431,7 @@ const SKILLS = {
   klinge: { name: 'Klingenkunst', desc: 'Schwerter und Dolche: +1 AT, +6% Schaden je Stufe', max: 10 },
   wucht: { name: 'Wuchtwaffen', desc: 'Äxte und Hämmer: +1 AT, +8% Schaden je Stufe', max: 10 },
   bogen: { name: 'Bogenkunst', desc: 'Bögen: +1 Fernkampf, +6% Schaden je Stufe', max: 10 },
+  stab: { name: 'Stabkampf', desc: 'Alle Stäbe: +1 AT, +6% Schaden je Stufe; mit Stab in der Hand +1 AE alle 10 Sek. je 2 Stufen', max: 10 },
   schild: { name: 'Schildkampf', desc: '+1 Parade je Stufe', max: 8 },
   zaeh: { name: 'Zähigkeit', desc: '+5 Lebensenergie je Stufe', max: 10 },
   regen: { name: 'Regeneration', desc: '+1 LE alle 10 Sek. je Stufe', max: 8 },
@@ -3609,20 +3610,20 @@ function computeStats(pc) {
     A, wtype, ranged,
     leMax: 20 + A.KK + Math.floor(A.MU / 2) + (pc.level - 1) * 4 + (sk.zaeh || 0) * 5 + ms('le'),
     aeMax: Math.max(0, Math.round((A.KL + A.IN + A.CH) / 1.5) - 12) + (sk.astral || 0) * 5 + (pc.level - 1) + ms('ae'),
-    at: Math.round(5 + (A.MU + A.GE + A.KK) / 5) + (wtype === 'klinge' ? sk.klinge || 0 : wtype === 'wucht' ? sk.wucht || 0 : 0) + ms('at') + bl + rage * 3,
+    at: Math.round(5 + (A.MU + A.GE + A.KK) / 5) + (wtype === 'klinge' ? sk.klinge || 0 : wtype === 'wucht' ? sk.wucht || 0 : wtype === 'stab' ? sk.stab || 0 : 0) + ms('at') + bl + rage * 3,
     fk: Math.round(5 + (A.IN + A.FF + A.KK) / 5) + (sk.bogen || 0) + ms('at') + bl,
     pa: Math.round(3 + (A.IN + A.GE + A.KK) / 5) + (sk.schild || 0) + paItems + ms('pa') + bl - rage * 3,
     rs: rsItems + ms('rs'),
     dmg: w ? (w.dmg || wb.dmg) : [1, 6, 0],
     dmgFlat: ms('dmg') + (!ranged ? Math.max(0, Math.floor((A.KK - 11) / 2)) : 0),
-    dmgPct: ms('dmgp') + rage * 50 + brr * 30 + (wtype === 'klinge' ? 6 * (sk.klinge || 0) : wtype === 'wucht' ? 8 * (sk.wucht || 0) : wtype === 'bogen' ? 6 * (sk.bogen || 0) : 0),
+    dmgPct: ms('dmgp') + rage * 50 + brr * 30 + (wtype === 'klinge' ? 6 * (sk.klinge || 0) : wtype === 'wucht' ? 8 * (sk.wucht || 0) : wtype === 'bogen' ? 6 * (sk.bogen || 0) : wtype === 'stab' ? 6 * (sk.stab || 0) : 0),
     fire: ms('fire'), cd: (wb ? wb.cd : 0.8) / (1 + ms('ias') / 100),
     steal: ms('steal') + brr * 10, regen: ms('regen') + (sk.regen || 0), gold: ms('gold'), mf: ms('mf'),
     spellBonus: ms('spell') + Math.floor((sk.zauberkunde || 0) / 2),
     speed: (1 + (A.GE - 12) * 0.015) * (1 + ms('tempo') / 100) * (ibuf('sprint') ? 1.6 : 1),
     krit: ms('krit'), ausweichen: Math.min(40, ms('ausweichen')), dornen: ms('dornen'), untot: ms('untot'), tier: ms('tier'),
     pFrost: ms('p_frost'), pBlitz: ms('p_blitz'), pDoppel: ms('p_doppel'), pFurcht: ms('p_furcht'),
-    stealth: ms('stealth') > 0, aura: ms('aura'), sprung: ms('sprung') > 0, regenae: ms('regenae'),
+    stealth: ms('stealth') > 0, aura: ms('aura'), sprung: ms('sprung') > 0, regenae: ms('regenae') + (wtype === 'stab' ? Math.floor((sk.stab || 0) / 2) : 0),
     // Händlerrabatt durch Charisma: 2 % je Punkt über 10, höchstens 20 %
     rabatt: clamp((A.CH - 10) * 2, 0, 20),
     ispells: Object.keys(ISPELLS).filter(k => ms('sp_' + k) > 0),
@@ -7646,7 +7647,7 @@ function drawSkills() {
   if (tab === 'zauber') return drawSpellbook();
   const keys = Object.keys(SKILLS);
   keys.forEach((k, i) => {
-    const s = SKILLS[k], col = i < 4 ? 0 : 1, row = i < 4 ? i : i - 4;
+    const s = SKILLS[k], col = i < 5 ? 0 : 1, row = i < 5 ? i : i - 5;
     const x = 12 + col * cw, y = 40 + row * 20, r = pc.skills[k] || 0;
     const hov = over(x, y - 2, cw - 6, 18);
     if (hov || G.sel === k) fillR(x - 2, y - 2, cw - 4, 18, 'rgba(120,90,40,0.25)');
