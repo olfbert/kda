@@ -2063,11 +2063,11 @@ function buildEntrance(B, world, x, y, R) {
   for (let i = 0; i < 5; i++) { const top = -0.3 * (i + 1); B.add(boxGeo(2.0, 0.3, 0.5, 1.5, 1.5), steps[i], at(0.9 - 0.5 * i, 0, top - 0.15)); }
   if (cave) {
     // Felsen rahmen den Höhlenschlund, Überhang mit Tropfsteinen
-    for (const s of [-1, 1]) { const rg = new THREE.DodecahedronGeometry(1.0, 0); scaleUV(rg, 2, 2); rg.scale(0.85, 1.7, 1.0); B.add(rg, MAT.rock, at(0.5, s * 1.55, 1.3)); }
-    const top = new THREE.DodecahedronGeometry(1.4, 0); scaleUV(top, 2, 2); top.scale(1.55, 0.6, 1.2); B.add(top, MAT.rock, at(0.0, 0, 2.75));
+    for (const s of [-1, 1]) { const rg = rockVar('block', 1 + (s > 0 ? 1 : 0)).clone(); rg.scale(0.6, 2.6, 0.75); B.add(rg, MAT.rock, at(0.5, s * 1.55, 1.3)); }
+    const top = rockVar('slab', 2).clone(); top.scale(1.4, 1.4, 1.3); B.add(top, MAT.rock, at(0.0, 0, 2.75));
     for (const s of [-1, 1]) B.add(boxGeo(0.35, 2.3, 2.6, 1.5, 1.5), MAT.rock, at(-0.2, s * 1.17, 1.15));
     for (const b of [-0.6, 0.1, 0.55]) B.add(new THREE.ConeGeometry(0.1, 0.45 + R() * 0.3, 5), MAT.rock, M4(...(() => { const m = at(0.85, b, 2.05); const p = new THREE.Vector3().setFromMatrixPosition(m); return [p.x, p.y, p.z, 0, Math.PI]; })()));
-    for (let i = 0; i < 3; i++) { const r2 = new THREE.DodecahedronGeometry(0.35 + R() * 0.25, 0); B.add(r2, MAT.rock, at(1.3 + R() * 0.3, (R() < 0.5 ? -1 : 1) * (1.3 + R() * 0.5), 0.15)); }
+    for (let i = 0; i < 3; i++) { const s2 = 0.35 + R() * 0.25, r2 = rockVar('boulder', i).clone(); r2.scale(s2, s2, s2); B.add(r2, MAT.rock, at(1.3 + R() * 0.3, (R() < 0.5 ? -1 : 1) * (1.3 + R() * 0.5), 0.15)); }
   } else {
     // Hügelgrab: Gang aus Steinplatten, Portal aus zwei Steinen mit Deckstein, Erde darüber
     for (const s of [-1, 1]) B.add(boxGeo(0.35, 2.35, 2.6, 1.5, 1.5), wallM, at(-0.2, s * 1.17, 1.17));
@@ -2189,34 +2189,20 @@ function buildChunk(world, ccx, ccy) {
         B.add(fg, MAT.leaves, M4(X + ox, 3.4 * s, Z + oz, R() * 3, R()));
       }
     } else if (c === '*') {
-      let inner = 0; for (let d = 0; d < 4; d++) if (at(x + DX[d], y + DY[d]) === '*') inner++;
-      const nearE = at(x - 1, y) === 'E' || at(x + 1, y) === 'E' || at(x, y - 1) === 'E' || at(x, y + 1) === 'E';
-      const hgt = nearE ? 2.4 + R() * 0.8 : inner === 4 ? 2.2 + R() * 2.6 : 1.1 + R() * 1.3;
-      const rg = new THREE.DodecahedronGeometry(nearE ? 1.3 : 1.95, 0); scaleUV(rg, 2, 2);
-      rg.scale(1 + R() * 0.2, hgt, 1 + R() * 0.2);
-      const jx = nearE ? 0 : (R() - 0.5) * 0.4, jz = nearE ? 0 : (R() - 0.5) * 0.4;
-      B.add(rg, MAT.rock, M4(X + jx, hgt * 0.75, Z + jz, R() * 6));
-      if (R() < 0.3) { const r2 = new THREE.DodecahedronGeometry(0.9, 0); r2.scale(1, 0.7, 1); B.add(r2, MAT.rock, M4(X + (R() - 0.5) * 2, 0.3, Z + (R() - 0.5) * 2, R() * 6)); }
+      rockCell(B, world, x, y, X, Z, R, at);
     } else if (c === 't') {
       // toter Baum im Moor
       const s = 0.8 + R() * 0.5, ry = R() * 6;
       B.add(new THREE.CylinderGeometry(0.1, 0.22, 3.0 * s, 5), MAT.deadwood, M4(X, 1.5 * s, Z));
       for (let k = 0; k < 3; k++) { const a = ry + k * 2.1, hh = (1.4 + k * 0.5) * s; B.add(new THREE.CylinderGeometry(0.04, 0.08, 1.2 * s, 4), MAT.deadwood, M4(X + Math.cos(a) * 0.4, hh, Z + Math.sin(a) * 0.4, -a, 0, 0.9)); }
     } else if (c === 'k') {
-      for (let k = 0; k < 3; k++) { const r2 = new THREE.DodecahedronGeometry(0.35 + R() * 0.4, 0); r2.scale(1, 0.7, 1); B.add(r2, MAT.rock, M4(X + (R() - 0.5) * 1.6, 0.2, Z + (R() - 0.5) * 1.6, R() * 6)); }
+      rubbleCell(B, X, Z, R);
     } else if (c === 'E') {
       buildEntrance(B, world, x, y, R);
     } else if (c === 'o') {
-      const bg = new THREE.DodecahedronGeometry(1.0, 0); scaleUV(bg, 2, 2); bg.scale(1.15, 0.75, 1.1);
-      B.add(bg, bio === 3 ? MAT.mound[3] : MAT.leaves, M4(X + (R() - 0.5) * 0.6, 0.6, Z + (R() - 0.5) * 0.6, R() * 6));
-      if (R() < 0.5) { const b2 = new THREE.DodecahedronGeometry(0.6, 0); b2.scale(1, 0.8, 1); B.add(b2, MAT.leaves, M4(X + (R() - 0.5) * 1.6, 0.4, Z + (R() - 0.5) * 1.6, R() * 6)); }
+      bushCell(B, world, x, y, X, Z, R, bio);
     } else if (c === 'n') {
-      const nearE = at(x - 1, y) === 'E' || at(x + 1, y) === 'E' || at(x, y - 1) === 'E' || at(x, y + 1) === 'E';
-      const r = nearE ? 1.5 : 2.3 + R() * 0.7;
-      const hg = new THREE.SphereGeometry(r, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); scaleUV(hg, 3, 2);
-      hg.scale(1, nearE ? 1.5 : 0.45 + R() * 0.55, 1);
-      B.add(hg, MAT.mound[bio] || MAT.moss, M4(X + (nearE ? 0 : (R() - 0.5) * 0.8), -0.05, Z + (nearE ? 0 : (R() - 0.5) * 0.8), R() * 6));
-      if (!nearE && R() < 0.2) { const r2 = new THREE.DodecahedronGeometry(0.7, 0); r2.scale(1, 0.7, 1); B.add(r2, MAT.rock, M4(X + (R() - 0.5), 1.0, Z + (R() - 0.5), R() * 6)); }
+      barrowCell(B, world, x, y, X, Z, R, bio);
     } else if (c === 'm') {
       const hgt = 2.2 + R() * 1.0;
       B.add(boxGeo(0.8, hgt, 0.55, 1.5, 1.5), MAT.rock, M4(X + (R() - 0.5) * 0.5, hgt / 2 - 0.1, Z + (R() - 0.5) * 0.5, R() * 3, (R() - 0.5) * 0.12, (R() - 0.5) * 0.12));
@@ -3047,7 +3033,9 @@ function genOverworld(seed, opts = {}) {
     for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const c = g[y + j][x + i]; if (c === ',' || c === 'g' || c === 'E' || c === '=') return false; }
     return true;
   };
-  for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (nHill(x, y) > 0.71 && free(x, y, 2) && RD() < 0.8) g[y][x] = 'n';
+  // Kuppen: werden zu begehbaren Hügeln im Gelände (Höhenfeld), keine runden Klötze mehr
+  const knolls = [];
+  for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (nHill(x, y) > 0.71 && free(x, y, 2) && RD() < 0.8) knolls.push(x, y);
   for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
     if (!free(x, y)) continue;
     const b = bio[y * W + x], nearF = g[y - 1][x] === '%' || g[y + 1][x] === '%' || g[y][x - 1] === '%' || g[y][x + 1] === '%';
@@ -3112,7 +3100,7 @@ function genOverworld(seed, opts = {}) {
     if (t.mask) { const M = t.mask; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.m[y * M.w + x]) tmap[(M.y0 + y) * W + M.x0 + x] = t.id + 1; }
     else for (let y = Math.max(0, t.y0 - 1); y <= Math.min(H - 1, t.y1 + 1); y++) for (let x = Math.max(0, t.x0 - 1); x <= Math.min(W - 1, t.x1 + 1); x++) tmap[y * W + x] = t.id + 1;
   }
-  const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, hjSea: HJ_SEA, seed, tier, bio, riv, tzone, tmap };
+  const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, hjSea: HJ_SEA, knolls, seed, tier, bio, riv, tzone, tmap };
   placeWaystones(ow);
   placeAbyss(ow);
   placeLands(ow);
@@ -14697,6 +14685,14 @@ function makeHeights(ow) {
   };
   blur(amp, 4); blur(amp, 4);
   const W1 = W + 1, hf = new Float32Array(W1 * (H + 1));
+  // Kuppen aus der Weltentstehung als weiche Buckel
+  const bump = new Float32Array(W1 * (H + 1)), kn = ow.knolls || [];
+  for (let k = 0; k < kn.length; k += 2) {
+    const kx = kn[k], ky = kn[k + 1], hh = 1.3 + hash2(kx, ky, 31) * 1.4, rr = 2.6 + hash2(kx, ky, 32) * 1.2;
+    for (let j = Math.max(0, ky - 4); j <= Math.min(H, ky + 5); j++) for (let i = Math.max(0, kx - 4); i <= Math.min(W, kx + 5); i++) {
+      const dd = Math.hypot(i - kx - 0.5, j - ky - 0.5) / rr; if (dd < 1) bump[j * W1 + i] = Math.max(bump[j * W1 + i], hh * smooth(1 - dd));
+    }
+  }
   const big = fbm(ow.seed + 501, 24), mid = valueNoise(ow.seed + 502, 9), det = valueNoise(ow.seed + 503, 3.5);
   const cw = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : wt[y * W + x];
   const ca = (x, y) => amp[clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)];
@@ -14704,7 +14700,7 @@ function makeHeights(ow) {
     const w = Math.min(cw(i - 1, j - 1), cw(i, j - 1), cw(i - 1, j), cw(i, j)); if (w <= 0) continue;
     const a = (ca(i - 1, j - 1) + ca(i, j - 1) + ca(i - 1, j) + ca(i, j)) / 4;
     const n = big(i, j) * 0.72 + mid(i, j) * 0.28, h = Math.min(1.5, Math.max(0, n - 0.34) * 2.7);
-    hf[j * W1 + i] = (a * h + (det(i, j) - 0.5) * 0.34 * Math.min(1, a)) * w;
+    hf[j * W1 + i] = (a * h + (det(i, j) - 0.5) * 0.34 * Math.min(1, a) + bump[j * W1 + i]) * w;
   }
   return hf;
 }
@@ -15147,7 +15143,7 @@ function sceneryExtras(B, world, x, y, c, X, Z, bio) {
         const lp = new THREE.CircleGeometry(r, 7, 0.4, 5.6).rotateX(-Math.PI / 2); B.add(lp, SCN.lily, M4(px, -0.52, pz, R() * 6));
         if (R() < 0.25) B.add(new THREE.BoxGeometry(0.12, 0.08, 0.12), SCN.lilyFlower, M4(px, -0.47, pz, R()));
       }
-    } else if (river && R() < 0.07) { const rg = new THREE.DodecahedronGeometry(0.45 + R() * 0.3, 0); rg.scale(1, 0.6, 1); B.add(rg, MAT.rock, M4(X + (R() - 0.5) * 1.6, -0.5, Z + (R() - 0.5) * 1.6, R() * 6)); }
+    } else if (river && R() < 0.07) { const s = 0.45 + R() * 0.3; B.add(rockGeo(R() < 0.5 ? 'boulder' : 'slab', R, s, s * 0.8, s), MAT.rock, M4(X + (R() - 0.5) * 1.6, -0.75, Z + (R() - 0.5) * 1.6, R() * 6)); }
     return;
   }
   if (c === ' ' && !world.townAt(x, y)) {
@@ -15286,7 +15282,7 @@ function tentMesh(B, x, y, X, Z, R, faceRot, kind) {
 // Lagerfeuer mit Kochgestell und Topf, Sitzbalken, Schlafrollen
 function campfireMesh(B, group, world, x, y, X, Z, R, gy) {
   const T = townMats();
-  for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, rg = new THREE.DodecahedronGeometry(0.17, 0); rg.scale(1, 0.7, 1); B.add(rg, MAT.rock, M4(X + Math.cos(a) * 0.5, 0.08, Z + Math.sin(a) * 0.5, R() * 3)); }
+  for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283; B.add(rockGeo('boulder', R, 0.18, 0.16, 0.18), MAT.rock, M4(X + Math.cos(a) * 0.5, 0, Z + Math.sin(a) * 0.5, R() * 3)); }
   for (const r0 of [0.5, 2.1, 3.6]) B.add(new THREE.CylinderGeometry(0.07, 0.08, 0.8, 5), MAT.logs, M4(X, 0.12, Z, r0, 0, Math.PI / 2 - 0.15));
   // Dreibein mit Kessel
   for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283; rodBetween(B, MAT.darkPlanks, X + Math.cos(a) * 0.75, 0, Z + Math.sin(a) * 0.75, X, 1.35, Z, 0.035, 4); }
@@ -15435,6 +15431,98 @@ function gateMesh(B, world, x, y, X, Z, alongX, town) {
 }
 // Ankunftsort in der Hauptstadt (gleich hinter dem Haupttor)
 function hjSpawn() { const t = OW.towns[0], a = t.anchors && t.anchors.spawn; return a ? { x: a.x, y: a.y } : { x: t.x0 + 14, y: t.y0 + 1 }; }
+
+// ============================================================
+//  Natur in Form: kantige Felsen statt runder Kugeln, unregelmäßige
+//  Sträucher und gestutzte Hecken statt Halbkugeln, Hügelgräber als
+//  buckelige Erdhügel
+// ============================================================
+const hashf = h => { h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+// Ecken zufällig verschieben (gleiche Ecke → gleiche Verschiebung, keine Löcher), flach schattiert
+function jaggedGeo(base, seed, amt, amtY = amt) {
+  const g = base.index ? base.toNonIndexed() : base.clone(), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const h = (Math.round(x * 997) * 73856093) ^ (Math.round(y * 997) * 19349663) ^ (Math.round(z * 997) * 83492791) ^ (seed * 2654435761);
+    p.setXYZ(i, x * (1 + (hashf(h) - 0.5) * amt), y * (1 + (hashf(h + 7) - 0.5) * amtY), z * (1 + (hashf(h + 13) - 0.5) * amt));
+  }
+  g.deleteAttribute('normal'); g.computeVertexNormals();
+  return g;
+}
+const ROCKS = {};
+function rockVar(kind, v) {
+  const k = kind + v; if (ROCKS[k]) return ROCKS[k];
+  let g;
+  if (kind === 'boulder') { g = jaggedGeo(new THREE.IcosahedronGeometry(1, 0), 11 + v, 0.55); g.scale(1, 0.72, 1); }
+  else if (kind === 'block') g = jaggedGeo(new THREE.BoxGeometry(1.6, 1.2, 1.4, 2, 1, 2), 23 + v, 0.42);
+  else if (kind === 'slab') g = jaggedGeo(new THREE.BoxGeometry(1.8, 0.55, 1.4, 2, 1, 2), 37 + v, 0.38);
+  else if (kind === 'crag') g = jaggedGeo(new THREE.ConeGeometry(1, 2, 6, 2), 41 + v, 0.4, 0.2);
+  else if (kind === 'mesa') g = jaggedGeo(new THREE.CylinderGeometry(0.62, 1.05, 2, 6, 2), 53 + v, 0.36, 0.15);
+  scaleUV(g, 2, 2);
+  return (ROCKS[k] = g);
+}
+// ein Felsen: Art, Größe, Lage – liefert die Geometrie (schon skaliert, liegt auf dem Boden)
+function rockGeo(kind, R, sx, sy, sz) {
+  const g = rockVar(kind, Math.floor(R() * 4)).clone(); g.scale(sx, sy, sz);
+  g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y - 0.12 * sy, 0);
+  return g;
+}
+// Felszelle im Gebirge: Hauptfelsen (innen Zacken und Tafeln, am Rand Brocken) plus kleine Steine
+function rockCell(B, world, x, y, X, Z, R, at) {
+  let inner = 0; for (let d = 0; d < 4; d++) if (at(x + DX[d], y + DY[d]) === '*') inner++;
+  const nearE = at(x - 1, y) === 'E' || at(x + 1, y) === 'E' || at(x, y - 1) === 'E' || at(x, y + 1) === 'E';
+  const ry = R() * 6, jx = nearE ? 0 : (R() - 0.5) * 0.5, jz = nearE ? 0 : (R() - 0.5) * 0.5;
+  if (nearE) B.add(rockGeo('block', R, 1.0, 2.4 + R() * 0.6, 1.0), MAT.rock, M4(X, 0, Z, ry));
+  else if (inner >= 3) {
+    const kind = R() < 0.55 ? 'crag' : R() < 0.6 ? 'mesa' : 'block', h = 1.8 + R() * 2.6;
+    B.add(rockGeo(kind, R, 1.5 + R() * 0.5, kind === 'block' ? h / 1.2 : h / 2, 1.5 + R() * 0.5), MAT.rock, M4(X + jx, 0, Z + jz, ry));
+  } else {
+    const kind = R() < 0.5 ? 'boulder' : R() < 0.6 ? 'block' : 'slab';
+    B.add(rockGeo(kind, R, 1.2 + R() * 0.5, (kind === 'slab' ? 1.4 : 1.0) * (0.9 + R() * 0.8), 1.2 + R() * 0.5), MAT.rock, M4(X + jx, 0, Z + jz, ry));
+  }
+  if (R() < 0.35) B.add(rockGeo(R() < 0.5 ? 'slab' : 'boulder', R, 0.45 + R() * 0.3, 0.4 + R() * 0.3, 0.45 + R() * 0.3), MAT.rock, M4(X + (R() - 0.5) * 2.2, 0, Z + (R() - 0.5) * 2.2, R() * 6));
+}
+// Geröll: ein paar kantige Brocken und Platten
+function rubbleCell(B, X, Z, R) {
+  for (let k = 0; k < 3; k++) { const s = 0.3 + R() * 0.35; B.add(rockGeo(pick(['boulder', 'slab', 'block'], R), R, s, s * (0.6 + R() * 0.5), s), MAT.rock, M4(X + (R() - 0.5) * 1.7, 0, Z + (R() - 0.5) * 1.7, R() * 6)); }
+}
+// Strauch, Hecke oder Blütenbusch
+let BUSH_MATS = null;
+function bushMats() {
+  if (BUSH_MATS) return BUSH_MATS;
+  const hedge = lambert(MAT.leaves.map, { color: 0x9ec080, flatShading: true });
+  BUSH_MATS = { hedge, light: lambert(MAT.leaves.map, { color: 0xd8f0b0, flatShading: true }), flowers: [new THREE.MeshLambertMaterial({ color: 0xe06080 }), new THREE.MeshLambertMaterial({ color: 0xf0e070 }), new THREE.MeshLambertMaterial({ color: 0xe0e0f0 }), new THREE.MeshLambertMaterial({ color: 0x9060d0 })] };
+  return BUSH_MATS;
+}
+function bushCell(B, world, x, y, X, Z, R, bio) {
+  const M = bushMats(), snow = bio === 3, leaf = snow ? MAT.mound[3] : bio === 8 ? pick([MAT.leavesAut, MAT.leavesRed], R) : bio === 5 ? MAT.leavesDark : MAT.leaves;
+  const v = Math.floor(hash2(x, y, 21) * (snow ? 2 : 4));
+  if (v === 1 && !snow) {
+    // gestutzte Hecke: kantiger Block mit unruhiger Oberfläche, quer oder längs
+    const along = hash2(x, y, 22) < 0.5, len = 1.8 + R() * 0.3;
+    const hg = jaggedGeo(new THREE.BoxGeometry(len, 1.15, 0.95, 4, 2, 2), Math.floor(R() * 999), 0.12); scaleUV(hg, 2, 1);
+    hg.translate(0, 0.55, 0); B.add(hg, M.hedge, M4(X + (R() - 0.5) * 0.3, 0, Z + (R() - 0.5) * 0.3, along ? 0 : Math.PI / 2));
+    return;
+  }
+  // Strauch aus mehreren ungleichen Büscheln
+  const n = 3 + Math.floor(R() * 3), cx = X + (R() - 0.5) * 0.5, cz = Z + (R() - 0.5) * 0.5;
+  for (let k = 0; k < n; k++) {
+    const a = R() * 6.28, rr = k ? 0.35 + R() * 0.45 : 0, s = (k ? 0.45 + R() * 0.3 : 0.65 + R() * 0.2) * (snow ? 1.1 : 1);
+    const g = jaggedGeo(new THREE.IcosahedronGeometry(1, 0), Math.floor(R() * 999), 0.5); g.scale(s * (1 + R() * 0.3), s * (0.7 + R() * 0.35), s * (1 + R() * 0.3)); scaleUV(g, 2, 2);
+    B.add(g, k === n - 1 && !snow && R() < 0.5 ? M.light : leaf, M4(cx + Math.cos(a) * rr, s * 0.55, cz + Math.sin(a) * rr, R() * 6));
+  }
+  if (v === 2 && !snow) { const fm = pick(M.flowers, R); for (let k = 0; k < 7; k++) { const a = R() * 6.28, rr = 0.3 + R() * 0.55; B.add(new THREE.BoxGeometry(0.1, 0.1, 0.1), fm, M4(cx + Math.cos(a) * rr, 0.6 + R() * 0.5, cz + Math.sin(a) * rr, R())); } }
+}
+// Hügelgrab: buckelige, flache Erdhügel aus mehreren Klumpen, unten ein Kranz aus Steinplatten
+function barrowCell(B, world, x, y, X, Z, R, bio) {
+  const mat = MAT.mound[bio] || MAT.moss;
+  for (let k = 0; k < 3; k++) {
+    const g = jaggedGeo(new THREE.IcosahedronGeometry(1, 1), Math.floor(R() * 999), 0.32, 0.4); const s = 1.35 + R() * 0.4;
+    g.scale(s, s * (0.75 + R() * 0.35), s); scaleUV(g, 3, 2);
+    B.add(g, mat, M4(X + (R() - 0.5) * 1.2, -0.25, Z + (R() - 0.5) * 1.2, R() * 6));
+  }
+  for (let k = 0; k < 3; k++) { const a = R() * 6.28; B.add(rockGeo('slab', R, 0.5, 0.7 + R() * 0.4, 0.35), MAT.rock, M4(X + Math.cos(a) * 1.6, 0, Z + Math.sin(a) * 1.6, -a + Math.PI / 2, (R() - 0.5) * 0.3)); }
+}
 
 </script>
 </body>
