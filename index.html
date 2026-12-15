@@ -14495,10 +14495,11 @@ function makeHeights(ow) {
   return hf;
 }
 function hfAt(w, i, j) { return (!w.hf || i < 0 || j < 0 || i > w.w || j > w.h) ? 0 : w.hf[j * (w.w + 1) + i]; }
-// Bodenhöhe an einer Weltposition (genau wie die Dreiecke der Bodenkacheln geteilt)
+// Bodenhöhe an einer Weltposition (genau wie die Dreiecke der Bodenkacheln geteilt).
+// Zelle x liegt um x·CELL herum, ihre Ecken (Index x und x+1) also bei (x ∓ ½)·CELL.
 function groundY(x, z, w = world) {
   const hf = w && w.hf; if (!hf) return 0;
-  let fx = x / CELL, fz = z / CELL;
+  let fx = x / CELL + 0.5, fz = z / CELL + 0.5;
   const i = Math.floor(fx), j = Math.floor(fz);
   if (i < 0 || j < 0 || i >= w.w || j >= w.h) return 0;
   fx -= i; fz -= j;
@@ -14512,7 +14513,7 @@ function terrainQuad(w, x, y, dir = -1) {
   const tint = w.tintN || (w.tintN = valueNoise((w.ow.seed || 1) + 504, 7));
   for (let k = 0; k < 6; k++) {
     const [fx, fz] = TQ_CORNERS[k], i = x + fx, j = y + fz, h = hfAt(w, i, j);
-    pos[k * 3] = i * CELL; pos[k * 3 + 1] = h; pos[k * 3 + 2] = j * CELL;
+    pos[k * 3] = (i - 0.5) * CELL; pos[k * 3 + 1] = h; pos[k * 3 + 2] = (j - 0.5) * CELL;
     const dx = hfAt(w, i - 1, j) - hfAt(w, i + 1, j), dz = hfAt(w, i, j - 1) - hfAt(w, i, j + 1), l = Math.hypot(dx, 2 * CELL, dz);
     nor[k * 3] = dx / l; nor[k * 3 + 1] = 2 * CELL / l; nor[k * 3 + 2] = dz / l;
     let u = fx, v = 1 - fz;
