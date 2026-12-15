@@ -3107,6 +3107,7 @@ function genOverworld(seed, opts = {}) {
   placeBoards(ow);
   placeOwChests(ow);
   placeScenery(ow);
+  placeHorden(ow);
   return ow;
 }
 
@@ -5202,6 +5203,7 @@ function killActor(a, pid, prefix) {
   shareKill(a.wid, a.x, a.z, a.ap, a.kind, !!a.boss, pid);
   // Beute
   dropLoot(a);
+  if (a.horde !== undefined) hordeKill(a);
   const rest = ACTORS.filter(o => o.type === 'mob' && o.group === a.group && o.wid === a.wid && !o.dead);
   if (!rest.length) {
     const w = WORLDS[a.wid];
@@ -5466,7 +5468,7 @@ function updateShotsStep(dt) {
 }
 // Geschosse prallen nur an der tatsächlichen Form ab (dünne Mauern, Stämme …)
 // Höhe der Hindernisse: über Büsche, Geröll, Stämme, Wegweiser fliegt ein Pfeil hinweg
-const SHOT_H = { o: 1.1, k: 0.7, l: 0.7, p: 0, h: 1.8, n: 1.2, m: 2.4, r: 1.4, y: 0 };
+const SHOT_H = { o: 1.1, k: 0.7, l: 0.7, p: 0, h: 1.8, n: 1.2, m: 2.4, r: 1.4, y: 0, 'Ä': 0.5 };
 function shotBlocked(w, p) {
   const gx = Math.round(p.x / CELL), gy = Math.round(p.z / CELL), sh = w.shape(gx, gy);
   if (!sh) return false;
@@ -5728,7 +5730,7 @@ function wildDirector(dt) {
   const players = []; if (world.id === 'over' && G.mode === 'game') players.push({ x: P.x, z: P.z });
   for (const pid in REMOTES) if (REMOTES[pid].wid === 'over') players.push(REMOTES[pid]);
   const all = ACTORS.filter(a => a.type === 'mob' && a.wid === 'over');
-  for (const a of all) if (!a.aggro && !a.foeA && players.every(p => Math.hypot(p.x - a.x, p.z - a.z) > (a.passive ? 80 : 95))) removeActor(a);
+  for (const a of all) if (a.horde === undefined && !a.aggro && !a.foeA && players.every(p => Math.hypot(p.x - a.x, p.z - a.z) > (a.passive ? 80 : 95))) removeActor(a);
   merchantDirector(w, players);
   feudDirector(w, players, 6);
   const mobs = all.filter(a => !a.passive);
@@ -5822,7 +5824,7 @@ function renderActors(dt) {
     }
     sp.position.set(a.x + dx / d * l, y, a.z + dz / d * l);
     // Tiere und Monster: Ansicht von vorne, von der Seite oder von hinten – je nach Blickwinkel
-    if (a.type === 'mob' && MONSTERS[a.kind]) applyMonView(sp, a.artNow || MONSTERS[a.kind].art || a.kind, MONSTERS[a.kind].h, a.sleep > 0 ? undefined : a.heading, a.x, a.z);
+    if (a.type === 'mob' && MONSTERS[a.kind]) applyMonView(sp, a.artNow || MONSTERS[a.kind].art || a.kind, a.h || MONSTERS[a.kind].h, a.sleep > 0 ? undefined : a.heading, a.x, a.z);
     if (a.flash > 0) sp.material.color.setRGB(1, 0.3, 0.25);
     else if (a.kind === 'irrlicht' || a.kind === 'geist') sp.material.color.setRGB(1, 1, 1);
     else if (a.sleep > 0) sp.material.color.setRGB(0.6 * tint, 0.7 * tint, 1 * tint);
@@ -5854,7 +5856,7 @@ function updateCombat(dt) {
   let fighting = false;
   if (isHost()) {
     fighting = updateWorldActors(dt);
-    if (WORLDS.over) wildDirector(dt);
+    if (WORLDS.over) { wildDirector(dt); hordeDirector(dt); }
     if (WORLDS.unter) underDirector(dt);
     dungeonWander(dt);
   } else fighting = ACTORS.some(a => a.proxy && a.wid === world.id && !a.dead && ((a.aggro && !(isPassive(a) && !MONSTERS[a.kind].bite)) || a.hostile) && Math.hypot(a.x - P.x, a.z - P.z) < 25);
@@ -6162,6 +6164,7 @@ function clientOnMessage(msg) {
     case 'atk': receiveAttack(msg.atk, msg.mid); break;
     case 'kill': gainAP(msg.ap); toast(`+${msg.ap} AP`, COL.gold, 2); G.kills++; achEvent('kill', { kind: msg.kind, boss: msg.boss }); questOnKill(msg.kind, msg.wid, msg.boss); break;
     case 'gem': awardGem(msg.gem, msg.tier); break;
+    case 'horde': hordeReward(msg.name, msg.ap); break;
     case 'fell': fellTree(msg.x, msg.y, msg.until, msg.wid || 'over'); break;
     case 'drop': if (!DROPS.some(d => d.id === msg.d.id)) spawnDrop(msg.d.wid, msg.d.x, msg.d.z, msg.d.item, msg.d.id); break;
     case 'undrop': { const d = DROPS.find(x => x.id === msg.id); if (d) removeDrop(d); break; }
@@ -7598,6 +7601,7 @@ function drawHUD() {
   }
   drawCompass();
   const trW = drawQuestTracker(VIEW.y + Math.round(SAFE.t) + 16);
+  drawHordeHUD();
   drawGather();
   const enemy = crossTarget(20, 0.06);
   // Meldungen in den freien Bereich zwischen Heldenbildern und Questverfolgung –
@@ -8077,6 +8081,7 @@ function drawMap() {
     drawMapWays(toX, toY, ex, w);
     drawMapLands(toX, toY, sc);
     drawMapMarks(toX, toY);
+    drawMapHorden(toX, toY, sc);
     drawArrow(toX(P.x / CELL), toY(P.z / CELL), 4);
     ctx.restore();
     // Tippen auf die Karte: dort zentrieren
@@ -8087,15 +8092,15 @@ function drawMap() {
     button(lx + 52, 24, 66, 12, G.mapFollow ? 'folgt dir' : 'Zu mir', () => { G.mapFollow = true; });
     button(lx, 38, 118, 12, G.markMode ? '◆ Marker: an' : '◆ Marker setzen', () => { G.markMode = !G.markMode; SFX.blip(); }, { active: !!G.markMode });
     // Legende zweispaltig
-    [['#d02040', 'Edelstein'], ['#a01010', 'Verlies'], ['#7030b0', 'Turm'], ['#10a010', 'Spieler'], ['#ff9020', 'Händler'], ['#c09030', 'Truhe'], ['#40b0ff', 'Wegstein']].forEach(([c, t], i) => { const x = lx + (i % 2) * 66, y = 54 + Math.floor(i / 2) * 9; fillR(x, y, 7, 7, c); drawText(t, x + 10, y, INK, null); });
-    drawText('!? Quests', lx + 66, 81, '#c08000', null);
+    [['#d02040', 'Edelstein'], ['#a01010', 'Verlies'], ['#7030b0', 'Turm'], ['#10a010', 'Spieler'], ['#ff9020', 'Händler'], ['#c09030', 'Truhe'], ['#40b0ff', 'Wegstein'], ['#e02020', 'Horde']].forEach(([c, t], i) => { const x = lx + (i % 2) * 66, y = 54 + Math.floor(i / 2) * 9; fillR(x, y, 7, 7, c); drawText(t, x + 10, y, INK, null); });
+    drawText('!? Quests', lx, 90, '#c08000', null);
     const found = OW.entrances.filter(e => ex[e.y * w.w + e.x]).length;
-    drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 93, INK, null);
-    drawText(`Edelsteine: ${heroGems().length}/5`, lx, 102, INK, null);
-    drawText(`Welt ${G.flags.tier || 1}: ${tierName(G.flags.tier || 1)}`.slice(0, 21), lx, 111, INKR, null);
+    drawText(`Verliese: ${found}/${OW.entrances.length}`, lx, 100, INK, null);
+    drawText(`Edelsteine: ${heroGems().length}/5`, lx, 109, INK, null);
+    drawText(`Welt ${G.flags.tier || 1}: ${tierName(G.flags.tier || 1)}`.slice(0, 21), lx, 118, INKR, null);
     const exn = (() => { let n = 0; for (let i = 0; i < ex.length; i += 16) n += ex[i]; return Math.round(n * 1600 / ex.length); })();
-    drawText(`Erkundet: ${exn}%`, lx, 120, INKL, null);
-    const my = drawMarkList(lx, 132, 122);
+    drawText(`Erkundet: ${exn}%`, lx, 127, INKL, null);
+    const my = drawMarkList(lx, 138, 122);
     if (my < 180) { drawText(G.markMode ? 'Karte antippen =' : 'Karte antippen =', lx, 178, INKL, null); drawText(G.markMode ? 'Marker setzen/weg' : 'dorthin schauen', lx, 187, INKL, null); }
   } else {
     const cs = w.w > 25 ? 4.6 : 8, ox = 12, oy = 26;
@@ -8726,7 +8731,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, get VIEW() { return VIEW; }, aimStart, aimConfirm, aimCancel, aimPointer, useKraft, leapTick, get KRAEFTE() { return KRAEFTE; }, get FALLERS() { return FALLERS; }, abyssMenu, underMats, get hash2() { return hash2; }, get camera() { return camera; }, groundY, get TREE() { return TREE; }, get TREE_NODE() { return TREE_NODE; }, treeRaise, ensureTree, gainAP, AP_NEXT, castSpell, get SPELLS() { return SPELLS; }, treeRespec, computeStats, rollPCDamage, usePotion, get ATK() { return ATK; }, atkStart, partyAttack, stonesList, petMenu, openInventory: typeof openInventory === 'function' ? openInventory : null, get PET() { return PET; }, setPet, petMenu, titleMenu, achRewardsCatchUp, castSpell, spawnDrop, stableMenu, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, get VIEW() { return VIEW; }, hitActor, hordeSpawn, hordeState, hordeSlots, hordeKill, hordeHere, hordeLeft, get HORDE_THEMES() { return HORDE_THEMES; }, aimStart, aimConfirm, aimCancel, aimPointer, useKraft, leapTick, get KRAEFTE() { return KRAEFTE; }, get FALLERS() { return FALLERS; }, abyssMenu, underMats, get hash2() { return hash2; }, get camera() { return camera; }, groundY, get TREE() { return TREE; }, get TREE_NODE() { return TREE_NODE; }, treeRaise, ensureTree, gainAP, AP_NEXT, castSpell, get SPELLS() { return SPELLS; }, treeRespec, computeStats, rollPCDamage, usePotion, get ATK() { return ATK; }, atkStart, partyAttack, stonesList, petMenu, openInventory: typeof openInventory === 'function' ? openInventory : null, get PET() { return PET; }, setPet, petMenu, titleMenu, achRewardsCatchUp, castSpell, spawnDrop, stableMenu, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -9870,6 +9875,7 @@ function findFoeActor(a, w, r) {
     if (o === a || o.dead || o.wid !== a.wid || o.proxy || o.type === 'merc' || absent(o) || o.inside) continue;
     if (o.type === 'npc' && (o.greis || o.qg)) continue;
     if (!foes.includes(factionOf(o))) continue;
+    if (a.horde !== undefined && o.horde === a.horde) continue;   // eine Horde hält zusammen
     const dx = o.x - a.x, dz = o.z - a.z; if (Math.abs(dx) > bd || Math.abs(dz) > bd) continue;
     const d = Math.hypot(dx, dz);
     if (d < bd && los(w, a.x, a.z, o.x, o.z)) { bd = d; best = o; }
@@ -9907,6 +9913,7 @@ function killByActor(b, k) {
   if (see) clog(`${b.name} fällt im Kampf gegen ${k.type === 'npc' ? (k.title || k.name) : k.name}.`, COL.grey);
   // was die Gefallenen trugen, bleibt liegen – wer zuerst kommt …
   if (!b.passive) dropLoot(b);
+  if (b.horde !== undefined && isHost()) hordeKill(b);
 }
 // Kampfschritt gegen ein anderes Wesen; true = kämpft
 function fightActor(a, w, dt) {
@@ -13935,6 +13942,8 @@ const ACH = [
   ['tiefenkoenig', 'Kampf', 'Königsmörder der Tiefe', 'Besiegt den Tiefenkönig.', 1, s => s.k.tiefenkoenig || 0],
   ['sternentraeger', 'Kampf', 'Sternenträger', 'Besiegt Skaldur, den Aschenfürsten.', 1, s => s.k.aschenfuerst || 0],
   ['sturmerprobt', 'Kampf', 'Sturmerprobt', 'Besiegt einen Gegner mitten im Gewitter.', 1, s => s.stormKill || 0],
+  ['hordenbrecher', 'Kampf', 'Hordenbrecher', 'Befreit ein Hordengebiet: alle Gegner und ihr Anführer besiegt.', 1, s => s.horde || 0],
+  ['heerschreck', 'Kampf', 'Schrecken der Horden', 'Befreit fünfmal ein Hordengebiet.', 5, s => s.horde || 0],
   ['erwacht', 'Erkundung', 'Erwacht', 'Findet den Weg aus der Höhle.', 1, () => story() >= 1 ? 1 : 0],
   ['wanderer', 'Erkundung', 'Wanderer', 'Legt 10 km zurück.', 10, () => Math.floor((G.dist || 0) / 1000)],
   ['weltenbummler', 'Erkundung', 'Weltenbummler', 'Legt 50 km zurück.', 50, () => Math.floor((G.dist || 0) / 1000)],
@@ -14092,6 +14101,8 @@ const ACH_REW = {
   tiefenkoenig: { gold: 5000, title: TT('Bezwinger der Tiefe', 'Bezwingerin der Tiefe'), pet: 'baer' },
   sternentraeger: { title: TT('der Sternenträger', 'die Sternenträgerin'), spell: 'sternenregen' },
   sturmerprobt: { title: TT('der Sturmerprobte', 'die Sturmerprobte'), spell: 'sturmruf' },
+  hordenbrecher: { gold: 800, title: TT('der Hordenbrecher', 'die Hordenbrecherin') },
+  heerschreck: { gold: 4000, title: TT('Schrecken der Horden') },
   erwacht: { items: { fackel: 2 } },
   wanderer: { gold: 200, title: TT('der Wanderer', 'die Wanderin'), pet: 'rabe' },
   weltenbummler: { title: TT('der Weltenbummler', 'die Weltenbummlerin'), spell: 'schattenschritt' },
@@ -14714,7 +14725,7 @@ function drawTree(tk) {
 // ============================================================
 const HILL_AMP = [2.4, 1.9, 2.8, 3.2, 1.5, 2.6, 0.5, 6.0, 2.6];
 const FLAT_CH = new Set(['~', '^', '=', 'C', 'W', 'V', 'Q', 'J', 'E', 'B', 'b', '#', '|', '@', 'g', '.', ':', '$', '&']);
-const SCENERY_CH = new Set(['i', 'u', 'j', 'a', 'M', 'v', 'x', 'e', 'z', 'Y', 'K', 'Ö']);
+const SCENERY_CH = new Set(['i', 'u', 'j', 'a', 'M', 'v', 'x', 'e', 'z', 'Y', 'K', 'Ö', 'Ü', 'Ä', 'ä']);
 const hash2 = (x, y, s = 0) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2246822519, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // ---------- Höhenfeld ----------
@@ -14825,6 +14836,9 @@ function groundPrec(m) {
 function groundMatAt(world, x, y) {
   const c = world.at(x, y);
   if (c === '~' || c === '^' || c === '=' || x < 0 || y < 0 || x >= world.w || y >= world.h) return null;
+  // Hordengebiete: zertrampelter Boden um die Feuer, Asche auf Totenfeldern und in Ruinen
+  const hg = world.ow.hground && world.ow.hground[y * world.w + x];
+  if (hg && (c === ' ' || SCENERY_CH.has(c))) return hg === 1 ? MAT.dirt : MAT.ash;
   const bio = world.biomeAt(x, y), inTown = world.townAt(x, y), hj = inTown && inTown.kind === 'hjaldorf';
   let edge = false; if (!inTown) for (let j = -1; j <= 1 && !edge; j++) for (let i = -1; i <= 1; i++) if ((world.biomeAt(x + i, y + j) === 3) !== (bio === 3)) { edge = true; break; }
   return (world.ow.tier || 1) % 6 === 3 && !inTown && bio === 4 && c === ' ' ? MAT.ash : c === ',' ? (bio === 3 ? MAT.snowdirt : MAT.dirt) : c === ':' ? MAT.square : c === 'y' ? MAT.field
@@ -14970,6 +14984,9 @@ function sceneryShape(world, x, y, c) {
   if (c === 'Y') return { t: 'c', r: 0.9 };
   if (c === 'K') return { t: 'c', r: 0.35 };
   if (c === 'Ö') return { t: 'c', r: 1.5 };
+  if (c === 'Ü') return { t: 'c', r: 0.25 };
+  if (c === 'Ä') return { t: 'c', r: 0.4 };
+  if (c === 'ä') return { t: 'c', r: 0.45 };
   if (c === 'v') return fenceAlongX(world, x, y) ? { t: 'b', hx: CELL / 2, hz: 0.12 } : { t: 'b', hx: 0.12, hz: CELL / 2 };
   return { t: 'b', hx: CELL / 2, hz: CELL / 2 };
 }
@@ -15050,6 +15067,7 @@ function sceneryParts(B, group, world, x, y, c, X, Z, R, bio, at, gy) {
     const blobs = [[0, 8.6, 0, 3.4], [2.6, 7.4, 0.6, 2.6], [-2.4, 7.6, -0.8, 2.7], [0.4, 7.2, 2.6, 2.5], [-0.6, 7.4, -2.6, 2.5], [1.6, 9.6, -1.2, 2.2], [-1.4, 9.4, 1.4, 2.1]];
     blobs.forEach(([bx, by, bz, br], k) => { const fg = new THREE.DodecahedronGeometry(br * s, 1); scaleUV(fg, 3, 3); B.add(fg, lm[k % 3], M4(X + bx * s, by * s, Z + bz * s, R() * 3, R())); });
   } else if (c === 'Y') { statueMesh(B, world, x, y, X, Z, R);
+  } else if (HORDE_CH.has(c)) { hordeDecoMesh(B, group, world, x, y, c, X, Z, R);
   } else if (c === 'K') { graveMesh(B, x, y, X, Z, R);
   } else if (c === 'Ö') { fountainMesh(B, world, x, y, X, Z);
   } else if (c === 'j' && world.at(x, y) === 'j') { campfireMesh(B, group, world, x, y, X, Z, R, gy);
@@ -15908,7 +15926,7 @@ function drawAimUI() {
   const hint2 = touch ? 'Am Rand halten: drehen' : 'Klick: wirken · Rechtsklick: abbrechen';
   // schmales Bild (Hochformat): unter Gruppenanzeige und Questliste, sonst unter dem Kompass
   const w = Math.min(VIEW.w - 8, Math.max(textW(hint), textW(hint2), textW(A.name)) + 12, 230), cx = Math.round(VIEW.x + VIEW.w / 2), x = cx - (w >> 1);
-  const y = VIEW.y + Math.round(SAFE.t) + (VIEW.w < 440 ? 50 : 15);
+  const y = VIEW.y + Math.round(SAFE.t) + 52;
   panel(x, y, w, 46, 'rgba(30,8,6,0.84)');
   drawText(A.name, cx - (textW(A.name) >> 1), y + 3, '#ff7050');
   drawText(hint, cx - (textW(hint) >> 1), y + 12, COL.text);
@@ -15929,6 +15947,296 @@ function drawAimUI() {
   BAR_ICONS.eisregen = mk(p => { for (const [x, y] of [[1, 0], [5, 1], [9, 0], [3, 5], [8, 5]]) { p.line(x, y, x, y + 3, BlL); p.set(x, y + 4, Wt); } p.rect(0, 10, 12, 2, Bl); p.set(2, 10, Wt); p.set(7, 10, Wt); });
   BAR_ICONS.blitzgewitter = mk(p => { p.ellipse(4, 2.5, 3.5, 2.2, Gy); p.ellipse(8, 2.5, 3.8, 2.5, [70, 70, 85]); p.line(6, 4, 4, 7, Y); p.line(4, 7, 7, 7, Y); p.line(7, 7, 5, 11, Wt); p.line(10, 5, 9, 8, BlL); });
   BAR_ICONS.erdbeben = mk(p => { p.rect(0, 6, 12, 6, Br); p.rect(0, 6, 12, 1, [170, 130, 80]); p.line(5, 6, 4, 8, BrD); p.line(4, 8, 6, 10, BrD); p.line(6, 10, 5, 11, BrD); p.line(9, 6, 10, 9, BrD); p.set(2, 3, [170, 130, 80]); p.set(8, 2, [170, 130, 80]); p.set(6, 4, [140, 100, 60]); });
+}
+
+// ============================================================
+//  Horden: zehn feste Gebiete in der Oberwelt mit 20 bis 50 Gegnern,
+//  von Stufe 3 (Goblinlager nahe Hjaldorf) bis Stufe 30 (Bruch der Tiefe).
+//  · Gegner stehen in Rotten (3–5) – wer eine angreift, holt nur diese
+//  · in der Mitte wartet ein Anführer; ist alles besiegt: Kriegsbeute
+//  · Gefallene bleiben gefallen; nach einem halben Tag ohne Kampf kommt
+//    Verstärkung, ein befreites Gebiet füllt sich nach einem Tag wieder
+//  · Karte: rote Kreise mit Stufe; im Gebiet zeigt die Anzeige, wie viele noch stehen
+// ============================================================
+const HORDE_THEMES = {
+  goblin: { names: ['Goblinlager', 'Goblinhort', 'Goblinbau'], foes: [['goblin', 'goblin', 'goblin'], ['goblin', 'goblin', 'ratte', 'ratte'], ['goblin', 'goblin', 'wolf']], leader: { kind: 'goblin', name: 'Goblinkönig', scale: 1.5 }, deco: 'camp', flag: 0x5a7a28 },
+  ratten: { names: ['Rattennest', 'Moderloch'], foes: [['ratte', 'ratte', 'ratte', 'ratte'], ['ratte', 'ratte', 'spinne'], ['spinne', 'spinne', 'ratte']], leader: { kind: 'rattenkoenig' }, deco: 'nest', flag: 0x6a5a40 },
+  wolf: { names: ['Wolfsrevier', 'Heulende Senke'], foes: [['wolf', 'wolf', 'wolf'], ['wolf', 'wolf', 'wolf', 'wolf'], ['baer'], ['wolf', 'wolf', 'baer']], leader: { kind: 'werwolf', name: 'Werwolf, Herr des Rudels' }, deco: 'bones', flag: 0x806040 },
+  bandit: { names: ['Räuberlager', 'Lager der Gesetzlosen'], foes: [['bandit', 'bandit', 'bandit'], ['bandit', 'bandit'], ['bandit', 'bandit', 'wolf']], leader: { kind: 'bandit', name: 'Räuberhauptmann', scale: 1.25 }, deco: 'camp', flag: 0x8a2020 },
+  spinne: { names: ['Spinnenhain', 'Netzwald'], foes: [['spinne', 'spinne', 'spinne'], ['spinne', 'spinne', 'spinne', 'spinne'], ['tiefenspinne', 'spinne']], leader: { kind: 'spinnenkoenigin' }, deco: 'web', flag: 0x404040 },
+  ork: { names: ['Orkheerlager', 'Kriegslager der Orks'], foes: [['ork', 'ork', 'goblin'], ['ork', 'ork', 'ork'], ['ork', 'wolf', 'wolf'], ['troll', 'ork']], leader: { kind: 'orkhaeuptling' }, deco: 'camp', flag: 0x902818 },
+  untot: { names: ['Totenfeld', 'Gräberheide'], foes: [['skelett', 'skelett', 'skelett'], ['skelett', 'geist'], ['geist', 'geist'], ['skelett', 'skelett', 'knochenritter']], leader: { kind: 'knochenfuerst' }, deco: 'graves', flag: 0x50506a },
+  troll: { names: ['Trollhöhen', 'Trollgrund'], foes: [['troll', 'troll'], ['troll', 'ork', 'ork'], ['steintroll'], ['troll', 'wolf', 'wolf']], leader: { kind: 'trollkoenig' }, deco: 'troll', flag: 0x506040 },
+  schatten: { names: ['Schattenmark', 'Verfluchte Ruinen'], foes: [['knochenritter', 'knochenritter'], ['schattengeist', 'schattengeist'], ['knochenritter', 'schattengeist', 'skelett'], ['grottenork', 'grottenork', 'grottenork']], leader: { kind: 'knochenfuerst', name: 'Schattenfürst', scale: 1.25 }, deco: 'ruin', flag: 0x302040 },
+  tiefe: { names: ['Bruch der Tiefe', 'Glutspalte'], foes: [['grottenork', 'grottenork'], ['steintroll'], ['glutschrat', 'glutschrat', 'glutschrat'], ['tiefenspinne', 'tiefenspinne'], ['grottenork', 'steintroll']], leader: { kind: 'steintroll', name: 'Kriegsherr der Tiefe', scale: 1.35 }, deco: 'ruin', flag: 0xa04010 }
+};
+// Stufe, Art, Anzahl – nach Entfernung von Hjaldorf aufsteigend
+const HORDE_PLAN = [[3, 'goblin', 20], [4, 'ratten', 22], [6, 'wolf', 25], [8, 'bandit', 28], [10, 'spinne', 30], [13, 'ork', 34], [16, 'untot', 38], [20, 'troll', 42], [25, 'schatten', 46], [30, 'tiefe', 50]];
+const HORDE_CH = new Set(['Ü', 'Ä', 'ä']);   // Schädelpfahl, Knochenhaufen, Spinnennetz
+
+// ---------- Weltentstehung ----------
+function placeHorden(ow) {
+  const { W, H, g, towns, tzone, tmap } = ow, R = mulberry32(ow.seed * 53 + 7);
+  ow.horden = []; ow.hground = new Uint8Array(W * H);
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? '*' : g[y][x];
+  const hj = towns[0], bad = new Set(['B', 'b', '$', '&', 'C', 'J', 'W', 'Q', 'V', 'g', '=', 'E', '|', '#', '@', ',', '.', ':', 'y', 'h', ...SCENERY_CH]);
+  const near = (list, x, y, d) => (list || []).some(o => Math.hypot(o.x - x, o.y - y) < d);
+  // Kandidaten: viel freie Fläche, keine Wege, Orte, Lehen, Verliese, Wegsteine in der Nähe
+  const cand = [];
+  for (let tries = 0; tries < 2600; tries++) {
+    const r = 10 + Math.floor(R() * 4), x = r + 8 + Math.floor(R() * (W - 2 * r - 16)), y = r + 8 + Math.floor(R() * (H - 2 * r - 40));
+    if (towns.some(t => Math.hypot(t.cx - x, t.cy - y) < 28 + r)) continue;
+    if (near(ow.entrances, x, y, r + 7) || near(ow.abyss, x, y, r + 8) || near(ow.waystones, x, y, r + 6) || (ow.tower && Math.hypot(ow.tower.x - x, ow.tower.y - y) < r + 14)) continue;
+    if ((ow.lands || []).some(l => Math.hypot(l.x0 + 7 - x, l.y0 + 7 - y) < r + 14)) continue;
+    let free = 0, all = 0, ok = true;
+    for (let j = -r; j <= r && ok; j++) for (let i = -r; i <= r; i++) {
+      if (i * i + j * j > r * r) continue;
+      const c = at(x + i, y + j), k = (y + j) * W + x + i; all++;
+      if (tzone[k] || tmap[k] || (ow.landmask && ow.landmask[k]) || (bad.has(c) && i * i + j * j < r * r * 0.5)) { ok = false; break; }
+      if (WALK_OW.has(c)) free++;
+    }
+    if (!ok || free < all * 0.62 || !WALK_OW.has(at(x, y))) continue;
+    cand.push({ x, y, r, d: Math.hypot(x - hj.cx, y - hj.cy) });
+  }
+  cand.sort((a, b) => a.d - b.d);
+  if (!cand.length) return;
+  // je Stufe ein Platz: gleichmäßig über die Entfernungen verteilt, mit Abstand zueinander
+  const dMin = cand[0].d, dMax = cand[cand.length - 1].d;
+  HORDE_PLAN.forEach(([lvl, theme, n], i) => {
+    const want = dMin + (dMax - dMin) * (i === 0 ? 0.02 : Math.pow(i / (HORDE_PLAN.length - 1), 0.9) * 0.97);
+    const pickC = cand.filter(c => !ow.horden.some(h => Math.hypot(h.x - c.x, h.y - c.y) < h.r + c.r + 26)).sort((a, b) => Math.abs(a.d - want) - Math.abs(b.d - want))[0];
+    if (!pickC) return;
+    const T = HORDE_THEMES[theme];
+    ow.horden.push({ id: ow.horden.length, x: pickC.x, y: pickC.y, r: pickC.r, lvl, theme, n, name: T.names[Math.floor(R() * T.names.length)] });
+  });
+  // Ausstattung: Feuer, Zelte, Pfähle, Knochen, Netze, Gräber, Ruinen – und zertrampelter Boden
+  for (const h of ow.horden) hordeDecorate(ow, h, mulberry32(ow.seed * 7 + h.id * 131));
+}
+function hordeDecorate(ow, h, R) {
+  const { W, g } = ow, at = (x, y) => g[y] ? g[y][x] : '*';
+  const free1 = (x, y) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (at(x + i, y + j) !== ' ' || ow.tmap[(y + j) * W + x + i]) return false; return true; };
+  const spot = (rMin, rMax) => { for (let t = 0; t < 60; t++) { const a = R() * 6.283, d = rMin + R() * (rMax - rMin), x = Math.round(h.x + Math.cos(a) * d), y = Math.round(h.y + Math.sin(a) * d); if (free1(x, y)) return { x, y }; } return null; };
+  const ground = (x, y, rad, v) => { for (let j = -Math.ceil(rad); j <= rad; j++) for (let i = -Math.ceil(rad); i <= rad; i++) { const d = Math.hypot(i, j) + hash2(x + i, y + j, 77) * 1.2; if (d <= rad && at(x + i, y + j) !== '~') ow.hground[(y + j) * W + x + i] = v; } };
+  const put = (ch, rMin, rMax, k) => { for (let i = 0; i < k; i++) { const p = spot(rMin, rMax); if (p) g[p.y][p.x] = ch; } };
+  const D = HORDE_THEMES[h.theme].deco, r = h.r;
+  if (D === 'camp' || D === 'troll' || D === 'ruin') {
+    const fires = D === 'camp' ? 2 + (h.n >= 30 ? 2 : 1) : 1;
+    for (let f = 0; f < fires; f++) {
+      const p = f === 0 ? { x: h.x + 2, y: h.y + 1 } : spot(r * 0.3, r * 0.7); if (!p) continue;
+      ground(p.x, p.y, D === 'ruin' ? 2.2 : 3, D === 'ruin' ? 2 : 1);
+      if (!free1(p.x, p.y) || !free1(p.x, p.y - 1)) continue;
+      g[p.y][p.x] = 'j';
+      if (D === 'camp') { g[p.y - 1][p.x] = 'a'; if (R() < 0.6 && at(p.x + 1, p.y) === ' ') g[p.y][p.x + 1] = 'x'; }
+    }
+  }
+  if (D === 'camp') { put('Ü', r * 0.75, r * 0.95, h.theme === 'bandit' ? 0 : 5); put('x', r * 0.2, r * 0.8, 3); put('Ä', r * 0.3, r * 0.9, 2); }
+  if (D === 'nest') { put('ä', r * 0.2, r * 0.9, 5); put('Ä', r * 0.1, r * 0.8, 5); for (let k = 0; k < 4; k++) { const p = spot(0, r * 0.7); if (p) ground(p.x, p.y, 2, 1); } }
+  if (D === 'bones') { put('Ä', r * 0.1, r * 0.9, 9); for (let k = 0; k < 3; k++) { const p = spot(0, r * 0.6); if (p) ground(p.x, p.y, 2.2, 1); } }
+  if (D === 'web') { put('ä', r * 0.1, r * 0.95, 11); put('Ä', r * 0.1, r * 0.8, 3); }
+  if (D === 'graves') {
+    ground(h.x, h.y, r * 0.75, 2);
+    for (let j = -4; j <= 4; j += 2) for (let i = -6; i <= 6; i += 2) { const x = h.x + i + (j % 4 ? 1 : 0), y = h.y + j; if ((i || j) && Math.hypot(x - h.x, y - h.y) > 1.5 && R() < 0.75 && free1(x, y)) g[y][x] = 'K'; }
+    put('z', r * 0.6, r * 0.9, 3); put('Ä', r * 0.3, r * 0.9, 4);
+  }
+  if (D === 'troll') { put('Ä', r * 0.1, r * 0.9, 8); put('Ü', r * 0.6, r * 0.95, 3); }
+  if (D === 'ruin') { ground(h.x, h.y, r * 0.55, 2); put('z', r * 0.3, r * 0.9, 6); put('Ü', r * 0.6, r * 0.95, 4); put('Ä', r * 0.2, r * 0.8, 5); }
+}
+const hordeAt = (x, y) => ((OW && OW.horden) || []).find(h => Math.hypot(h.x - x, h.y - y) <= h.r + 1);
+
+// ---------- Ausstattung (Meshes) ----------
+const HMAT = {};
+function hordeMats() {
+  if (HMAT.bone) return HMAT;
+  HMAT.bone = new THREE.MeshLambertMaterial({ color: 0xe4dcc4 });
+  HMAT.dark = new THREE.MeshLambertMaterial({ color: 0x1c1410 });
+  HMAT.pole = new THREE.MeshLambertMaterial({ color: 0x5a3e24 });
+  HMAT.fur = new THREE.MeshLambertMaterial({ color: 0x6a5238 });
+  const c = mkCanvas(64, 64), x = c.getContext('2d');
+  x.strokeStyle = 'rgba(245,245,250,0.95)'; x.lineWidth = 2;
+  for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; x.beginPath(); x.moveTo(32, 32); x.lineTo(32 + Math.cos(a) * 31, 32 + Math.sin(a) * 31); x.stroke(); }
+  for (let rr = 5; rr < 31; rr += 5) { x.beginPath(); for (let k = 0; k <= 10; k++) { const a = k / 10 * Math.PI * 2, q = rr * (0.92 + 0.08 * Math.cos(k * 3)); if (k) x.lineTo(32 + Math.cos(a) * q, 32 + Math.sin(a) * q); else x.moveTo(32 + Math.cos(a) * q, 32 + Math.sin(a) * q); } x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter;
+  HMAT.web = new THREE.MeshBasicMaterial({ map: t, color: 0xd8d8dc, transparent: true, alphaTest: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  HMAT.flags = {};
+  return HMAT;
+}
+const hflagMat = col => HMAT.flags[col] || (HMAT.flags[col] = new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide }));
+function hordeSkull(B, X, y, Z, s, rot) {
+  B.add(new THREE.SphereGeometry(0.2 * s, 7, 5), HMAT.bone, M4(X, y, Z, rot));
+  B.add(new THREE.BoxGeometry(0.24 * s, 0.12 * s, 0.2 * s), HMAT.bone, M4(X + Math.sin(rot) * 0.06 * s, y - 0.15 * s, Z + Math.cos(rot) * 0.06 * s, rot));
+  for (const sd of [-1, 1]) B.add(new THREE.BoxGeometry(0.07 * s, 0.07 * s, 0.05 * s), HMAT.dark, M4(X + Math.sin(rot) * 0.18 * s + Math.cos(rot) * sd * 0.075 * s, y - 0.01 * s, Z + Math.cos(rot) * 0.18 * s - Math.sin(rot) * sd * 0.075 * s, rot));
+}
+function hordeDecoMesh(B, group, world, x, y, c, X, Z, R) {
+  hordeMats();
+  const h = hordeAt(x, y), col = h ? HORDE_THEMES[h.theme].flag : 0x802020, rot = R() * 6.283;
+  if (c === 'Ü') {
+    // Schädelpfahl mit Fell und Wimpel
+    B.add(new THREE.CylinderGeometry(0.07, 0.1, 2.9, 6), HMAT.pole, M4(X, 1.45, Z));
+    B.add(new THREE.BoxGeometry(0.9, 0.07, 0.07), HMAT.pole, M4(X, 2.3, Z, rot));
+    hordeSkull(B, X, 3.02, Z, 1.15, rot);
+    for (const sd of [-1, 1]) hordeSkull(B, X + Math.cos(rot) * sd * 0.4, 2.12, Z - Math.sin(rot) * sd * 0.4, 0.6, rot);
+    B.add(new THREE.PlaneGeometry(0.42, 0.75), hflagMat(col), M4(X + Math.sin(rot) * 0.09, 1.85, Z + Math.cos(rot) * 0.09, rot));
+    B.add(new THREE.CylinderGeometry(0.22, 0.16, 0.35, 6), HMAT.fur, M4(X, 2.55, Z));
+  } else if (c === 'Ä') {
+    // Knochenhaufen: Schädel, Rippen, Röhrenknochen
+    hordeSkull(B, X + (R() - 0.5) * 0.6, 0.2, Z + (R() - 0.5) * 0.6, 1, rot);
+    for (let k = 0; k < 6; k++) { const a = R() * 6.283, d = 0.2 + R() * 0.7; B.add(new THREE.CylinderGeometry(0.035, 0.045, 0.5 + R() * 0.4, 5), HMAT.bone, M4(X + Math.cos(a) * d, 0.06, Z + Math.sin(a) * d, R() * 3, Math.PI / 2)); }
+    for (let k = 0; k < 4; k++) B.add(new THREE.TorusGeometry(0.22, 0.025, 4, 8, Math.PI), HMAT.bone, M4(X - 0.3 + k * 0.14, 0.08, Z + 0.4, rot, Math.PI / 2));
+  } else if (c === 'ä') {
+    // Spinnennetz zwischen zwei toten Ästen
+    const s = 1.1 + R() * 0.5, ax = Math.cos(rot), az = -Math.sin(rot);
+    for (const sd of [-1, 1]) B.add(new THREE.CylinderGeometry(0.05, 0.08, 2.6 * s, 5), HMAT.pole, M4(X + ax * sd * 0.95 * s, 1.2 * s, Z + az * sd * 0.95 * s, rot, sd * 0.18));
+    B.add(new THREE.PlaneGeometry(1.9 * s, 1.9 * s), HMAT.web, M4(X, 1.25 * s, Z, rot));
+  }
+}
+
+// ---------- Zustand (liegt beim Gastgeber in den Weltdaten) ----------
+const HORDE_REFILL = 12 * 60, HORDE_RESPAWN = 24 * 60;   // Spielminuten
+function hordeState(h) {
+  G.flags.horden = G.flags.horden || {};
+  const s = G.flags.horden[h.id] || (G.flags.horden[h.id] = { k: [], t: 0, c: 0 });
+  if (s.c && G.time > s.c + HORDE_RESPAWN) { s.k = []; s.c = 0; s.t = 0; }
+  else if (!s.c && s.k.length && G.time > s.t + HORDE_REFILL) { s.k = []; s.t = 0; }
+  return s;
+}
+// Aufstellung: feste Rotten, in der Mitte der Anführer mit Leibwache
+function hordeSlots(h) {
+  if (h.slots) return h.slots;
+  const T = HORDE_THEMES[h.theme], R = mulberry32(OW.seed * 13 + h.id * 977), w = WORLDS.over, slots = [];
+  const ok = (x, y) => w.walkable(x, y) && !hordeBlocked(w, x, y);
+  slots.push({ kind: T.leader.kind, leader: true, cx: h.x, cy: h.y, g: 0, ml: h.lvl + 3 });
+  for (const k of T.foes[0].slice(0, 2)) slots.push({ kind: k, cx: h.x, cy: h.y, g: 0, ml: h.lvl + 1 });
+  const centers = [{ x: h.x, y: h.y }];
+  let gi = 1;
+  for (let tries = 0; slots.length < h.n && tries < 900; tries++) {
+    const a = R() * 6.283, d = 2.5 + Math.sqrt(R()) * (h.r - 2.5), x = Math.round(h.x + Math.cos(a) * d), y = Math.round(h.y + Math.sin(a) * d);
+    if (!ok(x, y) || centers.some(c => Math.hypot(c.x - x, c.y - y) < (tries < 500 ? 3.2 : 2.4))) continue;
+    centers.push({ x, y });
+    const pack = T.foes[Math.floor(R() * T.foes.length)], ml = h.lvl + (R() < 0.3 ? 1 : 0);
+    for (const k of pack) if (slots.length < h.n) slots.push({ kind: k, cx: x, cy: y, g: gi, ml });
+    gi++;
+  }
+  // kaum Platz? Dann werden die Rotten größer
+  for (let k = 0; slots.length < h.n && gi > 1 && k < 200; k++) { const sl = slots[3 + Math.floor(R() * (slots.length - 3))]; if (sl) slots.push(Object.assign({}, sl)); }
+  return (h.slots = slots);
+}
+const hordeBlocked = (w, x, y) => { const c = w.at(x, y); return c === '~' || c === '^'; };
+function hordeSpawn(h) {
+  const w = WORLDS.over, s = hordeState(h), slots = hordeSlots(h), T = HORDE_THEMES[h.theme];
+  slots.forEach((sl, i) => {
+    if (s.k.includes(i)) return;
+    const ang = Math.random() * 6.283, rr = sl.leader ? 0 : 0.4 + Math.random() * 1.1;
+    const [x, z] = collideCircle(w, cellX(sl.cx) + Math.cos(ang) * rr, cellZ(sl.cy) + Math.sin(ang) * rr, 0.35);
+    const a = spawnMob(w, sl.kind, x, z, `H${h.id}_${sl.g}`, sl.ml);
+    a.horde = h.id; a.hslot = i; a.hx = x; a.hz = z; a.heading = Math.random() * 6.283;
+    if (sl.leader) {
+      const L = T.leader;
+      if (!a.boss) { a.boss = true; a.le = a.leMax = Math.round(a.le * 3.2); a.ap = Math.round(a.ap * 4); a.at += 2; a.pa += 1; a.rs += 1; }
+      if (L.name) a.name = `${L.name} (St.${a.ml})`;
+      if (L.scale) { a.h *= L.scale; a.sp.scale.y = a.h; a.reach = (a.reach || 2) * Math.min(1.3, L.scale); }
+    }
+  });
+  h.spawned = true;
+}
+function hordeDespawn(h) {
+  for (const a of ACTORS.slice()) if (a.horde === h.id && a.wid === 'over' && !a.proxy) removeActor(a);
+  h.spawned = false;
+}
+// Ein Gegner der Horde fällt (Gastgeber)
+function hordeKill(a) {
+  const h = (OW.horden || [])[a.horde]; if (!h) return;
+  const s = hordeState(h); if (!s.k.includes(a.hslot)) s.k.push(a.hslot);
+  s.t = G.time;
+  const total = hordeSlots(h).length;
+  if (s.k.length >= total && !s.c) { s.c = G.time; hordeCleared(h, a); }
+}
+function hordeCleared(h, last) {
+  const lvl = h.lvl + tierBonus(), ap = lvl * 45 + h.n * 6, mf = G.st ? G.st.mf : 0;
+  // Kriegsbeute dort, wo der Anführer stand
+  const sl = hordeSlots(h)[0], X = cellX(sl.cx), Z = cellZ(sl.cy), pos = () => { const t = Math.random() * 6.283, r = 0.4 + Math.random() * 1.2; return [X + Math.cos(t) * r, Z + Math.sin(t) * r]; };
+  let [x, z] = pos(); spawnDrop('over', x, z, { gold: Math.round(lvl * 55 * (1 + Math.random() * 0.4)) });
+  for (let i = 0; i < 2 + (h.n >= 40 ? 1 : 0); i++) { [x, z] = pos(); spawnDrop('over', x, z, rollItem(lvl + 3, { boss: true, mf })); }
+  [x, z] = pos(); spawnDrop('over', x, z, { potion: 'heiltrank' });
+  if (Math.random() < 0.6) { [x, z] = pos(); spawnDrop('over', x, z, scrollItem()); }
+  // alle Helden in der Nähe bekommen den Lohn
+  if (world.id === 'over' && Math.hypot(P.x - X, P.z - Z) < 90) hordeReward(h.name, ap);
+  for (const pid in REMOTES) { const r = REMOTES[pid]; if (r.wid === 'over' && Math.hypot(r.x - X, r.z - Z) < 90) NET.sendTo(pid, { t: 'horde', name: h.name, ap }); }
+}
+function hordeReward(name, ap) {
+  gainAP(ap); SFX.win(); achEvent('horde');
+  toast(`${name} befreit! +${ap} AP`, COL.gold, 7);
+  flash(`${name} ist befreit – die Kriegsbeute liegt beim Anführer!`, 5);
+}
+
+// ---------- Lenkung (Gastgeber, jede Sekunde) ----------
+function hordeDirector(dt) {
+  const w = WORLDS.over; if (!w || !OW || !OW.horden || !isHost()) return;
+  w.hordeT = (w.hordeT ?? 0.5) - dt;
+  if (w.hordeT <= 0) {
+    w.hordeT = 1;
+    const players = []; if (world.id === 'over' && G.mode === 'game') players.push({ x: P.x, z: P.z });
+    for (const pid in REMOTES) if (REMOTES[pid].wid === 'over') players.push(REMOTES[pid]);
+    for (const h of OW.horden) {
+      const X = cellX(h.x), Z = cellZ(h.y), R = h.r * CELL, dmin = Math.min(1e9, ...players.map(p => Math.hypot(p.x - X, p.z - Z)));
+      if (!h.spawned && dmin < R + 75) hordeSpawn(h);
+      else if (h.spawned && dmin > R + 120) hordeDespawn(h);
+    }
+  }
+  // wer nicht kämpft, schlendert ums Feuer und kehrt nach einer Verfolgung heim
+  for (const a of ACTORS) {
+    if (a.horde === undefined || a.dead || a.proxy || a.wid !== 'over' || a.aggro || a.foeA || a.stunT > 0 || a.sleep > 0 || a.fearT > 0) continue;
+    const dh = Math.hypot(a.x - a.hx, a.z - a.hz);
+    if (!a.mill) {
+      if (dh > 6 || Math.random() < dt * 0.07) { const t = Math.random() * 6.283, r = Math.random() * 2.2; a.mill = { x: a.hx + Math.cos(t) * r, z: a.hz + Math.sin(t) * r, far: dh > 6, t: 12 }; }
+      else { a.walking = false; continue; }
+    }
+    a.mill.t -= dt;
+    if (Math.hypot(a.mill.x - a.x, a.mill.z - a.z) < 0.4 || a.mill.t <= 0) { a.mill = null; a.walking = false; continue; }
+    chaseStep(a, w, a.mill.x, a.mill.z, dt, 0.3, a.mill.far ? 0.9 : 0.35); a.walking = true;
+  }
+}
+
+// ---------- Anzeige ----------
+let HORDE_IN = null;
+function hordeHere() {
+  if (!world || world.kind !== 'over' || !OW || !OW.horden) return null;
+  const cx = P.x / CELL, cy = P.z / CELL;
+  return OW.horden.find(h => Math.hypot(h.x - cx, h.y - cy) <= h.r + 3) || null;
+}
+function hordeLeft(h) {
+  if (isHost()) { const s = hordeState(h); return hordeSlots(h).length - s.k.length; }
+  const X = cellX(h.x), Z = cellZ(h.y);
+  return ACTORS.filter(a => a.proxy && a.type === 'mob' && !a.dead && a.wid === 'over' && Math.hypot(a.x - X, a.z - Z) < h.r * CELL + 4 && !isPassive(a)).length;
+}
+// Meldung beim Betreten und Zeile unter dem Kompass
+function drawHordeHUD() {
+  const h = hordeHere();
+  if (h !== HORDE_IN) {
+    HORDE_IN = h;
+    if (h) {
+      const lvl = h.lvl + tierBonus(), left = hordeLeft(h), pl = G.pc.level;
+      toast(`${h.name} – Stufe ${lvl}, ${left ? left + ' Gegner' : 'befreit'}${left && lvl > pl + 4 ? ' – viel zu gefährlich!' : left && lvl > pl + 1 ? ' – gefährlich!' : ''}`, left && lvl > pl + 1 ? COL.red : COL.orange, 5);
+    }
+  }
+  if (!h) return;
+  const lvl = h.lvl + tierBonus(), left = hordeLeft(h), txt = left ? `${h.name} · St.${lvl} · ${left} Gegner` : `${h.name} · befreit`;
+  // rechts unter der Questliste, damit sich nichts überdeckt
+  const xr = VIEW.x + VIEW.w - Math.round(SAFE.r) - 3, y = Math.max(G.trackerBottom || 0, VIEW.y + Math.round(SAFE.t) + 16) + 1, w = textW(txt) + 6;
+  fillR(xr - w, y, w, 10, 'rgba(10,4,4,0.65)');
+  drawText(txt, xr - w + 3, y + 1, left ? (lvl > G.pc.level + 1 ? COL.red : COL.orange) : COL.green);
+  G.trackerBottom = y + 11;   // Meldungen rutschen darunter
+}
+// Karte: rote Kreise mit Stufe
+function drawMapHorden(toX, toY, sc) {
+  for (const h of (OW && OW.horden) || []) {
+    const s = G.flags.horden && G.flags.horden[h.id], done = s && s.c && G.time <= s.c + HORDE_RESPAWN, x = toX(h.x), y = toY(h.y), r = Math.max(3, h.r * sc);
+    ctx.strokeStyle = done ? 'rgba(90,90,90,0.8)' : 'rgba(190,20,20,0.85)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    fillR(Math.round(x) - 2, Math.round(y) - 2, 5, 5, '#000'); fillR(Math.round(x) - 1, Math.round(y) - 1, 3, 3, done ? '#808080' : '#e02020');
+    const lab = `St.${h.lvl + tierBonus()}`;
+    drawText(lab, Math.round(x - textW(lab) / 2), Math.round(y + 3), done ? '#606060' : '#a00000', null);
+    if (sc >= 1.5) drawText(h.name, Math.round(x - textW(h.name) / 2), Math.round(y - 11), INK, null);
+  }
 }
 
 </script>
