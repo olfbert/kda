@@ -7744,9 +7744,11 @@ function openScreen(m) { G.mode = m; G.sel = null; if (m === 'map') G.mapFollow 
 function closeScreen() { G.mode = 'game'; G.trade = null; SFX.blip(); lockPointer(); }
 function screenTabs(active) {
   const tabs = [['sheet', 'Held'], ['inv', 'Inventar'], ['skills', PW > 360 ? 'Fertigkeiten' : 'Fertigk.'], ['quests', 'Quests'], ['map', 'Karte']];
-  const tw = Math.min(84, Math.floor((PW - 66) / 5)) - 2;
+  // schmal (Hochformat): »Zurück« wird ein kleines X, damit die Reiter Luft haben
+  const narrow = PW < 360, bw = narrow ? 16 : 44;
+  const tw = Math.min(84, Math.floor((PW - 8 - bw - 10) / 5)) - 2;
   tabs.forEach(([m, l], i) => button(8 + i * (tw + 2), 7, tw, 12, l, () => { G.mode = m; G.sel = null; SFX.blip(); }, { active: active === m }));
-  button(PW - 50, 7, 44, 12, 'Zurück', () => closeScreen());
+  button(PW - 6 - bw, 7, bw, 12, narrow ? 'X' : 'Zurück', () => closeScreen(), narrow ? { tip: 'Zurück' } : {});
 }
 
 // ---------- Held ----------
@@ -7791,14 +7793,22 @@ function drawSheet() {
   const pc = G.pc, st = G.st;
   G.sheetHov = null;
   fillR(12, 24, 52, 52, INK); ctx.drawImage(portraitOf(pc), 14, 26, 48, 48);
-  drawText(myTitle() ? `${pc.name}, ${myTitle()}`.slice(0, Math.floor((kx - 160) / 6) + 14) : pc.name, 70, 24, INKR, null);
-  drawText(`Stufe ${pc.level}  AP ${pc.ap}/${AP_NEXT(pc.level)}`, 70, 34, INK, null);
-  drawText(`Besiegt: ${G.kills}`, 70, 44, INKL, null);
-  const lt = myLandTitle(); if (lt) drawText(lt.slice(0, Math.floor((PW - 200) / 6)), 70, 54, '#206020', null); else drawText(`Spielzeit: ${Math.floor(G.playTime / 60)} Min.`, 70, 54, INKL, null);
-  if (pc.cheated) drawText('Cheats benutzt', 70, 72, '#7030b0', null);
-  button(kx - 90, 64, 84, 12, `Erfolge ${achCount()}/${ACH.length}`, () => openAchievements());
-  if (pc.bounty) drawText(`Kopfgeld: ${fmtMoney(pc.bounty)}`, 70, 64, '#a01010', null);
-  else if (st.rabatt) drawText(`Händlerrabatt: ${st.rabatt}%`, 70, 64, '#206020', null);
+  if (pc.cheated) { fillR(14, 66, 48, 8, 'rgba(20,10,30,0.75)'); drawText('Cheats', 20, 66, '#c080ff', null); }
+  // Kopfblock: Zeilen links neben dem Bild, nie in die Söldnerspalte hinein
+  const lw = mx - 76, lc = Math.max(10, Math.floor(lw / 6)), fit = t => t.length > lc ? t.slice(0, lc - 1) + '…' : t;
+  const lines = [{ t: myTitle() ? `${pc.name}, ${myTitle()}` : pc.name, c: INKR }];
+  const apT = `AP ${pc.ap}/${AP_NEXT(pc.level)}`, stT = `Stufe ${pc.level}`;
+  if ((stT + '  ' + apT).length <= lc) lines.push({ t: stT + '  ' + apT, c: INK }); else lines.push({ t: stT, c: INK }, { t: apT, c: INK });
+  const lt = myLandTitle(), opt = [
+    { p: 0, t: pc.bounty ? `Kopfgeld ${fmtMoney(pc.bounty)}` : '', c: '#a01010' },
+    { p: 1, t: (() => { const m = Math.floor(G.playTime / 60), t = `Besiegt ${G.kills} · ${m < 120 ? m + ' Min' : Math.floor(m / 60) + ' Std'}`; return t.length <= lc ? t : `Besiegt: ${G.kills}`; })(), c: INKL },
+    { p: 2, t: lt, c: '#206020' },
+    { p: 3, t: !pc.bounty && st.rabatt ? `Händlerrabatt: ${st.rabatt}%` : '', c: '#206020' }
+  ].filter(o => o.t);
+  const keep = opt.slice().sort((a, b) => a.p - b.p).slice(0, Math.max(0, 4 - lines.length));
+  for (const o of opt) if (keep.includes(o)) lines.push(o);
+  lines.forEach((l, i) => drawText(fit(l.t), 70, 24 + i * 9, l.c, null));
+  button(70, 64, Math.min(lw, 96), 11, `Erfolge ${achCount()}/${ACH.length}`, () => openAchievements());
   // Söldner (kompakt)
   drawText('Söldner', mx, 24, INKR, null);
   if (!G.mercs.length) { drawText('Keine – in', mx, 34, INKL, null); drawText('Tavernen anheuern', mx, 43, INKL, null); }
@@ -7838,14 +7848,17 @@ function drawSheet() {
   if (st.gold) ex.push(`Gold +${st.gold}%`); if (st.mf) ex.push(`Funde +${st.mf}%`); if (st.untot) ex.push(`gg. Untote +${st.untot}%`); if (st.tier) ex.push(`gg. Tiere +${st.tier}%`);
   if (st.stealth) ex.push('Schleichen'); if (st.aura) ex.push('Heilaura'); if (st.sprung) ex.push('Federleicht');
   if (st.pFrost) ex.push(`Frost ${st.pFrost}%`); if (st.pBlitz) ex.push(`Blitz ${st.pBlitz}%`); if (st.pDoppel) ex.push(`Doppelschlag ${st.pDoppel}%`); if (st.pFurcht) ex.push(`Panik ${st.pFurcht}%`);
-  if (ex.length) { const t = ex.join(', '), n = cplFor(kw); sheetRow(kx, 148, kw, 'extra'); drawText((t.length > n ? t.slice(0, n - 1) + '…' : t), kx, 148, '#2040a0', null); }
-  if (st.offOff) drawText('Nebenhand passt nicht!', kx, 148 + (ex.length ? 9 : 0), '#a02010', null);
+  // eine Zeile unter den Kampfwerten: Besonderes, oder die Warnung zur Nebenhand (Einzelheiten beim Antippen)
+  // gibt es beides, wechseln sich die Zeilen alle drei Sekunden ab
+  const warnNow = st.offOff && (!ex.length || Math.floor(performance.now() / 3000) % 2 === 0);
+  if (warnNow) { sheetRow(kx, 148, kw, 'extra'); drawText('Nebenhand passt nicht!'.slice(0, cplFor(kw)), kx, 148, '#a02010', null); }
+  else if (ex.length) { const t = ex.join(', '), n = cplFor(kw); sheetRow(kx, 148, kw, 'extra'); drawText((t.length > n ? t.slice(0, n - 1) + '…' : t), kx, 148, '#2040a0', null); }
   // Erklärung unten
   fillR(10, 160, PW - 20, 1, INKL);
   const key = G.sheetHov || G.sheetPin;
   let txt = 'Tippe auf eine Eigenschaft oder einen Wert, um zu sehen, was er bewirkt.';
   if (key && key.startsWith('a:')) txt = attrInfo(key.slice(2), pc, st);
-  else if (key === 'extra') txt = 'Besonderes: ' + ex.join(', ') + '.';
+  else if (key === 'extra') txt = (st.offOff ? 'Nebenhand passt nicht: Schild, Parierwaffe oder Köcher wirken nur mit der passenden Haupthand (Köcher mit Bogen, sonst ohne Bogen). ' : '') + (ex.length ? 'Besonderes: ' + ex.join(', ') + '.' : '');
   else if (key) txt = STAT_INFO[key];
   wrapText(txt, cplFor(PW - 24)).slice(0, 4).forEach((l, i) => drawText(l, 12, 163 + i * 8, key ? INK : INKL, null));
 }
