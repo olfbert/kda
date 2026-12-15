@@ -3427,17 +3427,6 @@ function vendorStock(type, level, seed) {
 // ============================================================
 
 const ATTRS = ['MU', 'KL', 'IN', 'CH', 'FF', 'GE', 'KK'];
-const SKILLS = {
-  klinge: { name: 'Klingenkunst', desc: 'Schwerter und Dolche: +1 AT, +6% Schaden je Stufe', max: 10 },
-  wucht: { name: 'Wuchtwaffen', desc: 'Äxte und Hämmer: +1 AT, +8% Schaden je Stufe', max: 10 },
-  bogen: { name: 'Bogenkunst', desc: 'Bögen: +1 Fernkampf, +6% Schaden je Stufe', max: 10 },
-  stab: { name: 'Stabkampf', desc: 'Alle Stäbe: +1 AT, +6% Schaden je Stufe; mit Stab in der Hand +1 AE alle 10 Sek. je 2 Stufen', max: 10 },
-  schild: { name: 'Schildkampf', desc: '+1 Parade je Stufe', max: 8 },
-  zaeh: { name: 'Zähigkeit', desc: '+5 Lebensenergie je Stufe', max: 10 },
-  regen: { name: 'Regeneration', desc: '+1 LE alle 10 Sek. je Stufe', max: 8 },
-  astral: { name: 'Astralkraft', desc: '+5 Astralenergie je Stufe', max: 10 },
-  zauberkunde: { name: 'Zauberkunde', desc: '+1 Rang auf alle Zauber je 2 Stufen', max: 6 }
-};
 // Zauber stehen im Zauberbuch (siehe Magie); Fertigkeitspunkte können auch Zauber vertiefen
 const ITEMS = {
   heiltrank: { name: 'Heiltrank', price: 120, desc: 'Heilt 2W6+6 LE' },
@@ -3520,7 +3509,7 @@ function resetWorlds() {
   world = null;
 }
 function makePC(o) {
-  const pc = { name: o.name, look: o.look, attr: Object.assign({}, o.attr), level: 1, ap: 0, attrPts: 0, skillPts: 1, skills: {}, equip: {}, inv: [], le: 1, ae: 0, cd: 0, swing: 0, hurt: 0, down: false, bounty: 0 };
+  const pc = { name: o.name, look: o.look, attr: Object.assign({}, o.attr), level: 1, ap: 0, attrPts: 0, skillPts: 1, treeV: 1, skills: {}, equip: {}, inv: [], le: 1, ae: 0, cd: 0, swing: 0, hurt: 0, down: false, bounty: 0 };
   const sw = START_WEAPONS[o.weapon || 0];
   pc.equip.waffe = newItem(sw[1], 1, 2);
   pc.equip.ruestung = newItem('gambeson', 1, 0);
@@ -3558,7 +3547,7 @@ function setupWorld(rec) {
 // Held betritt eine Welt (eigene oder neue); pos = gespeicherter Ort dieses Helden in dieser Welt
 function enterHeroWorld(rec) {
   setupWorld(rec);
-  updateInvMax(); achRewardsCatchUp();
+  ensureTree(G.pc); updateInvMax(); achRewardsCatchUp();
   if (!G.pc.fackelGabe) { G.pc.fackelGabe = 1; G.items.fackel = (G.items.fackel || 0) + 2; }   // ältere Helden: zwei Fackeln im Rucksack
   heroEnterWorldKey(String(rec.seed));
   recalc();
@@ -3610,30 +3599,31 @@ function computeStats(pc) {
     A, wtype, ranged,
     leMax: 20 + A.KK + Math.floor(A.MU / 2) + (pc.level - 1) * 4 + (sk.zaeh || 0) * 5 + ms('le'),
     aeMax: Math.max(0, Math.round((A.KL + A.IN + A.CH) / 1.5) - 12) + (sk.astral || 0) * 5 + (pc.level - 1) + ms('ae'),
-    at: Math.round(5 + (A.MU + A.GE + A.KK) / 5) + (wtype === 'klinge' ? sk.klinge || 0 : wtype === 'wucht' ? sk.wucht || 0 : wtype === 'stab' ? sk.stab || 0 : 0) + ms('at') + bl + rage * 3,
-    fk: Math.round(5 + (A.IN + A.FF + A.KK) / 5) + (sk.bogen || 0) + ms('at') + bl,
+    at: Math.round(5 + (A.MU + A.GE + A.KK) / 5) + Math.min(10, wtype === 'klinge' ? sk.klinge || 0 : wtype === 'wucht' ? sk.wucht || 0 : wtype === 'stab' ? sk.stab || 0 : 0) + ms('at') + bl + rage * 3,
+    fk: Math.round(5 + (A.IN + A.FF + A.KK) / 5) + Math.min(10, sk.bogen || 0) + ms('at') + bl,
     pa: Math.round(3 + (A.IN + A.GE + A.KK) / 5) + (sk.schild || 0) + paItems + ms('pa') + bl - rage * 3,
     rs: rsItems + ms('rs'),
     dmg: w ? (w.dmg || wb.dmg) : [1, 6, 0],
     dmgFlat: ms('dmg') + (!ranged ? Math.max(0, Math.floor((A.KK - 11) / 2)) : 0),
-    dmgPct: ms('dmgp') + rage * 50 + brr * 30 + (wtype === 'klinge' ? 6 * (sk.klinge || 0) : wtype === 'wucht' ? 8 * (sk.wucht || 0) : wtype === 'bogen' ? 6 * (sk.bogen || 0) : wtype === 'stab' ? 6 * (sk.stab || 0) : 0),
+    dmgPct: ms('dmgp') + rage * 50 + brr * 30 + (wtype === 'klinge' ? 5 * (sk.klinge || 0) : wtype === 'wucht' ? 6 * (sk.wucht || 0) : wtype === 'bogen' ? 5 * (sk.bogen || 0) : wtype === 'stab' ? 5 * (sk.stab || 0) : 0),
     fire: ms('fire'), cd: (wb ? wb.cd : 0.8) / (1 + ms('ias') / 100),
     steal: ms('steal') + brr * 10, regen: ms('regen') + (sk.regen || 0), gold: ms('gold'), mf: ms('mf'),
     spellBonus: ms('spell') + Math.floor((sk.zauberkunde || 0) / 2),
     speed: (1 + (A.GE - 12) * 0.015) * (1 + ms('tempo') / 100) * (ibuf('sprint') ? 1.6 : 1),
     krit: ms('krit'), ausweichen: Math.min(40, ms('ausweichen')), dornen: ms('dornen'), untot: ms('untot'), tier: ms('tier'),
     pFrost: ms('p_frost'), pBlitz: ms('p_blitz'), pDoppel: ms('p_doppel'), pFurcht: ms('p_furcht'),
-    stealth: ms('stealth') > 0, aura: ms('aura'), sprung: ms('sprung') > 0, regenae: ms('regenae') + (wtype === 'stab' ? Math.floor((sk.stab || 0) / 2) : 0),
+    stealth: ms('stealth') > 0, aura: ms('aura'), sprung: ms('sprung') > 0, regenae: ms('regenae') + (wtype === 'stab' ? Math.min(5, Math.floor((sk.stab || 0) / 2)) : 0),
     // Händlerrabatt durch Charisma: 2 % je Punkt über 10, höchstens 20 %
     rabatt: clamp((A.CH - 10) * 2, 0, 20),
     ispells: Object.keys(ISPELLS).filter(k => ms('sp_' + k) > 0),
     offOff: pc.equip.schild && !off
   };
-  return st;
+  return treeStats(pc, st);
 }
 function rollPCDamage() {
   const st = G.st;
-  return Math.max(1, Math.round((roll(st.dmg[0], st.dmg[1], st.dmg[2]) + st.dmgFlat) * (1 + st.dmgPct / 100)));
+  const low = st.lowDmg && G.pc.le < st.leMax / 2 ? st.lowDmg : 0;   // Unbeugsam
+  return Math.max(1, Math.round((roll(st.dmg[0], st.dmg[1], st.dmg[2]) + st.dmgFlat) * (1 + (st.dmgPct + low) / 100)));
 }
 function partyList() { return [G.pc, ...G.mercs]; }
 const alive = () => partyList().filter(h => !h.down);
@@ -3649,11 +3639,11 @@ function toast(text, col = COL.hi, dur = 3.5) { G.toasts.push({ text, col, t: du
 function gainAP(ap) {
   const pc = G.pc; pc.ap += ap;
   while (pc.ap >= AP_NEXT(pc.level)) {
-    pc.level++; pc.attrPts += 1; pc.skillPts += 1;
+    pc.level++; pc.attrPts += 1; pc.skillPts += 2;
     if (pc.level === UNDER_MIN_LVL) later(2, underHint);
     recalc(); pc.le = G.st.leMax; pc.ae = G.st.aeMax; pc.down = false;
     for (const m of G.mercs) { m.level = pc.level; mercStats(m); m.le = m.leMax; m.down = false; }
-    SFX.level(); toast(`Stufe ${pc.level}! +1 Eigenschaft, +1 Fertigkeit (C / K)`, COL.gold, 6);
+    SFX.level(); toast(`Stufe ${pc.level}! +1 Eigenschaft, +2 Fertigkeitspunkte (C / K)`, COL.gold, 6);
   }
 }
 
@@ -4241,7 +4231,7 @@ function restMenu() {
 function usePotion(k, h) {
   if (!hasItem(k)) return false;
   const leMax = h === G.pc ? G.st.leMax : h.leMax;
-  if (k === 'heiltrank') { const v = roll(2, 6, 6); h.le = Math.min(leMax, Math.max(0, h.le) + v); h.down = false; addItem(k, -1); SFX.heal(); return `${h.name}: +${v} LE`; }
+  if (k === 'heiltrank') { const v = Math.round(roll(2, 6, 6) * (1 + ((G.st && G.st.potion) || 0) / 100)); h.le = Math.min(leMax, Math.max(0, h.le) + v); h.down = false; addItem(k, -1); SFX.heal(); return `${h.name}: +${v} LE`; }
   if (k === 'zaubertrank') { if (h !== G.pc || !G.st.aeMax) return false; const v = roll(2, 6, 8); h.ae = Math.min(G.st.aeMax, h.ae + v); addItem(k, -1); SFX.magic(); return `${h.name}: +${v} AE`; }
   return false;
 }
@@ -5319,7 +5309,7 @@ function hotbarState(s) {
   if (s.torch) return { ok: torchLit() || (G.items.fackel || 0) > 0 || G.pc.torchLeft > 0, info: torchLit() ? Math.ceil(G.pc.torchLeft / 60) + 'm' : 'x' + (G.items.fackel || 0) };
   if (s.ispell) { const r = Math.max(0, ((G.icd || {})[s.ispell] || 0) - TIME); return { ok: !G.pc.down && r <= 0, info: r > 0 ? String(Math.ceil(r)) : '', cd: r, cdMax: ISPELLS[s.ispell].cd }; }
   const sp = SPELLS[s.spell], scd = Math.max(0, ((G.scd || {})[s.spell] || 0) - TIME);
-  return { ok: !G.pc.down && G.pc.ae >= sp.ae && G.pc.cd <= 0 && scd <= 0, info: scd > 0 ? String(Math.ceil(scd)) : String(sp.ae), cd: scd > 0 ? scd : G.pc.cd, cdMax: scd > 0 ? sp.cd : undefined };
+  return { ok: !G.pc.down && G.pc.ae >= spellCost(sp) && G.pc.cd <= 0 && scd <= 0, info: scd > 0 ? String(Math.ceil(scd)) : String(spellCost(sp)), cd: scd > 0 ? scd : G.pc.cd, cdMax: scd > 0 ? spellCd(sp) : undefined };
 }
 function useHotbar(i) {
   if (G.mode !== 'game' || G.dlg.length || G.interior || G.pc.down) return;
@@ -5637,7 +5627,7 @@ function updateCombat(dt) {
   G.regenT = (G.regenT || 0) + dt;
   if (G.regenT >= 10) {
     G.regenT = 0;
-    if (!pc.down) { pc.le = Math.min(G.st.leMax, pc.le + G.st.regen + G.st.aura + (G.fight ? 0 : 1)); pc.ae = Math.min(G.st.aeMax, pc.ae + 1 + (pc.skills.astral || 0) + G.st.regenae); }
+    if (!pc.down) { pc.le = Math.min(G.st.leMax, pc.le + G.st.regen + G.st.aura + (G.fight ? 0 : 1)); pc.ae = Math.min(G.st.aeMax, pc.ae + 1 + Math.min(10, pc.skills.astral || 0) + G.st.regenae); }
     if (G.st.aura) for (const m of G.mercs) if (!m.down) m.le = Math.min(m.leMax, m.le + G.st.aura);
   }
   buffTick();
@@ -7638,29 +7628,14 @@ function drawSheet() {
 // ---------- Fertigkeiten ----------
 function drawSkills() {
   screenBG(); screenTabs('skills');
-  const cw = Math.floor((PW - 24) / 2);
-  const pc = G.pc; ensureSpells(pc);
-  const tab = G.skillTab || 'fert';
-  button(12, 21, 70, 12, 'Fertigkeiten', () => { G.skillTab = 'fert'; G.sel = null; }, { active: tab === 'fert' });
-  button(84, 21, 70, 12, 'Zauberbuch', () => { G.skillTab = 'zauber'; G.sel = null; }, { active: tab === 'zauber' });
-  drawText(`Punkte: ${pc.skillPts}`, PW - 82, 24, pc.skillPts ? '#206020' : INKL, null);
+  const pc = G.pc; ensureSpells(pc); ensureTree(pc);
+  let tab = G.skillTab || 'kampf'; if (tab === 'fert') tab = 'kampf';
+  const tabs = [['kampf', 'Kampf', 46], ['jagd', 'Jagd', 40], ['magie', 'Magie', 46], ['zauber', 'Zauberbuch', 66]];
+  let tx = 12;
+  for (const [k, l, w] of tabs) { button(tx, 21, w, 12, l, () => { G.skillTab = k; G.sel = null; }, { active: tab === k }); tx += w + 2; }
+  drawText(`Punkte ${pc.skillPts}`, PW - 64, 24, pc.skillPts ? '#206020' : INKL, null);
   if (tab === 'zauber') return drawSpellbook();
-  const keys = Object.keys(SKILLS);
-  keys.forEach((k, i) => {
-    const s = SKILLS[k], col = i < 5 ? 0 : 1, row = i < 5 ? i : i - 5;
-    const x = 12 + col * cw, y = 40 + row * 20, r = pc.skills[k] || 0;
-    const hov = over(x, y - 2, cw - 6, 18);
-    if (hov || G.sel === k) fillR(x - 2, y - 2, cw - 4, 18, 'rgba(120,90,40,0.25)');
-    drawText(s.name, x, y, r ? INK : INKL, null);
-    drawText(`${r}/${s.max}`, x, y + 8, INKL, null);
-    if (pc.skillPts > 0 && r < s.max) button(x + cw - 26, y, 16, 12, '+', () => { pc.skills[k] = r + 1; pc.skillPts--; recalc(); SFX.level(); });
-    hit(x, y - 2, cw - 32, 18, () => { G.sel = k; });
-    if (hov) G.sel = k;
-  });
-  const sk = SKILLS[G.sel];
-  fillR(10, 158, PW - 20, 1, INKL);
-  if (sk) wrapText(`${sk.name}: ${sk.desc}`, cplFor(PW - 24)).slice(0, 3).forEach((l, i) => drawText(l, 12, 162 + i * 9, INK, null));
-  else wrapText('Fertigkeitspunkte gibt es bei jedem Stufenaufstieg. Ihr könnt sie hier oder im Zauberbuch für Zauberränge ausgeben.', cplFor(PW - 24)).forEach((l, i) => drawText(l, 12, 162 + i * 9, INKL, null));
+  drawTree(tab);
 }
 // Zauberbuch: bekannte Zauber, Zauberplätze, Ränge
 function drawSpellbook() {
@@ -7697,7 +7672,7 @@ function drawSpellbook() {
   if (sp) {
     const r = pc.spells[G.sel] || 0;
     drawText(`${sp.name} – ${SCHOOLS[sp.school]}, Rang ${r}/${SPELL_MAX_RANK}`, 12, 150, INKR, null);
-    drawText(`${sp.ae} AE${sp.cd ? ` · Abklingzeit ${sp.cd} Sek.` : ''} · Probe ${sp.probe.join('/')} · ab Welt ${sp.tier}`, 12, 159, INKL, null);
+    drawText(`${spellCost(sp)} AE${sp.cd ? ` · Abklingzeit ${Math.round(spellCd(sp) * 10) / 10} Sek.` : ''} · Probe ${sp.probe.join('/')} · ab Welt ${sp.tier}`, 12, 159, INKL, null);
     wrapText(sp.desc, cplFor(PW - 110)).slice(0, 2).forEach((l, i) => drawText(l, 12, 168 + i * 9, INK, null));
     const on = pc.slots.includes(G.sel);
     button(PW - 82, 182, 72, 12, on ? 'Entfernen' : 'Einsetzen', () => { if (on) { pc.slots = pc.slots.filter(x => x !== G.sel); SFX.blip(); } else equipSpell(G.sel); });
@@ -8512,7 +8487,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, get ATK() { return ATK; }, atkStart, partyAttack, stonesList, petMenu, openInventory: typeof openInventory === 'function' ? openInventory : null, get PET() { return PET; }, setPet, petMenu, titleMenu, achRewardsCatchUp, castSpell, spawnDrop, stableMenu, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, get TREE() { return TREE; }, get TREE_NODE() { return TREE_NODE; }, treeRaise, ensureTree, gainAP, AP_NEXT, castSpell, get SPELLS() { return SPELLS; }, treeRespec, computeStats, rollPCDamage, usePotion, get ATK() { return ATK; }, atkStart, partyAttack, stonesList, petMenu, openInventory: typeof openInventory === 'function' ? openInventory : null, get PET() { return PET; }, setPet, petMenu, titleMenu, achRewardsCatchUp, castSpell, spawnDrop, stableMenu, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -8845,7 +8820,8 @@ function castSpell(k) {
   G.scd = G.scd || {};
   const left = (G.scd[k] || 0) - TIME;
   if (left > 0) { flash(`${sp.name}: noch ${Math.ceil(left)} Sek.`, 1.2); return; }
-  if (pc.ae < sp.ae) { flash(`Zu wenig Astralenergie (${sp.ae} AE).`); return; }
+  const cost = spellCost(sp);
+  if (pc.ae < cost) { flash(`Zu wenig Astralenergie (${cost} AE).`); return; }
   // Ziel nötig?
   let target = null;
   if (['schlafbann', 'blitz', 'kettenblitz'].includes(k)) { target = crossTarget(22, 0.12); if (!target) { flash('Kein Ziel im Fadenkreuz.'); return; } }
@@ -8853,15 +8829,15 @@ function castSpell(k) {
   pc.cd = 1.1; pc.swing = 1; G.weaponsOut = 5; atkStart('cast', { col: sp.col });
   // Zauberprobe auf drei Eigenschaften (wie in DSA)
   const rs = sp.probe.map(() => W(20));
-  let leftP = 3 + rank * 2;
+  let leftP = 3 + rank * 2 + (G.st.probe || 0);
   sp.probe.forEach((a, i) => { if (rs[i] > G.st.A[a]) leftP -= rs[i] - G.st.A[a]; });
   const ok = rs.filter(r => r === 1).length >= 2 || (rs.filter(r => r === 20).length < 2 && leftP >= 0);
   clog(`${sp.name}: Probe ${rs.join('/')} ${ok ? 'gelungen' : 'misslungen'}`, ok ? COL.cyan : COL.grey);
-  if (!ok) { pc.ae -= Math.ceil(sp.ae / 2); SFX.miss(); flash(`${sp.name} misslungen!`, 1.5); return; }
-  pc.ae -= sp.ae; if (sp.cd) G.scd[k] = TIME + sp.cd;
+  if (!ok) { pc.ae -= Math.ceil(cost / 2); SFX.miss(); flash(`${sp.name} misslungen!`, 1.5); return; }
+  pc.ae -= cost; if (sp.cd) G.scd[k] = TIME + spellCd(sp);
   if (['heilhand', 'eisenhaut', 'heilkreis', 'knochenschild', 'skelett', 'skelettkrieger', 'armee'].indexOf(k) < 0) breakInvis();
   NET.fx({ k: 'cast', spell: k, target: target ? target.id : 0 });
-  const lv = pc.level, KLb = Math.max(0, Math.floor((G.st.A.KL - 12) / 2)) + Math.floor(lv / 2);
+  const lv = pc.level, KLb = Math.max(0, Math.floor((G.st.A.KL - 12) / 2)) + Math.floor(lv / 2) + (G.st.spellDmg || 0);
   SPELL_FX[k](rank, KLb, target, lv);
 }
 // Bodenpunkt vor euch (bzw. am Ziel im Fadenkreuz)
@@ -8893,8 +8869,8 @@ const SPELL_FX = {
       if (d < 8 && Math.abs(angDiff(bearingTo(t.x, t.z), vb)) < 1.1) { const tt = t; later(0.15, () => pvpAttack(tt, roll(1, 6, 3 + r * 2 + b), false, 'Feuersturm: ')); }
     }
   },
-  heilhand: (r) => { SFX.heal(); healHero(healMost(), roll(1, 6, 4 + r * 2)); },
-  heilkreis: (r) => { SFX.heal(); for (const h of partyList()) healHero(h, roll(2, 6, 4 + r * 2)); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; addFx(TEX.spark, P.x + Math.cos(a) * 2.2, 0.3, P.z + Math.sin(a) * 2.2, 0.3, 0.9, 0.6, [0.4, 1, 0.5]); } },
+  heilhand: (r) => { SFX.heal(); healHero(healMost(), roll(1, 6, 4 + r * 2 + (G.st.healBonus || 0))); },
+  heilkreis: (r) => { SFX.heal(); for (const h of partyList()) healHero(h, roll(2, 6, 4 + r * 2 + (G.st.healBonus || 0))); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; addFx(TEX.spark, P.x + Math.cos(a) * 2.2, 0.3, P.z + Math.sin(a) * 2.2, 0.3, 0.9, 0.6, [0.4, 1, 0.5]); } },
   eisenhaut: () => { SFX.magic(); G.buffRS = TIME + 45; toast('Eisenhaut: RS +2 für alle (45 Sek.)', COL.cyan); },
   schlafbann: (r, b, t) => { SFX.magic(); hitActor(t, 0, '', { sleep: 8, spell: true }); },
   skelett: (r) => summonMinions('skelett', r >= 5 ? 3 : r >= 3 ? 2 : 1, r, 60),
@@ -14294,6 +14270,163 @@ function drawFistAnim(k, cx, by, bobX, bobY) {
     const p = punching ? (u < 0.4 ? ease(u / 0.4) : 1 - ease((u - 0.4) / 0.6)) : 0;
     const x = cx + side * (46 - 40 * p) * k + bobX - 9 * k, y = by - (14 + 34 * p) * k + bobY, s = (1.6 + 0.9 * p) * k;
     ctx.save(); ctx.translate(Math.round(x + 9 * k), Math.round(y)); if (side < 0) ctx.scale(-1, 1); ctx.drawImage(art, Math.round(-9 * s), 0, Math.round(18 * s), Math.round(18 * s)); ctx.restore();
+  }
+}
+
+// ============================================================
+//  Fertigkeitenbaum: drei Pfade (Kampf, Jagd, Magie) mit je fünf Reihen.
+//  · 2 Fertigkeitspunkte je Stufenaufstieg (Zauberränge kosten dieselben Punkte)
+//  · keine Fertigkeit höher als die eigene Stufe, Grundfertigkeiten bis 20
+//  · Reihe 2–5 öffnen sich ab Stufe 6/12/18/24 und brauchen die Fertigkeit darüber
+//  · Neu verteilen: einmal kostenlos, danach gegen Gold
+// ============================================================
+const TREE_ROWS = [1, 6, 12, 18, 24];
+const TREE = {
+  kampf: { name: 'Kampf', nodes: [
+    { k: 'klinge', name: 'Klingenkunst', row: 0, col: 0, max: 20, desc: 'Schwerter und Dolche: +5% Schaden je Stufe, +1 AT je Stufe (bis Stufe 10).' },
+    { k: 'wucht', name: 'Wuchtwaffen', row: 0, col: 1, max: 20, desc: 'Äxte, Hämmer und Speere: +6% Schaden je Stufe, +1 AT je Stufe (bis Stufe 10).' },
+    { k: 'zaeh', name: 'Zähigkeit', row: 0, col: 2, max: 20, desc: '+5 Lebensenergie je Stufe.' },
+    { k: 'praezision', name: 'Präzision', row: 1, col: 0, max: 10, req: 'klinge', desc: '+2% Chance auf kritische Treffer je Stufe.' },
+    { k: 'schwerehand', name: 'Schwere Hand', row: 1, col: 1, max: 10, req: 'wucht', desc: 'Nahkampf: +1 Schaden je Stufe.' },
+    { k: 'schild', name: 'Schildkampf', row: 1, col: 2, max: 10, req: 'zaeh', desc: '+1 Parade je Stufe.' },
+    { k: 'doppelschlag', name: 'Doppelschlag', row: 2, col: 0, max: 5, req: 'praezision', desc: 'Nahkampf: +4% Chance je Stufe, gleich ein zweites Mal zuzuschlagen.' },
+    { k: 'blutdurst', name: 'Blutdurst', row: 2, col: 1, max: 5, req: 'schwerehand', desc: 'Waffentreffer heilen euch um 1% des Schadens je Stufe.' },
+    { k: 'abhaertung', name: 'Abhärtung', row: 2, col: 2, max: 10, req: 'schild', desc: '+1 Rüstungsschutz je 2 Stufen.' },
+    { k: 'flinkerarm', name: 'Flinker Arm', row: 3, col: 0, max: 5, req: 'doppelschlag', desc: 'Nahkampf: +5% Angriffstempo je Stufe.' },
+    { k: 'unbeugsam', name: 'Unbeugsam', row: 3, col: 1, max: 5, req: 'blutdurst', desc: 'Unter halber Lebensenergie: +10% Schaden je Stufe.' },
+    { k: 'dornenpanzer', name: 'Dornenpanzer', row: 3, col: 2, max: 5, req: 'abhaertung', desc: 'Wer euch im Nahkampf trifft, erleidet 2 Schaden je Stufe.' },
+    { k: 'meisterhieb', name: 'Meisterhieb', row: 4, col: 0, max: 5, req: 'flinkerarm', desc: 'Nahkampf mit jeder Waffe: +1 AT und +5% Schaden je Stufe.' },
+    { k: 'bollwerk', name: 'Bollwerk', row: 4, col: 2, max: 5, req: 'dornenpanzer', desc: '+1 Parade und +6 Lebensenergie je Stufe.' }
+  ] },
+  jagd: { name: 'Jagd', nodes: [
+    { k: 'bogen', name: 'Bogenkunst', row: 0, col: 0, max: 20, desc: 'Bögen: +5% Schaden je Stufe, +1 Fernkampf je Stufe (bis Stufe 10).' },
+    { k: 'flink', name: 'Flinkheit', row: 0, col: 1, max: 10, desc: '+2% Lauftempo je Stufe.' },
+    { k: 'regen', name: 'Regeneration', row: 0, col: 2, max: 10, desc: '+1 Lebensenergie alle 10 Sek. je Stufe.' },
+    { k: 'adlerauge', name: 'Adlerauge', row: 1, col: 0, max: 10, req: 'bogen', desc: 'Fernkampf: +2% Chance auf kritische Treffer je Stufe.' },
+    { k: 'ausweichen', name: 'Ausweichen', row: 1, col: 1, max: 10, req: 'flink', desc: '+2% Chance je Stufe, einem Angriff ganz auszuweichen (zusammen höchstens 50%).' },
+    { k: 'tierkunde', name: 'Tierkunde', row: 1, col: 2, max: 5, req: 'regen', desc: '+10% Schaden gegen Tiere je Stufe.' },
+    { k: 'eilschuss', name: 'Eilschuss', row: 2, col: 0, max: 10, req: 'adlerauge', desc: 'Fernkampf: +4% Schusstempo je Stufe.' },
+    { k: 'schatzsucher', name: 'Schatzsucher', row: 2, col: 1, max: 10, req: 'ausweichen', desc: '+5% Gold und +4% Chance auf magische Funde je Stufe.' },
+    { k: 'heilkraeuter', name: 'Heilkräuter', row: 2, col: 2, max: 10, req: 'tierkunde', desc: 'Heiltränke heilen 10% mehr je Stufe.' },
+    { k: 'eispfeile', name: 'Eispfeile', row: 3, col: 0, max: 5, req: 'eilschuss', desc: '+4% Chance je Stufe, dass ein Treffer den Gegner verlangsamt.' },
+    { k: 'feilschen', name: 'Feilschen', row: 3, col: 1, max: 5, req: 'schatzsucher', desc: '+2% Rabatt bei Händlern je Stufe (zusammen höchstens 30%).' },
+    { k: 'wildnis', name: 'Wildnisleben', row: 3, col: 2, max: 5, req: 'heilkraeuter', desc: '+4 Lebensenergie und +1 Lebensenergie alle 10 Sek. je Stufe.' },
+    { k: 'todesschuss', name: 'Todesschuss', row: 4, col: 0, max: 5, req: 'eispfeile', desc: 'Bögen: +1 Fernkampf und +6% Schaden je Stufe.' },
+    { k: 'glueckspilz', name: 'Glückspilz', row: 4, col: 1, max: 5, req: 'feilschen', desc: '+3% kritische Treffer und +5% magische Funde je Stufe.' }
+  ] },
+  magie: { name: 'Magie', nodes: [
+    { k: 'stab', name: 'Stabkampf', row: 0, col: 0, max: 20, desc: 'Stäbe: +5% Schaden je Stufe, +1 AT je Stufe (bis Stufe 10); mit Stab +1 AE alle 10 Sek. je 2 Stufen (bis 5).' },
+    { k: 'astral', name: 'Astralkraft', row: 0, col: 1, max: 20, desc: '+5 Astralenergie je Stufe, schnellere AE-Erholung (bis Stufe 10).' },
+    { k: 'zauberkraft', name: 'Zauberkraft', row: 0, col: 2, max: 20, desc: 'Alle Angriffszauber: +1 Schaden je 2 Stufen.' },
+    { k: 'stabfokus', name: 'Stabfokus', row: 1, col: 0, max: 5, req: 'stab', desc: 'Mit Stab in der Hand: +1 Zauberschaden und +3 Astralenergie je Stufe.' },
+    { k: 'astralfluss', name: 'Astralfluss', row: 1, col: 1, max: 10, req: 'astral', desc: '+1 Astralenergie alle 10 Sek. je 2 Stufen.' },
+    { k: 'zauberkunde', name: 'Zauberkunde', row: 1, col: 2, max: 6, req: 'zauberkraft', desc: '+1 Rang auf alle Zauber je 2 Stufen.' },
+    { k: 'arkanschild', name: 'Arkanschild', row: 2, col: 0, max: 5, req: 'stabfokus', desc: '+1 Parade und +4 Lebensenergie je Stufe.' },
+    { k: 'heilkunst', name: 'Heilkunst', row: 2, col: 1, max: 10, req: 'astralfluss', desc: 'Heilzauber heilen +2 LE mehr je Stufe.' },
+    { k: 'sammlung', name: 'Sammlung', row: 2, col: 2, max: 5, req: 'zauberkunde', desc: 'Zauberproben gelingen leichter: +1 Punkt je Stufe.' },
+    { k: 'sparsamkeit', name: 'Sparsamkeit', row: 3, col: 1, max: 5, req: 'heilkunst', desc: 'Zauber kosten 4% weniger Astralenergie je Stufe.' },
+    { k: 'formelfluss', name: 'Formelfluss', row: 3, col: 2, max: 5, req: 'sammlung', desc: 'Abklingzeiten der Zauber 6% kürzer je Stufe.' },
+    { k: 'astralquelle', name: 'Astralquelle', row: 4, col: 1, max: 5, req: 'sparsamkeit', desc: '+8 Astralenergie und +1 AE alle 10 Sek. je Stufe.' },
+    { k: 'erzmagie', name: 'Erzmagie', row: 4, col: 2, max: 5, req: 'formelfluss', desc: 'Alle Angriffszauber: +2 Schaden je Stufe.' }
+  ] }
+};
+const TREE_NODE = {};
+for (const t in TREE) for (const n of TREE[t].nodes) { n.tree = t; TREE_NODE[n.k] = n; }
+const treeRank = (pc, k) => (pc.skills && pc.skills[k]) || 0;
+const treeCap = (pc, n) => Math.min(n.max, Math.max(1, pc.level));
+function treeLockReason(pc, n) {
+  if (pc.level < TREE_ROWS[n.row]) return `ab Stufe ${TREE_ROWS[n.row]}`;
+  if (n.req && !treeRank(pc, n.req)) return '▲ zuerst';
+  return '';
+}
+function treeCanRaise(pc, n) { return pc.skillPts > 0 && !treeLockReason(pc, n) && treeRank(pc, n.k) < treeCap(pc, n); }
+function treeRaise(n) {
+  const pc = G.pc; if (!treeCanRaise(pc, n)) { SFX.miss(); return; }
+  pc.skills[n.k] = treeRank(pc, n.k) + 1; pc.skillPts--; recalc(); SFX.level(); saveHero();
+}
+// Wirkungen der neuen Talente (die Grundfertigkeiten rechnet computeStats selbst)
+function treeStats(pc, st) {
+  const r = k => (pc.skills && pc.skills[k]) || 0, melee = !st.ranged, staff = st.wtype === 'stab';
+  st.krit = Math.min(60, st.krit + 2 * r('praezision') + (st.ranged ? 2 * r('adlerauge') : 0) + 3 * r('glueckspilz'));
+  if (melee) { st.dmgFlat += r('schwerehand'); st.cd /= 1 + 0.05 * r('flinkerarm'); st.at += r('meisterhieb'); st.dmgPct += 5 * r('meisterhieb'); }
+  st.pDoppel += 4 * r('doppelschlag'); st.steal += r('blutdurst'); st.rs += Math.floor(r('abhaertung') / 2);
+  st.lowDmg = 10 * r('unbeugsam'); st.dornen += 2 * r('dornenpanzer');
+  st.pa += r('bollwerk') + r('arkanschild'); st.leMax += 6 * r('bollwerk') + 4 * r('wildnis') + 4 * r('arkanschild');
+  st.speed *= 1 + 0.02 * r('flink');
+  st.ausweichen = Math.min(50, st.ausweichen + 2 * r('ausweichen'));
+  st.tier += 10 * r('tierkunde'); st.gold += 5 * r('schatzsucher'); st.mf += 4 * r('schatzsucher') + 5 * r('glueckspilz');
+  if (st.ranged) { st.cd /= 1 + 0.04 * r('eilschuss'); st.fk += r('todesschuss'); st.dmgPct += 6 * r('todesschuss'); }
+  st.potion = 10 * r('heilkraeuter'); st.pFrost += 4 * r('eispfeile');
+  st.rabatt = Math.min(30, st.rabatt + 2 * r('feilschen')); st.regen += r('wildnis');
+  st.spellDmg = Math.floor(r('zauberkraft') / 2) + 2 * r('erzmagie') + (staff ? r('stabfokus') : 0);
+  if (staff) st.aeMax += 3 * r('stabfokus');
+  st.aeMax += 8 * r('astralquelle'); st.regenae += Math.floor(r('astralfluss') / 2) + r('astralquelle');
+  st.healBonus = 2 * r('heilkunst'); st.probe = r('sammlung'); st.aeSave = 4 * r('sparsamkeit'); st.cdr = 6 * r('formelfluss');
+  return st;
+}
+const spellCd = sp => sp.cd * (1 - ((G.st && G.st.cdr) || 0) / 100);
+const spellCost = sp => Math.max(1, Math.round(sp.ae * (1 - ((G.st && G.st.aeSave) || 0) / 100)));
+// alte Helden: zweiter Punkt je Stufe nachträglich, einmal kostenlos neu verteilen
+function ensureTree(pc) {
+  if (pc.treeV) return;
+  pc.treeV = 1;
+  if (pc.level > 1) {
+    pc.skillPts = (pc.skillPts || 0) + pc.level - 1; pc.freeRespec = true;
+    later(3, () => toast(`Neu: Fertigkeitenbaum! +${pc.level - 1} Fertigkeitspunkte, einmal kostenlos neu verteilen (K)`, COL.gold, 8));
+  }
+}
+const respecCost = pc => pc.freeRespec ? 0 : 20 * pc.level * pc.level;
+function treeRespec() {
+  const pc = G.pc, cost = respecCost(pc);
+  const spent = Object.keys(pc.skills).filter(k => TREE_NODE[k]).reduce((a, k) => a + (pc.skills[k] || 0), 0);
+  if (!spent) { say('Ihr habt noch keine Fertigkeitspunkte verteilt.', { title: 'Neu verteilen' }); return; }
+  ask(`Alle ${spent} Punkte im Fertigkeitenbaum zurücknehmen und neu verteilen?${cost ? ` Das kostet ${fmtMoney(cost)}.` : ' Diesmal kostenlos.'} Zauberränge bleiben, wie sie sind.`, [
+    { label: cost ? `Ja, für ${fmtMoney(cost)}` : 'Ja, neu verteilen', fn: () => {
+      if (cost && !pay(cost)) return;
+      for (const k of Object.keys(pc.skills)) if (TREE_NODE[k]) delete pc.skills[k];
+      pc.skillPts += spent; pc.freeRespec = false; recalc(); SFX.level(); saveHero();
+      toast(`${spent} Fertigkeitspunkte frei`, COL.gold, 4);
+    } },
+    { label: 'Nein', fn: () => {} }
+  ], { title: 'Neu verteilen' });
+}
+// ---------- Anzeige ----------
+function drawTree(tk) {
+  const pc = G.pc, tree = TREE[tk], colW = Math.floor((PW - 24) / 3), nw = colW - 6, nh = 18;
+  const pos = n => [12 + n.col * colW, 38 + n.row * 22];
+  // Verbindungslinien
+  for (const n of tree.nodes) {
+    if (!n.req) continue;
+    const p = TREE_NODE[n.req], [ax, ay] = pos(p), [bx, by] = pos(n), on = treeRank(pc, p.k) > 0, c = on ? '#8a5a18' : 'rgba(106,74,40,0.45)';
+    const x1 = ax + Math.floor(nw / 2), x2 = bx + Math.floor(nw / 2), ym = ay + nh + 2;
+    fillR(x1 - 1, ay + nh, 2, ym - ay - nh + 1, c); fillR(Math.min(x1, x2) - 1, ym, Math.abs(x2 - x1) + 2, 2, c); fillR(x2 - 1, ym, 2, by - ym, c);
+  }
+  for (const n of tree.nodes) {
+    const [x, y] = pos(n), r = treeRank(pc, n.k), lock = treeLockReason(pc, n), sel = G.sel === n.k;
+    fillR(x - 1, y - 1, nw + 2, nh + 2, r ? '#8a5a18' : lock ? 'rgba(106,74,40,0.5)' : INKL);
+    fillR(x, y, nw, nh, sel ? '#f8e2a0' : r ? '#f0dca8' : lock ? '#c8b088' : '#e8d4a4');
+    drawText(n.name.slice(0, Math.floor((nw - 4) / 6)), x + 3, y + 2, lock && !r ? INKL : INK, null);
+    if (lock && !r) drawText(lock.slice(0, Math.floor((nw - 4) / 6)), x + 3, y + 10, lock.startsWith('ab') ? INKR : INKL, null);
+    else drawText(`${r}/${n.max}`, x + 3, y + 10, r >= n.max ? '#206020' : INKL, null);
+    hit(x, y, nw, nh, () => { G.sel = n.k; SFX.blip(); });
+    if (treeCanRaise(pc, n)) button(x + nw - 15, y + 3, 13, 12, '+', () => { G.sel = n.k; treeRaise(n); });
+  }
+  // Beschreibung
+  fillR(10, 148, PW - 20, 1, INKL);
+  const n = TREE_NODE[G.sel];
+  if (n && n.tree === tk) {
+    const r = treeRank(pc, n.k), lock = treeLockReason(pc, n), cap = treeCap(pc, n);
+    drawText(`${n.name}  ${r}/${n.max}`, 12, 152, INKR, null);
+    const lines = wrapText(n.desc, cplFor(PW - 24)).slice(0, 2);
+    lines.forEach((l, i) => drawText(l, 12, 161 + i * 9, INK, null));
+    const info = lock ? (lock.startsWith('ab') ? `Gesperrt: ${lock}${n.req ? `, dazu Rang 1 in ${TREE_NODE[n.req].name}` : ''}.` : `Gesperrt: erst Rang 1 in ${TREE_NODE[n.req].name}.`) : r >= n.max ? 'Höchste Stufe erreicht.' : r >= cap ? `Höher erst mit Stufe ${r + 1} (nie über eure Stufe).` : `Bis Stufe ${cap} steigerbar.`;
+    wrapText(info, cplFor(PW - 100)).slice(0, 2).forEach((l, i) => drawText(l, 12, 161 + lines.length * 9 + i * 9, lock ? INKR : INKL, null));
+    if (treeCanRaise(pc, n)) button(PW - 82, 182, 72, 12, 'Steigern +1', () => treeRaise(n));
+  } else {
+    wrapText(`Je Stufe 2 Punkte (auch für Zauberränge). Keine Fertigkeit über eure Stufe, höchstens 20. Neue Reihen ab Stufe 6/12/18/24, wenn die darüber gelernt ist.`, cplFor(PW - 24)).slice(0, 3).forEach((l, i) => drawText(l, 12, 152 + i * 9, INKL, null));
+    const cost = respecCost(pc);
+    const lab = cost ? `Neu verteilen (${fmtMoney(cost)})` : 'Neu verteilen (frei)', bw = textW(lab) + 8;
+    button(PW - 10 - bw, 182, bw, 12, lab, treeRespec);
   }
 }
 
