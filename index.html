@@ -421,7 +421,17 @@ const STYLE = {
   stoneD: { wall: [104, 100, 96], beam: [70, 66, 62], shutter: [90, 40, 40], frame: [150, 146, 136] },
   wood: { wall: [138, 50, 38], beam: [70, 24, 18], shutter: [40, 40, 44], frame: [226, 220, 204] },
   woodB: { wall: [104, 74, 46], beam: [50, 32, 20], shutter: [130, 40, 34], frame: [210, 190, 150] },
-  plaster: { wall: [196, 170, 140], beam: [120, 96, 70], shutter: [40, 90, 110], frame: [110, 80, 50] }
+  plaster: { wall: [196, 170, 140], beam: [120, 96, 70], shutter: [40, 90, 110], frame: [110, 80, 50] },
+  // weitere Bauweisen: heller Prachtstein, Sandstein, Ziegel, dunkles und graues Holz, glatter Putz in Farben
+  stoneW: { wall: [206, 202, 190], beam: [160, 156, 146], shutter: [52, 80, 140], frame: [232, 228, 216] },
+  stoneS: { wall: [192, 160, 112], beam: [150, 120, 80], shutter: [120, 60, 40], frame: [220, 196, 150] },
+  brick: { wall: [150, 70, 52], beam: [110, 104, 96], shutter: [46, 74, 50], frame: [200, 190, 170] },
+  woodD: { wall: [70, 56, 48], beam: [38, 30, 26], shutter: [90, 36, 32], frame: [150, 140, 120] },
+  woodG: { wall: [132, 124, 110], beam: [84, 78, 68], shutter: [60, 90, 110], frame: [200, 196, 180] },
+  plainW: { wall: [228, 222, 206], beam: [150, 120, 90], shutter: [48, 86, 150], frame: [120, 90, 60] },
+  plainO: { wall: [214, 168, 100], beam: [150, 110, 70], shutter: [60, 110, 80], frame: [120, 80, 50] },
+  plainR: { wall: [206, 150, 136], beam: [140, 96, 80], shutter: [230, 220, 200], frame: [110, 70, 56] },
+  plainG: { wall: [150, 156, 140], beam: [96, 100, 90], shutter: [80, 50, 40], frame: [70, 66, 60] }
 };
 function drawWindow(p, x, y, st, lit, R, flower) {
   const glassD = [34, 44, 64], glassH = [104, 124, 156];
@@ -454,7 +464,7 @@ function drawWindow(p, x, y, st, lit, R, flower) {
 }
 function genFacade(styleName, lit, seed = 5, opts = {}) {
   const st = STYLE[styleName], R = mulberry32(seed), p = new Pix(64, 32);
-  const stone = styleName.startsWith('stone');
+  const stone = styleName.startsWith('stone'), brick = styleName === 'brick', plain = styleName.startsWith('plain');
   const wood = styleName.startsWith('wood');
   // Grundfläche
   for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) p.set(x, y, jit(st.wall, 0.12, R));
@@ -465,6 +475,16 @@ function genFacade(styleName, lit, seed = 5, opts = {}) {
       for (let x = off; x < 64 + off; x += 10) for (let j = 0; j < 6; j++) p.setW(x, y + j, sh(st.wall, 0.6));
       for (let x = 0; x < 64; x += 1) if (R() < 0.25) p.setW(x, y + 1, sh(st.wall, 1.15));
     }
+  } else if (brick) {
+    for (let row = 0; row < 16; row++) {
+      const y = row * 2, off = row % 2 ? 3 : 0;
+      for (let x = 0; x < 64; x++) p.set(x, y + 1, sh(st.wall, 0.72));
+      for (let x = off; x < 64 + off; x += 6) { p.setW(x, y, sh(st.wall, 0.72)); if (R() < 0.3) p.setW(x + 2, y, sh(st.wall, 1.12)); }
+    }
+  } else if (plain) {
+    // glatter Putz: Sockel, Gurtgesims, ein paar Flecken
+    for (let i = 0; i < 60; i++) p.set(Math.floor(R() * 64), Math.floor(R() * 32), sh(st.wall, 0.9 + R() * 0.15));
+    p.rect(0, 28, 64, 4, sh(st.wall, 0.7)); p.rect(0, 0, 64, 1, st.beam);
   } else if (wood) {
     for (let x = 0; x < 64; x += 4) for (let y = 0; y < 32; y++) p.set(x, y, sh(st.wall, 0.62));
     for (let i = 0; i < 40; i++) p.set(Math.floor(R() * 64), Math.floor(R() * 32), sh(st.wall, 0.8));
@@ -491,7 +511,12 @@ function genFacade(styleName, lit, seed = 5, opts = {}) {
 // ---------- Dächer ----------
 function genRoof(kind, seed = 3) {
   const R = mulberry32(seed), p = new Pix(32, 32);
-  const base = { red: [158, 62, 40], slate: [70, 78, 98], shingle: [110, 78, 50], sod: [84, 120, 52], thatch: [176, 146, 80] }[kind];
+  const base = { red: [158, 62, 40], slate: [70, 78, 98], shingle: [110, 78, 50], sod: [84, 120, 52], thatch: [176, 146, 80], blue: [52, 86, 156], green: [72, 132, 112], black: [46, 44, 52], terra: [196, 104, 56], purple: [100, 64, 128], canvas: [214, 200, 168] }[kind];
+  if (kind === 'canvas') {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) p.set(x, y, jit(base, 0.12, R));
+    for (let x = 0; x < 32; x += 8) for (let y = 0; y < 32; y++) p.set(x, y, sh(base, 0.82));
+    return p.done();
+  }
   if (kind === 'sod' || kind === 'thatch') {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       let c = jit(base, 0.35, R);
@@ -1454,26 +1479,85 @@ function setRenderSize(w, h) {
 }
 setRenderSize(VIEW.w, VIEW.h);
 
-const TOWN_MAP = ["@#############+##############@", "#............................#", "#.RR.AAAAAA.%...BBB.CCC.DDDD.#", "#.Rr.AAAAAA.....BbB.CCC.DdDD.#", "#....AAAaAA.%.......CcC......#", "#...........................%#", "#.TTTTT...............PPPPPP.#", "#.TTTTt.%:::::::::::%.PPPPPP.#", "#.TTTTT.::$:::::::$::.pPPPPP.#", "#.......:::::::::::::.PPPPPP.#", "@.KKKKK.::::::&::::::........@", "#.KKKKk.:::$:::::$:::.GGG.LL.#", "#.KKKKK.%:::::::::::%.gGG.lL.#", "#.....................GGG.LL.#", "#%...........................#", "#.SSSSS.HHhHH...NnNN.QQQQ.UU.#", "#.SSSSs.HHHHH...NNNN.QQQQ.UU.#", "#.SSSSS.HHHHH...NNNN.QqQQ.uU.#", "#............................#", "@............................@", "~~~~=~~~~~~~~~=~~~~~~~~~=~~~~~", "~~~~=^~~~~~~~~=~~~~~~~~^=~~~~~", "~~~~=~~~~~~~~~=^~~~~~~~~=~~~~~", "~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~"];
+const TOWN_MAP = [
+  "``````````````````````     '......'     ``````````````````````",
+  "``````````````````````    ! ...... !    ``````````````````````",
+  "``````````````````````      ......      ``````````````````````",
+  "``````````````````````     '......'     ``````````````````````",
+  "``````````````````````    ! ...... !    ``````````````````````",
+  "``````````````````````      ......      ``````````````````````",
+  "`~~~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~~~`",
+  "`~~~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~~~`",
+  "`@########@#########@#######@#++#@#######@#########@########@`",
+  "`#                      :':::71:8:::':                      #`",
+  "`# RRR  VVV ZZZ VVV  KKK::4:::::::::::TTT ZZZ VVV HHHH ZZZZ #`",
+  "`# RRr  VVV ZZZ VVV  KKK::::::::::::::TTT ZZZ VVV HHHH ZZZZ #`",
+  "`# RRR6 VvV ZzZ VvV  KKk     ....     tTT ZzZ VvV HHhH ZZzZ #`",
+  "`#...................KKK % % .... % % TTT...................#`",
+  "`#...................        ....        ...................#`",
+  "`#..........................................................#`",
+  "`#..........................................................#`",
+  "`@                      VVVV ....ZZZZ     %    %  CCCC      @`",
+  "`#  PPPPPPPPPP:':::':   VVVv ....zZZZ       ~~    CCCC %    #`",
+  "`#  PPPPPPPPPP:::!:::   VVVV ....ZZZZ    ,,,~~,,, CCCC      #`",
+  "`@  PPPPPPPPPP::::::::'::::::::::::::::':  ,   %  CCcC   %  @`",
+  "`#  PPPPPPPPPp:::3::::::$::$::::::$::$::: % %    ,,,,,,,    #`",
+  "`+..PPPPPPPPPP.......:::::::::9::::::::::...................+`",
+  "`#  PPPPPPPPPP VVvV  ::::::::::::::::::::VVvV ZZzZ VvV ZZzZ #`",
+  "`@  PPPPPPPPPP VVVV  :::::::::Ö::::::::::VVVV ZZZZ VVV ZZZZ @`",
+  "`#...................:::::!::::::::!:::::VVVV ZZZZ VVV ZZZZ #`",
+  "`@  OOoO OOoO GgG OOO::::::::::2:::::::::...................@`",
+  "`#  OOOO OOOO GGG oOO:::::::::::::::5::::OOoO VVvV OoO ZZzZ #`",
+  "`#  OOOO OOOO GGG OOO:::$::::::::::::$:::OOOO VVVV OOO ZZZZ #`",
+  "`#                   :'::::::::::::::::':                   #`",
+  "`#..........................................................#`",
+  "`#~~~~~~~~==~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~==~~~~~~~~#`",
+  "`#~~~~~~~~==~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~==~~~~~~~~#`",
+  "`#..........................................................#`",
+  "`# OOoO XXX .. OOOO Xx @######++######@SSSsSS  .. WWWW WWwW #`",
+  "`@ OOOO XXX .. OOOO XX #..............#SSSSSS  .. WWWW WWWW @`",
+  "`# OOOO XXx .. oOOO XX #.%..........%.#SSSSSS  .. wWWW WWWW #`",
+  "`# OOOO XXX 0. OOOO XX #..'........'..#SSSSSS  .. WWWW WWWW #`",
+  "`#          ..         #...AAAAaAAA...#        ..           #`",
+  "`#.....................#...AAAAAAAA...#.....................#`",
+  "`# XXxX OOO .. QQQ NNN #...AAAAAAAA...#WWWWUUU .. DDDD WWWW #`",
+  "`# XXXX OOO .. QQQ NNN #...AAAAAAAA...#WWWWUUU .. DDDD WWWW #`",
+  "`# XXXX OOo .. QqQ NNN #...AAAAAAAA...#WWWWUuU .. DDdD WWWW #`",
+  "`#      OOO ..     NnN #..............#WWwW    ..      WWwW #`",
+  "`@          ..         @######+#######@        ..           @`",
+  "...'...........'...........'......'...........'...........'...",
+  "..............................................................",
+  "~~~~~~=~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~=~~~~~~",
+  "~~~~~~=~~~~~~~~~~^=~~~~~~~~~~~~~~~~~~~~~~~~=^~~~~~~~~~~=~~~~~~",
+  "~~~~~~=^~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~=~~~~~~",
+  "~~~~~~=~~~~~~~~~~~=~~~~~~~~~~~^~~~~~~~~~~~~=~~~~~~~~~~^=~~~~~~",
+  "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+];
 const DUNGEON_MAP = ["#####################", "#U..#.....b#....1..C#", "#.#.#.###.##.##.###.#", "#.#...#.#....#...#..#", "#.#####.####.#.#.#.##", "#...2...#..#...#.#..#", "###.###.#.C#####.##.#", "#C#.#...#.......F...#", "#.#.#.#######.#####.#", "#...#.....3...#...#.#", "#.#####.#####.#.#.#.#", "#.....#.#...#...#4..#", "#####.#.#.#.#####.###", "#...#...#.#...5..X..#", "#.#.#####.#####.#.9.#", "#s#.......b.....#..C#", "#####################"];
 
 // Gebäude-Konfiguration (Buchstabe in der Stadtkarte)
 const BLD = {
   R: { name: 'Der Rabenturm', type: 'turm', special: 'tower', floors: 4, ground: 'stoneD', roof: 'slate', mapChar: 'R' },
-  A: { name: 'Langhaus des Hetmanns', type: 'hetmann', floors: 1, ground: 'wood', roof: 'sod', longhouse: true, sign: 'shield', chimney: true, mapChar: 'L' },
+  A: { name: 'Feste des Hetmanns', type: 'hetmann', special: 'keep', floors: 4, ground: 'stoneW', upper: 'stoneW', roof: 'blue', mapChar: 'L' },
   T: { name: 'Taverne »Zum Durstigen Walross«', type: 'taverne', floors: 2, ground: 'stone', upper: 'fachwerk', roof: 'red', sign: 'mug', chimney: true, mapChar: 'T' },
-  K: { name: 'Krämerladen der Ingvild', type: 'kraemer', floors: 2, ground: 'stone', upper: 'fachwerkG', roof: 'red', sign: 'sack', mapChar: 'K' },
-  P: { name: 'Tempel der Ahnen', type: 'tempel', floors: 2, ground: 'stone', upper: 'stone', roof: 'slate', sign: 'sun', belltower: true, mapChar: 'P' },
-  S: { name: 'Schmiede »Glühender Amboss«', type: 'schmiede', floors: 1, ground: 'stoneD', roof: 'slate', sign: 'anvil', chimney: true, smoke: true, mapChar: 'S' },
-  H: { name: 'Herberge »Zur Seemöwe«', type: 'herberge', floors: 3, ground: 'stone', upper: 'fachwerkW', roof: 'red', sign: 'bed', chimney: true, mapChar: 'H' },
+  K: { name: 'Krämerladen der Ingvild', type: 'kraemer', floors: 2, ground: 'stoneW', upper: 'fachwerkG', roof: 'red', sign: 'sack', mapChar: 'K' },
+  P: { name: 'Kathedrale der Ahnen', type: 'tempel', floors: 2, ground: 'stoneW', upper: 'stoneW', roof: 'blue', sign: 'sun', cathedral: true, mapChar: 'P' },
+  S: { name: 'Schmiede »Glühender Amboss«', type: 'schmiede', floors: 1, ground: 'stoneD', roof: 'black', sign: 'anvil', chimney: true, smoke: true, mapChar: 'S' },
+  H: { name: 'Herberge »Zur Seemöwe«', type: 'herberge', floors: 3, ground: 'stoneW', upper: 'fachwerkW', roof: 'blue', sign: 'bed', chimney: true, mapChar: 'H' },
   Q: { name: 'Hafenmeisterei', type: 'hafen', floors: 2, ground: 'woodB', upper: 'woodB', roof: 'shingle', sign: 'anchor', mapChar: 'M' },
-  B: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'stone', upper: 'fachwerk', roof: 'red' },
-  C: { name: 'Magierhaus »Zum Sternenkreis«', type: 'magier', floors: 3, ground: 'stone', upper: 'stone', roof: 'slate', chimney: true },
-  D: { name: 'Fischerhaus', type: 'haus', floors: 1, ground: 'wood', roof: 'sod' },
+  C: { name: 'Magierturm »Zum Sternenkreis«', type: 'magier', floors: 4, ground: 'stoneW', roof: 'purple', shape: 'round', tall: true },
   G: { name: 'Haus der Kräuterfrau', type: 'haus', floors: 2, ground: 'plaster', upper: 'fachwerkG', roof: 'thatch', chimney: true },
-  L: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'woodB', upper: 'woodB', roof: 'shingle' },
-  N: { name: 'Lagerhaus', type: 'haus', floors: 2, ground: 'stoneD', upper: 'stoneD', roof: 'slate' },
-  U: { name: 'Bootsbauer', type: 'haus', floors: 1, ground: 'wood', roof: 'sod', chimney: true }
+  N: { name: 'Lagerhaus', type: 'haus', floors: 2, ground: 'stoneD', upper: 'woodG', roof: 'slate' },
+  U: { name: 'Bootsbauer', type: 'haus', floors: 1, ground: 'wood', roof: 'sod', chimney: true },
+  D: { name: 'Fischerhaus', type: 'haus', floors: 1, ground: 'woodG', roof: 'shingle' },
+  // Wohnviertel: Bürgerhäuser in Weiß und Blau, Altstadt in Fachwerk und Ziegel, Zwergenhäuser aus dunklem Stein
+  V: { name: 'Bürgerhaus', type: 'haus', floors: 2, ground: 'stoneW', upper: 'plainW', roof: 'blue' },
+  Z: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'stoneW', upper: 'fachwerkW', roof: 'blue', hip: true },
+  O: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'plaster', upper: 'fachwerk', roof: 'red' },
+  X: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'brick', upper: 'fachwerkG', roof: 'slate' },
+  W: { name: 'Zwergenhaus', type: 'haus', floors: 2, ground: 'stoneD', upper: 'stone', roof: 'black', chimney: true },
+  B: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'stone', upper: 'fachwerk', roof: 'red' },
+  L: { name: 'Wohnhaus', type: 'haus', floors: 2, ground: 'woodB', upper: 'woodB', roof: 'shingle' }
 };
 
 // ---------- Texturen & Materialien ----------
@@ -1521,7 +1605,7 @@ function initAssets() {
   TEX.facade = {}; MAT.facade = {}; TEX.gable = {}; MAT.gable = {}; TEX.win = {}; MAT.win = {};
   let seed = 3;
   for (const st of Object.keys(STYLE)) {
-    const opts = { flowers: st.startsWith('fachwerk') || st === 'plaster', cross: st === 'fachwerkW' };
+    const opts = { flowers: st.startsWith('fachwerk') || st.startsWith('plain') || st === 'plaster', cross: st === 'fachwerkW' };
     seed += 7;
     const day = makeTex(genFacade(st, false, seed, opts)), night = makeTex(genFacade(st, true, seed, opts));
     TEX.facade[st] = { day, night };
@@ -1533,7 +1617,7 @@ function initAssets() {
     MAT.win[st] = lambert(TEX.win[st].day, { alphaTest: 0.5 });
   }
   TEX.roof = {}; MAT.roof = {};
-  for (const r of ['red', 'slate', 'shingle', 'sod', 'thatch']) { TEX.roof[r] = makeTex(genRoof(r)); MAT.roof[r] = lambert(TEX.roof[r]); }
+  for (const r of ['red', 'slate', 'shingle', 'sod', 'thatch', 'blue', 'green', 'black', 'terra', 'purple', 'canvas']) { TEX.roof[r] = makeTex(genRoof(r)); MAT.roof[r] = lambert(TEX.roof[r]); }
   MAT.cobble = lambert(TEX.cobble); MAT.square = lambert(TEX.square); MAT.grass = lambert(TEX.grass);
   MAT.wallStone = lambert(TEX.wallStone); MAT.frameStone = lambert(TEX.frameStone);
   MAT.planks = lambert(TEX.planks); MAT.darkPlanks = lambert(TEX.darkPlanks);
@@ -1743,10 +1827,12 @@ function buildHouse(B, world, b, R) {
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const tx = cx + sx * w / 2, tz = cz + sz * d / 2;
       B.add(scaleUV(new THREE.CylinderGeometry(1.1, 1.2, H + 3, 8), 4, 6), MAT.wallStone, M4(tx, (H + 3) / 2, tz));
-      B.add(scaleUV(new THREE.ConeGeometry(1.5, 3, 8), 3, 2), MAT.roof.slate, M4(tx, H + 4.5, tz));
+      B.add(scaleUV(new THREE.ConeGeometry(1.5, 3, 8), 3, 2), MAT.roof[cfg.roof] || MAT.roof.slate, M4(tx, H + 4.5, tz));
     }
     B.add(boxGeo(0.12, 4, 0.12), MAT.darkPlanks, M4(cx, H + 2.5, cz));
     B.add(new THREE.PlaneGeometry(1.6, 1.0).translate(0.8, 0, 0), MAT.banner || MAT.fletch, M4(cx, H + 3.8, cz));
+  } else if (cfg.shape) {
+    topY = buildShape(B, world, b, cfg, cx, cz, w, d, gMat, R);
   } else if (cfg.special === 'tower') {
     B.add(facadeGeo(w, floors * FLOOR_H, d), gMat, M4(cx, floors * FLOOR_H / 2, cz));
     topY = floors * FLOOR_H;
@@ -1766,17 +1852,29 @@ function buildHouse(B, world, b, R) {
     const alongX = w >= d;
     const span = (alongX ? d : w) + jet * 2 + 0.7, len = (alongX ? w : d) + jet * 2 + 0.35;
     const rh = span * (cfg.longhouse ? 0.55 : 0.48);
-    const { gable, slopes } = roofParts(span, len, rh);
-    const m = M4(cx, topY, cz, alongX ? Math.PI / 2 : 0);
     const ust = cfg.upper || cfg.ground;
-    B.add(gable, MAT.gable[ust] || uMat, m.clone()); B.add(slopes, MAT.roof[cfg.roof] || MAT.roof.red, m);
+    if (cfg.hip) {
+      // Walmdach (Pyramide über dem Grundriss)
+      const hg = new THREE.ConeGeometry(1, rh * 1.15, 4).rotateY(Math.PI / 4); hg.scale((w + jet * 2 + 0.7) / Math.SQRT2, 1, (d + jet * 2 + 0.7) / Math.SQRT2); scaleUV(hg, 3, 2);
+      B.add(hg, MAT.roof[cfg.roof] || MAT.roof.red, M4(cx, topY + rh * 0.575, cz));
+    } else {
+      const { gable, slopes } = roofParts(span, len, cfg.cathedral ? span * 0.72 : rh);
+      const m = M4(cx, topY, cz, alongX ? Math.PI / 2 : 0);
+      B.add(gable, MAT.gable[ust] || uMat, m.clone()); B.add(slopes, MAT.roof[cfg.roof] || MAT.roof.red, m);
+    }
+    if (cfg.cathedral) cathedralParts(B, world, b, cfg, cx, cz, w, d, topY, alongX, span, len);
+    if (cfg.annex) {
+      const [sx, sz] = cfg.annex, tx = cx + sx * w / 2, tz = cz + sz * d / 2, th = topY + 2.2;
+      B.add(scaleUV(new THREE.CylinderGeometry(1.0, 1.0, th, 8), 3, th / 3), uMat, M4(tx, th / 2, tz));
+      B.add(scaleUV(new THREE.ConeGeometry(1.35, 2.6, 8), 3, 2), MAT.roof[cfg.roof] || MAT.roof.slate, M4(tx, th + 1.3, tz));
+    }
     // ein ganzes Fenster mittig in jedem großen Giebel
-    if (span >= 5 && MAT.win[ust]) for (const s of [-1, 1]) {
+    if (!cfg.hip && !cfg.cathedral && span >= 5 && MAT.win[ust]) for (const s of [-1, 1]) {
       const wy = topY + Math.min(rh * 0.36, 1.6), off = len / 2 + 0.03;
       const gx = alongX ? cx + s * off : cx, gz = alongX ? cz : cz + s * off;
       B.add(new THREE.PlaneGeometry(1.6, 1.42), MAT.win[ust], M4(gx, wy, gz, alongX ? s * Math.PI / 2 : (s > 0 ? 0 : Math.PI)));
     }
-    if (cfg.longhouse || cfg.roof === 'sod') {
+    if (!cfg.hip && (cfg.longhouse || cfg.roof === 'sod')) {
       for (const s of [-1, 1]) for (const k of [-1, 1]) {
         const ex = alongX ? cx + s * len / 2 : cx, ez = alongX ? cz : cz + s * len / 2;
         B.add(boxGeo(0.16, 2.0, 0.16), MAT.darkPlanks, alongX ? M4(ex, topY + rh + 0.2, ez, 0, k * 0.6, 0) : M4(ex, topY + rh + 0.2, ez, 0, 0, k * 0.6));
@@ -1800,6 +1898,12 @@ function buildHouse(B, world, b, R) {
   const dd = b.door.dir ?? 2, [vx, vz] = DIRVEC[dd];
   const dX = cellX(b.door.x) + vx * (CELL / 2 + 0.03), dZ = cellZ(b.door.y) + vz * (CELL / 2 + 0.03);
   const rot = DIR_ROT[dd];
+  if (cfg.shape === 'tent') {
+    // Zelteingang: aufgeschlagene Plane statt Tür
+    B.add(new THREE.PlaneGeometry(1.3, 1.9), MAT.void, M4(dX - vx * 0.18, 0.95, dZ - vz * 0.18, rot));
+    b.door.wx = dX; b.door.wz = dZ;
+    return;
+  }
   B.add(new THREE.PlaneGeometry(1.25, 2.15), MAT.door, M4(dX + vx * 0.05, 1.075, dZ + vz * 0.05, rot));
   B.add(boxGeo(1.7, 2.45, 0.1, 1.5, 1.5), MAT.frameStone, M4(dX - vx * 0.03, 1.22, dZ - vz * 0.03, rot));
   B.add(boxGeo(1.8, 0.14, 0.55, 1.5, 1.5), MAT.frameStone, M4(dX + vx * 0.25, 0.07, dZ + vz * 0.25, rot));
@@ -1995,10 +2099,9 @@ function buildChunk(world, ccx, ccy) {
   const isWater = c => c === '~' || c === '^' || c === '=';
   for (let y = ccy * CHUNK; y < Math.min(world.h, (ccy + 1) * CHUNK); y++) for (let x = ccx * CHUNK; x < Math.min(world.w, (ccx + 1) * CHUNK); x++) {
     const c = at(x, y), X = cellX(x), Z = cellZ(y);
-    const bio = world.biomeAt(x, y);
+    const bio = world.biomeAt(x, y), inTown = world.townAt(x, y);
     if (c === '~') sceneryExtras(B, world, x, y, c, X, Z, bio);
     if (!isWater(c)) {
-      const inTown = world.townAt(x, y);
       const hj = inTown && inTown.kind === 'hjaldorf';
       let edge = false; if (!inTown) for (let j = -1; j <= 1 && !edge; j++) for (let i = -1; i <= 1; i++) if ((world.biomeAt(x + i, y + j) === 3) !== (bio === 3)) { edge = true; break; }
       const gm = groundMatAt(world, x, y);
@@ -2035,17 +2138,14 @@ function buildChunk(world, ccx, ccy) {
         B.add(pg, hj ? MAT.wallStone : MAT.dirt, M4(X + vx * CELL / 2, -0.37, Z + vz * CELL / 2, DIR_ROT[d]));
       }
     }
-    if (c === '#') {
-      B.add(boxGeo(CELL, 5, CELL, 1.5, 1.5), MAT.wallStone, M4(X, 2.5, Z));
-      for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) B.add(boxGeo(0.75, 0.8, 0.75, 1.5, 1.5), MAT.wallStone, M4(X + ox, 5.4, Z + oz));
-    } else if (c === '@') {
-      B.add(scaleUV(new THREE.CylinderGeometry(2.0, 2.2, 8, 10), 8, 5), MAT.wallStone, M4(X, 4, Z));
-      B.add(scaleUV(new THREE.ConeGeometry(2.7, 3.6, 10), 6, 2), MAT.roof.slate, M4(X, 9.8, Z));
+    if (c === '#' || c === '@') {
+      wallMesh(B, world, x, y, c, X, Z, inTown);
     } else if (c === 'g') {
       const stone = at(x - 1, y) === '#' || at(x + 1, y) === '#' || at(x, y - 1) === '#' || at(x, y + 1) === '#';
       const alongX = at(x - 1, y) === '|' || at(x + 1, y) === '|' || at(x - 1, y) === '#' || at(x + 1, y) === '#';
       const rot = alongX ? 0 : Math.PI / 2;
-      if (stone) {
+      if (stone && inTown && inTown.look && inTown.look.grand) { gateMesh(B, world, x, y, X, Z, alongX, inTown); }
+      else if (stone) {
         for (const s of [-1, 1]) B.add(boxGeo(0.7, 7, CELL + 0.6, 1.5, 1.5), MAT.wallStone, M4(X + (alongX ? s * 1.25 : 0), 3.5, Z + (alongX ? 0 : s * 1.25), rot));
         B.add(boxGeo(CELL, 3.2, CELL + 0.6, 1.5, 1.5), MAT.wallStone, M4(X, 5.4, Z, alongX ? 0 : Math.PI / 2));
         for (const ox of [-1.2, -0.4, 0.4, 1.2]) B.add(boxGeo(0.55, 0.8, 0.55, 1.5, 1.5), MAT.wallStone, M4(X + (alongX ? ox : 1.4), 7.4, Z + (alongX ? 1.4 : ox)));
@@ -2400,28 +2500,60 @@ function townName(R, used) { let n; do { n = pick(NAME_A, R) + pick(NAME_B, R); 
 const DUNGEON_NAMES = [['Höhle', 'f'], ['Grabhügel', 'm'], ['Ruine', 'f'], ['Gruft', 'f'], ['Mine', 'f'], ['Hünengrab', 'n']];
 const DUNGEON_OWNER = ['der Wölfe', 'des Grauen Jarls', 'der Spinnen', 'am Nebelsee', 'der Vergessenen', 'des Eisriesen', 'der Orks', 'der Knochen', 'im Fels', 'des Sturmkönigs'];
 
-// ---------- Siedlungen: Dörfer (Palisade) und Städte (Mauer, Türme, Burg) – unregelmäßig geformt ----------
-const VILLAGE_STYLES = [{ ground: 'wood', roof: 'sod' }, { ground: 'woodB', roof: 'shingle' }, { ground: 'plaster', upper: 'fachwerk', roof: 'thatch', floors: 2 }, { ground: 'wood', roof: 'thatch' }, { ground: 'stone', upper: 'fachwerkG', roof: 'red', floors: 2 }];
-const CITY_STYLES = [{ ground: 'stone', upper: 'fachwerk', roof: 'red', floors: 2 }, { ground: 'plaster', upper: 'fachwerkW', roof: 'slate', floors: 2 }, { ground: 'stone', upper: 'fachwerkG', roof: 'red', floors: 3 }, { ground: 'stoneD', upper: 'fachwerk', roof: 'slate', floors: 2 }];
-function genSettlement(R, name, city) {
-  const rad = city ? 16 + R() * 6 : 8 + R() * 4.5;
+// ---------- Siedlungen: jeder Ort nach einer Bauart (wie in WoW/Diablo II: Bauerndorf, Holzfällersiedlung, Wehrlager, Bergdorf, Moorsiedlung, Marktflecken; Fluss-, Festungs- und Handelsstadt) ----------
+const VILLAGE_ARCH = {
+  bauern: { title: 'Bauerndorf', size: [9, 12.5], shape: 'blob', wall: null, center: 'green', streets: 'winding', side: [3, 5], fields: 3, biomes: [0, 1, 4, 2],
+    styles: [{ ground: 'plainW', upper: 'fachwerk', roof: 'thatch', floors: 2 }, { ground: 'fachwerkG', roof: 'red' }, { ground: 'plaster', upper: 'fachwerk', roof: 'thatch', floors: 2 }, { ground: 'woodB', roof: 'shingle' }, { ground: 'plainW', roof: 'thatch', hip: true }],
+    extra: { hay: 4, trees: 6, carts: 2, bushes: 4 } },
+  wald: { title: 'Holzfällersiedlung', size: [8, 11], shape: 'blob', wall: '|', center: 'fire', streets: 'winding', side: [2, 4], fields: 0, biomes: [5, 8],
+    styles: [{ ground: 'woodB', roof: 'sod' }, { ground: 'wood', roof: 'shingle' }, { ground: 'woodD', roof: 'sod', longhouse: true }, { ground: 'woodG', roof: 'shingle' }],
+    extra: { logs: 8, trees: 14, crates: 2 } },
+  lager: { title: 'Wehrlager', size: [8, 10], shape: 'round', wall: '|', center: 'fire', streets: 'radial', side: [0, 0], fields: 0, biomes: [2, 4, 0, 1], tents: true,
+    styles: [{ ground: 'woodB', roof: 'canvas', shape: 'tent' }],
+    extra: { tents: 7, carts: 3, crates: 3, lamps: 3 } },
+  berg: { title: 'Bergdorf', size: [9, 12], shape: 'rect', wall: '#', towers: true, center: 'market', streets: 'winding', side: [3, 5], fields: 0, biomes: [7, 3], look: { wall: 'dark', tower: 'black' },
+    styles: [{ ground: 'stone', upper: 'stone', roof: 'slate', floors: 2 }, { ground: 'stoneD', roof: 'black' }, { ground: 'stone', upper: 'woodB', roof: 'slate', floors: 2 }, { ground: 'stoneD', upper: 'stoneD', roof: 'black', floors: 2, hip: true }],
+    extra: { rubble: 4, lamps: 4 } },
+  moor: { title: 'Moorsiedlung', size: [8, 11], shape: 'blob', wall: 'v', center: 'market', streets: 'winding', side: [2, 4], fields: 0, biomes: [6, 5], graves: true,
+    styles: [{ ground: 'woodD', roof: 'black' }, { ground: 'plainG', upper: 'woodD', roof: 'black', floors: 2 }, { ground: 'woodG', roof: 'shingle' }, { ground: 'woodD', upper: 'woodG', roof: 'black', floors: 2, hip: true }],
+    extra: { dead: 5, lamps: 8, bushes: 3 } },
+  markt: { title: 'Marktflecken', size: [9.5, 12], shape: 'rect', wall: null, center: 'fountain', streets: 'grid', side: [0, 0], fields: 1, biomes: [1, 0, 4],
+    styles: [{ ground: 'plainW', roof: 'terra', floors: 2 }, { ground: 'plainO', roof: 'terra', floors: 2 }, { ground: 'plainR', roof: 'red', floors: 2, hip: true }, { ground: 'brick', upper: 'plainW', roof: 'slate', floors: 2 }],
+    extra: { stalls: 6, lamps: 8, trees: 3 } }
+};
+const CITY_ARCH = {
+  fluss: { title: 'Flussstadt', canal: true, center: 'fountain', look: { wall: 'stone', tower: 'red' },
+    styles: [{ ground: 'stone', upper: 'fachwerk', roof: 'red', floors: 2 }, { ground: 'plainW', upper: 'fachwerkW', roof: 'blue', floors: 2 }, { ground: 'brick', upper: 'fachwerk', roof: 'red', floors: 3 }, { ground: 'plaster', upper: 'fachwerkG', roof: 'red', floors: 2 }] },
+  festung: { title: 'Festungsstadt', inner: true, center: 'market', look: { wall: 'dark', tower: 'black', high: true },
+    styles: [{ ground: 'stoneD', upper: 'stone', roof: 'black', floors: 2 }, { ground: 'stone', upper: 'stoneD', roof: 'slate', floors: 3 }, { ground: 'stoneD', roof: 'slate', floors: 2, hip: true }] },
+  handel: { title: 'Handelsstadt', grid: true, center: 'fountain', look: { wall: 'sand', tower: 'green' },
+    styles: [{ ground: 'plainO', roof: 'terra', floors: 2 }, { ground: 'plainW', roof: 'terra', floors: 2, hip: true }, { ground: 'stoneS', upper: 'plainO', roof: 'green', floors: 2 }, { ground: 'plainR', roof: 'terra', floors: 3 }] }
+};
+const VILLAGE_ORDER = ['bauern', 'wald', 'markt', 'lager', 'berg', 'moor'];
+function genSettlement(R, name, city, archKey) {
+  const A = city ? Object.assign({ size: [16, 22], shape: 'blob', wall: '#', towers: true, streets: 'winding', side: [20, 28], extra: { lamps: 14, trees: 8 } }, CITY_ARCH[archKey] || CITY_ARCH.fluss)
+    : (VILLAGE_ARCH[archKey] || VILLAGE_ARCH.bauern);
+  const rad = A.size[0] + R() * (A.size[1] - A.size[0]);
   const S = Math.ceil(rad * 2.7) + 8, c0 = Math.floor(S / 2);
-  const p1 = R() * 6.3, p2 = R() * 6.3, p3 = R() * 6.3, a1 = 0.12 + R() * 0.14, a2 = 0.08 + R() * 0.1, a3 = 0.05 + R() * 0.06;
-  const stretch = 0.85 + R() * 0.3, rot = R() * 6.3;
+  const round = A.shape === 'round', p1 = R() * 6.3, p2 = R() * 6.3, p3 = R() * 6.3;
+  const a1 = round ? 0.03 : 0.12 + R() * 0.14, a2 = round ? 0.02 : 0.08 + R() * 0.1, a3 = round ? 0.01 : 0.05 + R() * 0.06;
+  const stretch = round ? 1 : 0.85 + R() * 0.3, rot = R() * 6.3;
   const rOf = th => rad * (1 + a1 * Math.sin(2 * th + p1) + a2 * Math.sin(3 * th + p2) + a3 * Math.sin(5 * th + p3));
+  const rx = rad * (0.9 + R() * 0.2), ry = rad * (0.75 + R() * 0.2);
   const inside = new Uint8Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    let dx = x - c0, dy = (y - c0) * stretch;
-    const th = Math.atan2(dy, dx) + rot, d = Math.hypot(dx, dy);
-    if (d < rOf(th) && x > 2 && y > 2 && x < S - 3 && y < S - 3) inside[y * S + x] = 1;
+    let dx = x - c0, dy = (y - c0) * stretch, ok;
+    if (A.shape === 'rect') ok = Math.abs(dx) < rx && Math.abs(y - c0) < ry && !(Math.abs(dx) > rx - 2.2 && Math.abs(y - c0) > ry - 2.2);
+    else { const th = Math.atan2(dy, dx) + rot, d = Math.hypot(dx, dy); ok = d < rOf(th); }
+    if (ok && x > 2 && y > 2 && x < S - 3 && y < S - 3) inside[y * S + x] = 1;
   }
   const IN = (x, y) => x >= 0 && y >= 0 && x < S && y < S && inside[y * S + x];
   const g = Array.from({ length: S }, () => Array(S).fill(' '));
-  const WALL = city ? '#' : '|', ST = city ? '.' : ',';
+  const WALL = A.wall, ST = city || A.shape === 'rect' && A.wall === '#' ? '.' : (archKey === 'markt' ? '.' : ',');
   const isWallCell = (x, y) => IN(x, y) && (!IN(x + 1, y) || !IN(x - 1, y) || !IN(x, y + 1) || !IN(x, y - 1));
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (IN(x, y)) g[y][x] = isWallCell(x, y) ? WALL : ' ';
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (IN(x, y)) g[y][x] = WALL && isWallCell(x, y) ? WALL : ' ';
   const free = (x, y) => IN(x, y) && g[y][x] === ' ';
-  // Tore: in alle vier Richtungen, dort wo die Mauer gerade verläuft
+  // Tore bzw. Ortseingänge
   const gates = [];
   for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     if (!city && gates.length >= 2 && R() < 0.45) continue;
@@ -2429,22 +2561,21 @@ function genSettlement(R, name, city) {
     for (let off = 0; off <= 4 && !best; off++) for (const sgn of [1, -1]) {
       const px = dy ? c0 + off * sgn : c0, py = dx ? c0 + off * sgn : c0;
       let x = px, y = py; while (IN(x + dx, y + dy)) { x += dx; y += dy; }
+      if (!WALL) { best = { x, y, ox: x + dx, oy: y + dy, dx, dy }; break; }
       const straight = dx ? (g[y - 1] && g[y - 1][x] === WALL && g[y + 1] && g[y + 1][x] === WALL) : (g[y][x - 1] === WALL && g[y][x + 1] === WALL);
       if (g[y][x] === WALL && straight && !IN(x + dx, y + dy)) { best = { x, y, ox: x + dx, oy: y + dy, dx, dy }; break; }
     }
-    if (best) { g[best.y][best.x] = 'g'; gates.push(best); }
+    if (best) { g[best.y][best.x] = WALL ? 'g' : ST; gates.push(best); }
   }
-  // Wehrtürme an der Stadtmauer
-  if (city) {
-    let k = 0;
+  if (WALL === '#' && A.towers) {
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       if (g[y][x] !== '#') continue;
       if (gates.some(gt => Math.abs(gt.x - x) + Math.abs(gt.y - y) <= 2)) continue;
       const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => g[y + b] && (g[y + b][x + a] === '#' || g[y + b][x + a] === '@')).length;
-      if (n >= 2 && ((x * 7 + y * 13) % 9 === 0) && ++k) g[y][x] = '@';
+      if (n >= 2 && ((x * 7 + y * 13) % (city ? 9 : 7) === 0)) g[y][x] = '@';
     }
   }
-  // Burg: eigener Mauerring mit Bergfried, auf der Seite gegenüber dem Haupttor
+  // Burg (Städte)
   let castle = null;
   const buildings = [];
   if (city) {
@@ -2459,76 +2590,98 @@ function genSettlement(R, name, city) {
       castle = { x0, y0, x1: x0 + cw - 1, y1: y0 + ch - 1 };
       for (let y = y0; y < y0 + ch; y++) for (let x = x0; x < x0 + cw; x++) g[y][x] = (y === y0 || y === y0 + ch - 1 || x === x0 || x === x0 + cw - 1) ? '#' : '.';
       for (const [x, y] of [[x0, y0], [x0 + cw - 1, y0], [x0, y0 + ch - 1], [x0 + cw - 1, y0 + ch - 1]]) g[y][x] = '@';
-      // Burgtor zur Stadtmitte hin
       const gdx = Math.sign(c0 - (x0 + cw / 2)), gdy = Math.sign(c0 - (y0 + ch / 2));
       let gx, gy;
       if (Math.abs(c0 - (x0 + cw / 2)) * stretch > Math.abs(c0 - (y0 + ch / 2))) { gx = gdx > 0 ? x0 + cw - 1 : x0; gy = y0 + Math.floor(ch / 2); }
       else { gx = x0 + Math.floor(cw / 2); gy = gdy > 0 ? y0 + ch - 1 : y0; }
       g[gy][gx] = 'g'; castle.gate = { x: gx, y: gy };
-      // Bergfried
       const kw = 5, kh = 4, kx0 = x0 + Math.floor((cw - kw) / 2), ky0 = y0 + Math.floor((ch - kh) / 2);
       for (let y = ky0; y < ky0 + kh; y++) for (let x = kx0; x < kx0 + kw; x++) g[y][x] = 'B';
       const ddx = Math.sign(gx - (kx0 + kw / 2)), ddy = Math.sign(gy - (ky0 + kh / 2));
       const door = Math.abs(gx - (kx0 + kw / 2)) > Math.abs(gy - (ky0 + kh / 2)) ? { x: ddx > 0 ? kx0 + kw - 1 : kx0, y: ky0 + Math.floor(kh / 2) } : { x: kx0 + Math.floor(kw / 2), y: ddy > 0 ? ky0 + kh - 1 : ky0 };
       g[door.y][door.x] = 'b';
-      buildings.push({ x0: kx0, y0: ky0, x1: kx0 + kw - 1, y1: ky0 + kh - 1, door, cfg: { type: 'burg', name: `Burg ${name}`, special: 'keep', ground: 'stoneD', upper: 'stoneD', floors: 4, roof: 'slate' } });
-      // Weg vom Burgtor in den Burghof
+      const L = A.look || {}, kRoof = L.tower === 'black' ? 'black' : L.tower === 'green' ? 'green' : archKey === 'fluss' ? 'red' : 'slate';
+      buildings.push({ x0: kx0, y0: ky0, x1: kx0 + kw - 1, y1: ky0 + kh - 1, door, cfg: { type: 'burg', name: `Burg ${name}`, special: 'keep', ground: L.wall === 'sand' ? 'stoneS' : 'stoneD', upper: 'stoneD', floors: archKey === 'festung' ? 5 : 4, roof: kRoof } });
       let wx = gx - (gx === x0 ? -1 : gx === x0 + cw - 1 ? 1 : 0), wy = gy - (gy === y0 ? -1 : gy === y0 + ch - 1 ? 1 : 0);
       castle.inner = { x: wx, y: wy }; castle.outer = { x: gx + (gx === x0 ? -1 : gx === x0 + cw - 1 ? 1 : 0), y: gy + (gy === y0 ? -1 : gy === y0 + ch - 1 ? 1 : 0) };
     }
   }
-  // Marktplatz mit Brunnen
+  // Festungsstadt: innerer Mauerring um die Oberstadt mit vier Toren
+  if (A.inner) {
+    const ri = th => rOf(th) * 0.5, IN2 = (x, y) => { const dx = x - c0, dy = (y - c0) * stretch; return Math.hypot(dx, dy) < ri(Math.atan2(dy, dx) + rot); };
+    for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) if (IN2(x, y) && g[y][x] === ' ' && (!IN2(x + 1, y) || !IN2(x - 1, y) || !IN2(x, y + 1) || !IN2(x, y - 1))) g[y][x] = '#';
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { let x = c0, y = c0; for (let k = 0; k < S && (IN2(x + dx, y + dy) || g[y][x] !== '#'); k++) { x += dx; y += dy; if (!IN(x, y)) break; } if (g[y] && g[y][x] === '#') g[y][x] = 'g'; }
+  }
+  // Kanal quer durch die Flussstadt
+  if (A.canal) {
+    const vert = R() < 0.5, off = (R() < 0.5 ? -1 : 1) * (3 + Math.floor(R() * 3));
+    for (let k = 0; k < S; k++) for (const w2 of [0, 1]) {
+      const x = vert ? c0 + off + w2 : k, y = vert ? k : c0 + off + w2;
+      if (IN(x, y) && g[y][x] === ' ') g[y][x] = '~';
+    }
+  }
+  // Mitte: Markt mit Brunnen, Dorfanger mit Baum, Feuerplatz oder Prunkbrunnen
   let mx = -1, my = -1;
   const areaFree = (tx, ty, ax, ay) => { for (let y = ty - ay; y <= ty + ay; y++) for (let x = tx - ax; x <= tx + ax; x++) if (!free(x, y)) return false; return true; };
-  for (let tries = 0; tries < 30 && mx < 0; tries++) {
-    const tx = c0 + Math.floor((R() - 0.5) * 6), ty = c0 + Math.floor((R() - 0.5) * 6);
-    if (areaFree(tx, ty, 3, 2)) { mx = tx; my = ty; }
-  }
-  // sonst spiralförmig vom Zentrum aus suchen – nie etwas überschreiben
+  for (let tries = 0; tries < 30 && mx < 0; tries++) { const tx = c0 + Math.floor((R() - 0.5) * 6), ty = c0 + Math.floor((R() - 0.5) * 6); if (areaFree(tx, ty, 3, 2)) { mx = tx; my = ty; } }
   for (const [ax, ay] of [[3, 2], [2, 1], [1, 1], [0, 0]]) for (let r = 0; r < S && mx < 0; r++) for (let dy = -r; dy <= r && mx < 0; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; if (areaFree(c0 + dx, c0 + dy, ax, ay)) { mx = c0 + dx; my = c0 + dy; break; } }
   if (mx < 0) { mx = c0; my = c0; }
-  const mw = city ? 3 : 2, mh = city ? 2 : 1;
-  for (let y = my - mh; y <= my + mh; y++) for (let x = mx - mw; x <= mx + mw; x++) if (free(x, y)) g[y][x] = ':';
-  if (g[my][mx] === ':' || g[my][mx] === ' ') g[my][mx] = '&';
-  // Gassen: von jedem Tor gewunden zum Markt (Dijkstra mit Zufallskosten)
+  const center = A.center || 'market', big = city || center === 'fountain';
+  const mw = big ? 3 : 2, mh = big ? 2 : 1;
+  for (let y = my - mh; y <= my + mh; y++) for (let x = mx - mw; x <= mx + mw; x++) if (free(x, y)) g[y][x] = center === 'green' ? '_' : center === 'fire' ? ',' : ':';
+  if (center === 'green') { g[my][mx] = '%'; if (g[my + 1] && g[my + 1][mx + 2] === '_') g[my + 1][mx + 2] = '&'; }
+  else if (center === 'fire') { g[my][mx] = 'j'; if (archKey === 'lager') for (let y = my - 2; y <= my + 2; y++) for (let x = mx - 3; x <= mx + 3; x++) if (free(x, y)) g[y][x] = ','; }
+  else g[my][mx] = center === 'fountain' ? 'Ö' : '&';
+  // Gassen: von jedem Tor gewunden zur Mitte (Dijkstra mit Zufallskosten, Brücken über den Kanal)
   const cost = new Float32Array(S * S); for (let i = 0; i < cost.length; i++) cost[i] = 1 + R() * 2.2;
+  const PASS = new Set([' ', ST, ':', '&', '_', 'g', '~', ',', '.', '=']);
   const carve = (sx, sy, tx, ty) => {
     const dist = new Float64Array(S * S).fill(1e9), prev = new Int32Array(S * S).fill(-1);
-    // kleiner Binärheap
     const hp = [], push = (p, i) => { hp.push([p, i]); let k = hp.length - 1; while (k > 0) { const pa = (k - 1) >> 1; if (hp[pa][0] <= hp[k][0]) break; [hp[pa], hp[k]] = [hp[k], hp[pa]]; k = pa; } };
     const popH = () => { const top = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < hp.length && hp[l][0] < hp[m][0]) m = l; if (r < hp.length && hp[r][0] < hp[m][0]) m = r; if (m === k) break; [hp[m], hp[k]] = [hp[k], hp[m]]; k = m; } } return top; };
-    const q = { push: e => push(e[0], e[1]), get length() { return hp.length; }, pop: popH };
     dist[sx + sy * S] = 0; push(0, sx + sy * S);
-    while (q.length) {
-      const [d, i] = q.pop();
+    while (hp.length) {
+      const [d, i] = popH();
       if (d > dist[i]) continue;
       const x = i % S, y = (i / S) | 0; if (x === tx && y === ty) break;
       for (let k = 0; k < 4; k++) {
         const nx = x + DX[k], ny = y + DY[k], j = nx + ny * S;
         if (!IN(nx, ny)) continue;
-        const c = g[ny][nx]; if (!(c === ' ' || c === ST || c === ':' || c === '&' || (nx === tx && ny === ty))) continue;
-        const nd = d + (c === ST || c === ':' ? 0.4 : cost[j]);
-        if (nd < dist[j]) { dist[j] = nd; prev[j] = i; q.push([nd, j]); }
+        const c = g[ny][nx]; if (!(PASS.has(c) || (nx === tx && ny === ty))) continue;
+        if (c === 'g' && !(nx === tx && ny === ty) && !(Math.abs(nx - sx) + Math.abs(ny - sy) <= 1)) { /* innere Tore sind passierbar */ }
+        const nd = d + (c === ST || c === ':' || c === '.' || c === '=' || c === 'g' ? 0.4 : c === '~' ? 5 : cost[j]);
+        if (nd < dist[j]) { dist[j] = nd; prev[j] = i; push(nd, j); }
       }
     }
-    let i = tx + ty * S; while (i >= 0) { const x = i % S, y = (i / S) | 0; if (g[y][x] === ' ') g[y][x] = ST; i = prev[i]; }
+    let i = tx + ty * S; while (i >= 0) { const x = i % S, y = (i / S) | 0; if (g[y][x] === ' ' || g[y][x] === '_') g[y][x] = ST; else if (g[y][x] === '~') g[y][x] = '='; i = prev[i]; }
   };
-  for (const gt of gates) carve(gt.x - gt.dx, gt.y - gt.dy, mx, my);
-  if (castle) { g[castle.inner.y][castle.inner.x] = '.'; if (IN(castle.outer.x, castle.outer.y) && g[castle.outer.y][castle.outer.x] === ' ') g[castle.outer.y][castle.outer.x] = ST; carve(castle.outer.x, castle.outer.y, mx, my); }
-  // Ringgasse in Städten: verbindet die Viertel
-  if (city) {
+  const tgt = (() => { for (const [dx, dy] of [[0, 2], [0, -2], [3, 0], [-3, 0], [0, 1], [1, 0]]) { const x = mx + dx, y = my + dy; if (g[y] && (g[y][x] === ':' || g[y][x] === ',' || g[y][x] === '_')) return [x, y]; } return [mx, my]; })();
+  for (const gt of gates) carve(gt.x - gt.dx, gt.y - gt.dy, tgt[0], tgt[1]);
+  if (castle) { g[castle.inner.y][castle.inner.x] = '.'; if (IN(castle.outer.x, castle.outer.y) && g[castle.outer.y][castle.outer.x] === ' ') g[castle.outer.y][castle.outer.x] = ST; carve(castle.outer.x, castle.outer.y, tgt[0], tgt[1]); }
+  // Kanal: mindestens zwei Brücken
+  if (A.canal) { let nb = 0; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (g[y][x] === '=') nb++; if (nb < 4) { const cells = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (g[y][x] === '~') cells.push([x, y]); const [bx, by] = pick(cells, R) || [mx, my]; carve(bx, by - 3 < 0 ? by : by - 3, tgt[0], tgt[1]); } }
+  // Ringgasse in Städten
+  if (city && !A.grid) {
     const pts = [];
     for (let k = 0; k < 12; k++) {
-      const th = k / 12 * Math.PI * 2, rr = rOf(th - rot) * 0.6;
+      const th = k / 12 * Math.PI * 2, rr = rOf(th - rot) * 0.68;
       let x = Math.round(c0 + Math.cos(th - rot) * rr), y = Math.round(c0 + Math.sin(th - rot) * rr / stretch);
       if (!free(x, y) && g[y] && g[y][x] !== ST) continue;
       pts.push([x, y]);
     }
     for (let k = 0; k < pts.length; k++) { const [ax, ay] = pts[k], [bx, by] = pts[(k + 1) % pts.length]; if (g[ay][ax] === ' ') g[ay][ax] = ST; carve(ax, ay, bx, by); }
   }
-  // Nebengassen
-  const nSide = city ? 20 + Math.floor(R() * 8) : 4 + Math.floor(R() * 3);
-  for (let k = 0; k < nSide; k++) {
+  // Gitter aus geraden Gassen (Marktflecken, Handelsstadt)
+  if (A.streets === 'grid' || A.grid) {
+    const step = city ? 6 : 5;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (!free(x, y)) continue;
+      if (((y - my) % step === 0 && Math.abs(y - my) > mh) || ((x - mx) % step === 0 && Math.abs(x - mx) > mw)) g[y][x] = ST;
+    }
+  }
+  // Nebengassen (gewunden)
+  const ns = A.streets === 'radial' ? 0 : A.side[0] + Math.floor(R() * (A.side[1] - A.side[0] + 1));
+  for (let k = 0; k < ns; k++) {
     const cells = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (g[y][x] === ST) cells.push([x, y]);
     if (!cells.length) break;
     let [x, y] = pick(cells, R), d = Math.floor(R() * 4);
@@ -2538,22 +2691,21 @@ function genSettlement(R, name, city) {
       x = nx; y = ny; g[y][x] = ST;
     }
   }
-  // Marktstände in Städten
-  // (nicht vor Toren, Gassen oder dem Burgzugang)
-  if (city) for (let k = 0, t = 0; k < 6 && t < 80; t++) {
+  // Marktstände
+  const nStalls = city ? 6 : (A.extra && A.extra.stalls) || 0;
+  for (let k = 0, t = 0; k < nStalls && t < 120; t++) {
     const x = mx - mw + Math.floor(R() * (mw * 2 + 1)), y = my - mh + Math.floor(R() * (mh * 2 + 1));
     if (!g[y] || g[y][x] !== ':' || Math.abs(x - mx) + Math.abs(y - my) <= 1) continue;
     let bad = false;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = g[y + j] && g[y + j][x + i]; if (c === 'g' || c === ST || c === '.' || c === '$') bad = true; }
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = g[y + j] && g[y + j][x + i]; if (c === 'g' || c === ST || c === '.' || c === '$' || c === '=') bad = true; }
     if (castle && Math.abs(castle.outer.x - x) + Math.abs(castle.outer.y - y) <= 1) bad = true;
     if (!bad) { g[y][x] = '$'; k++; }
   }
-  // Häuser entlang der Gassen, Tür zur Gasse
-  const style = pick(city ? CITY_STYLES : VILLAGE_STYLES, R);
+  // Häuser entlang der Gassen, Tür zur Gasse; jedes Haus mit eigener Bauweise aus der Bauart des Ortes
   const types = city
     ? ['taverne', 'taverne', 'schmiede', 'schmiede', 'kraemer', 'kraemer', 'tempel', 'magier', 'herberge'].concat(Array(46).fill('haus'))
     : ['taverne', 'schmiede', 'kraemer', 'tempel', R() < 0.45 ? 'magier' : 'haus'].concat(Array(5 + Math.floor(R() * 4)).fill('haus'));
-  const isStreet = (x, y) => g[y] && (g[y][x] === ST || g[y][x] === ':' || g[y][x] === '.');
+  const isStreet = (x, y) => g[y] && (g[y][x] === ST || g[y][x] === ':' || g[y][x] === '.' || g[y][x] === ',');
   const fits = (x0, y0, x1, y1) => {
     for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
       const inner = x >= x0 && x <= x1 && y >= y0 && y <= y1;
@@ -2562,36 +2714,63 @@ function genSettlement(R, name, city) {
     }
     return true;
   };
-  for (let tries = 0; tries < (city ? 4000 : 700) && buildings.length < types.length + (castle ? 1 : 0); tries++) {
-    const big = types[buildings.length - (castle ? 1 : 0)] !== 'haus';
-    const bw = 2 + Math.floor(R() * (big ? 3 : 2.5)), bh = 2 + Math.floor(R() * 2);
+  for (let tries = 0; tries < (city ? 4000 : 900) && buildings.length < types.length + (castle ? 1 : 0); tries++) {
+    const type = types[buildings.length - (castle ? 1 : 0)], bigB = type !== 'haus';
+    let bw = 2 + Math.floor(R() * (bigB ? 3 : 2.5)), bh = 2 + Math.floor(R() * 2);
+    if (A.tents || (type === 'magier' && city)) bh = bw = Math.min(3, Math.max(2, bw));
+    if (city && type === 'tempel') { bw = 4 + Math.floor(R() * 2); bh = 3; }
     const x0 = 2 + Math.floor(R() * (S - bw - 4)), y0 = 2 + Math.floor(R() * (S - bh - 4)), x1 = x0 + bw - 1, y1 = y0 + bh - 1;
     if (!fits(x0, y0, x1, y1)) continue;
-    const cand = [];
+    let cand = [];
     for (let x = x0; x <= x1; x++) { if (isStreet(x, y1 + 1)) cand.push({ x, y: y1 }); if (isStreet(x, y0 - 1)) cand.push({ x, y: y0 }); }
     for (let y = y0; y <= y1; y++) { if (isStreet(x1 + 1, y)) cand.push({ x: x1, y }); if (isStreet(x0 - 1, y)) cand.push({ x: x0, y }); }
+    // runde Bauten: Tür in der Mitte einer Seite
+    if (A.tents || (type === 'magier' && city)) cand = cand.filter(c => (c.x === x0 + (bw >> 1) && (c.y === y0 || c.y === y1)) || (c.y === y0 + (bh >> 1) && (c.x === x0 || c.x === x1)));
     if (!cand.length) continue;
     const door = pick(cand, R);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = 'B';
     g[door.y][door.x] = 'b';
-    const type = types[buildings.length - (castle ? 1 : 0)];
-    const cfg = Object.assign({}, style, { type, floors: type === 'tempel' ? 2 : (style.floors || 1) + (R() < 0.3 ? 1 : 0) });
+    const style = pick(A.styles, R);
+    const cfg = Object.assign({}, style, { type, floors: style.shape ? 1 : type === 'tempel' ? 2 : (style.floors || 1) + (R() < 0.25 ? 1 : 0) });
     if (!cfg.upper && cfg.floors > 1) cfg.upper = cfg.ground;
-    if (type === 'tempel') { cfg.ground = 'stone'; cfg.upper = 'stone'; cfg.roof = 'slate'; cfg.sign = 'sun'; if (city) cfg.belltower = true; }
-    if (type === 'taverne') { cfg.sign = 'mug'; cfg.chimney = true; }
+    if (type === 'tempel' && !style.shape) { cfg.ground = city && A.look && A.look.wall === 'sand' ? 'stoneS' : 'stone'; cfg.upper = cfg.ground; cfg.roof = city ? (A.look.tower === 'black' ? 'black' : 'slate') : 'slate'; cfg.sign = 'sun'; delete cfg.hip; if (city) cfg.cathedral = true; }
+    else if (type === 'tempel') cfg.sign = 'sun';
+    if (type === 'taverne') { cfg.sign = 'mug'; cfg.chimney = !style.shape; }
     if (type === 'herberge') { cfg.sign = 'bed'; cfg.chimney = true; }
-    if (type === 'schmiede') { cfg.sign = 'anvil'; cfg.chimney = true; cfg.smoke = true; }
+    if (type === 'schmiede') { cfg.sign = 'anvil'; cfg.chimney = !style.shape; cfg.smoke = true; }
     if (type === 'kraemer') cfg.sign = 'sack';
-    if (type === 'magier') { cfg.ground = 'stone'; cfg.upper = 'stone'; cfg.roof = 'slate'; cfg.floors = 3; }
-    if (type === 'haus' && R() < 0.4) cfg.chimney = true;
+    if (type === 'magier' && !style.shape) { cfg.ground = 'stone'; cfg.upper = 'stone'; cfg.roof = 'purple'; cfg.floors = 3; delete cfg.hip; if (city) { cfg.shape = 'round'; cfg.tall = true; cfg.floors = 4; cfg.ground = 'stoneW'; } }
+    if (type === 'haus' && R() < 0.4 && !style.shape) cfg.chimney = true;
+    if (city && type === 'haus' && !cfg.hip && R() < 0.12) cfg.annex = [R() < 0.5 ? -1 : 1, R() < 0.5 ? -1 : 1];
     const nth = buildings.filter(b => b.cfg.type === type).length;
-    cfg.name = { taverne: nth ? `Schenke »${pick(['Zum Goldenen Eber', 'Zur Krone', 'Zum Bärenfell', 'Zum Krähennest'], R)}«` : `Taverne von ${name}`, herberge: `Herberge von ${name}`, schmiede: nth ? `Waffenschmiede von ${name}` : `Schmiede von ${name}`, kraemer: nth ? `Handelskontor von ${name}` : `Krämer von ${name}`, tempel: city ? `Tempel von ${name}` : `Ahnenschrein von ${name}`, magier: `Magierturm von ${name}`, haus: 'Wohnhaus' }[type];
+    cfg.name = { taverne: nth ? `Schenke »${pick(['Zum Goldenen Eber', 'Zur Krone', 'Zum Bärenfell', 'Zum Krähennest'], R)}«` : `Taverne von ${name}`, herberge: `Herberge von ${name}`, schmiede: nth ? `Waffenschmiede von ${name}` : `Schmiede von ${name}`, kraemer: nth ? `Handelskontor von ${name}` : `Krämer von ${name}`, tempel: city ? `Dom von ${name}` : `Kapelle von ${name}`, magier: `Magierturm von ${name}`, haus: pick(['Wohnhaus', 'Bauernhaus', 'Hütte', 'Wohnhaus', 'Fischerhütte'], R) }[type];
     buildings.push({ x0, y0, x1, y1, door: { x: door.x, y: door.y }, cfg });
   }
-  // ein paar Bäume in Gärten
-  for (let i = 0; i < (city ? 10 : 5); i++) { const x = Math.floor(R() * S), y = Math.floor(R() * S); if (free(x, y) && !isStreet(x + 1, y) && !isStreet(x - 1, y) && !isStreet(x, y + 1) && !isStreet(x, y - 1)) g[y][x] = '%'; }
-  // gefüllte Fläche ohne Gassen in Städten: Pflaster statt Wiese an Plätzen bleibt Wiese (Gärten)
-  return { w: S, h: S, g, inside, gates, buildings, name, city, castle, market: { x: mx, y: my } };
+  // Ausstattung je nach Bauart
+  const E = A.extra || {}, nearStreet = (x, y) => { for (let d = 0; d < 4; d++) if (isStreet(x + DX[d], y + DY[d])) return true; return false; };
+  const nearDoor = (x, y) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (g[y + j] && g[y + j][x + i] === 'b') return true; return false; };
+  const spot = (fn, n, ch, minD = 0) => { const done = []; for (let t = 0, k = 0; k < n && t < 400; t++) { const x = 2 + Math.floor(R() * (S - 4)), y = 2 + Math.floor(R() * (S - 4)); if (!free(x, y) || nearDoor(x, y) || !fn(x, y) || done.some(p => Math.abs(p[0] - x) + Math.abs(p[1] - y) < minD)) continue; g[y][x] = ch; done.push([x, y]); k++; } };
+  if (E.lamps) spot(nearStreet, E.lamps, 'i', 5);
+  if (E.trees) spot((x, y) => !nearStreet(x, y), E.trees, '%');
+  if (E.bushes) spot((x, y) => !nearStreet(x, y), E.bushes, 'o');
+  if (E.logs) spot(() => true, E.logs, 'l');
+  if (E.crates || E.carts) spot(() => true, (E.crates || 0) + (E.carts || 0), 'x', 2);
+  if (E.hay) spot((x, y) => !nearStreet(x, y), E.hay, 'h');
+  if (E.rubble) spot((x, y) => !nearStreet(x, y), E.rubble, 'k');
+  if (E.dead) spot((x, y) => !nearStreet(x, y), E.dead, 't');
+  if (E.tents) spot((x, y) => Math.hypot(x - mx, y - my) < rad * 0.75, E.tents, 'a', 2);
+  // Friedhof (Moorsiedlung): Gräberreihen hinter einem Zaun
+  if (A.graves) for (let t = 0; t < 200; t++) {
+    const x0 = 3 + Math.floor(R() * (S - 10)), y0 = 3 + Math.floor(R() * (S - 9)), gw = 5, gh = 4;
+    let ok = true; for (let y = y0 - 1; y <= y0 + gh && ok; y++) for (let x = x0 - 1; x <= x0 + gw; x++) if (!free(x, y)) { ok = false; break; }
+    if (!ok) continue;
+    for (let y = y0; y < y0 + gh; y++) for (let x = x0; x < x0 + gw; x++) if ((x - x0) % 2 === 0 && (y - y0) % 2 === 0) g[y][x] = 'K';
+    for (let x = x0 - 1; x <= x0 + gw; x++) if (x !== x0 + 2) g[y0 + gh][x] = 'v';
+    break;
+  }
+  // Grünfläche des Angers wieder zu Gras
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (g[y][x] === '_') g[y][x] = ' ';
+  return { w: S, h: S, g, inside, gates, buildings, name, city, castle, market: { x: mx, y: my }, arch: archKey, archTitle: A.title, look: A.look || null, fieldsN: A.fields ?? 1 };
 }
 
 // ---------- Oberwelt ----------
@@ -2659,7 +2838,10 @@ function genOverworld(seed, opts = {}) {
   const forest = fbm(seed + 10, 14), rock = fbm(seed + 20, 16), lake = fbm(seed + 30, 13), coast = valueNoise(seed + 40, 9);
   const mWald = fbm(seed + 200, 64 * K + 6), mRock = fbm(seed + 210, 58 * K + 6), mMoor = fbm(seed + 220, 50 * K + 6), mAut = fbm(seed + 230, 40 * K + 6), mDry = fbm(seed + 240, 60 * K + 6);
   const nHeath = fbm(seed + 50, 16), nFlower = fbm(seed + 60, 9), nDry = fbm(seed + 70, 20), nSnow = valueNoise(seed + 80, 7), nHill = fbm(seed + 90, 8), nPud = fbm(seed + 100, 4);
-  const hx = Math.floor(W / 2) - 15, hy = H - 24, hjc = { x: hx + 15, y: hy + 10 };
+  // Hauptstadt: Plan aus TOWN_MAP (oben die Zufahrt, unten Kai und Meer)
+  const HJ_W = TOWN_MAP[0].length, HJ_H = TOWN_MAP.length, HJ_SEA = TOWN_MAP.findIndex(r => /^[~=^]+$/.test(r));
+  const hjMid = (() => { for (let y = 0; y < HJ_H; y++) { const x = TOWN_MAP[y].indexOf('Ö'); if (x >= 0) return { x, y }; } return { x: HJ_W >> 1, y: HJ_SEA >> 1 }; })();
+  const hx = Math.floor(W / 2) - Math.floor(HJ_W / 2), hy = H - HJ_H, hjc = { x: hx + hjMid.x, y: hy + hjMid.y };
   // Stufen färben die Landschaft: Glutlande ohne Schnee und mit viel Steppe, Schattenmark mit viel Wald und Moor
   const tk = (tier - 1) % 6, snowF = [0.15, 0.12, -1, 0.2, 0.1, 0.18][tk], moorB = [0, -0.05, 0.05, 0.02, -0.08, -0.03][tk], dryB = [0, 0.05, -0.18, 0, 0.04, 0][tk], waldB = [0, -0.06, 0.06, -0.03, -0.02, 0][tk];
   // Biomkarte
@@ -2668,9 +2850,9 @@ function genOverworld(seed, opts = {}) {
     const dh = Math.hypot(x - hjc.x, y - hjc.y);
     const snowLine = snowF < 0 ? -99 : H * snowF + (nSnow(x, 0) - 0.5) * 12;
     if (y < snowLine) b = 3;
-    else if (dh > 34 && mRock(x, y) > (y < snowLine + 30 ? 0.6 : 0.665)) b = 7;
-    else if (dh > 34 && mMoor(x, y) > 0.68 + moorB && y > H * 0.22) b = 6;
-    else if (dh > 30 && mWald(x, y) > 0.6 + waldB) b = mAut(x, y) > 0.55 ? 8 : 5;
+    else if (dh > 46 && mRock(x, y) > (y < snowLine + 30 ? 0.6 : 0.665)) b = 7;
+    else if (dh > 46 && mMoor(x, y) > 0.68 + moorB && y > H * 0.22) b = 6;
+    else if (dh > 40 && mWald(x, y) > 0.6 + waldB) b = mAut(x, y) > 0.55 ? 8 : 5;
     else if (nHeath(x, y) > 0.61) b = 2;
     else if (nDry(x, y) > 0.64 + dryB && (mDry(x, y) > 0.42 || tk === 2) && y > H * 0.3) b = 4;
     else if (nFlower(x, y) > 0.63) b = 1;
@@ -2679,7 +2861,7 @@ function genOverworld(seed, opts = {}) {
   // Gelände
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let c = ' ';
-    const cy = hy + 20 + Math.round((coast(x, 0) - 0.5) * 3), b = bio[y * W + x];
+    const cy = hy + HJ_SEA + Math.round((coast(x, 0) - 0.5) * 3), b = bio[y * W + x];
     if (y >= cy) c = '~';
     else if (x < 2 || x >= W - 2 || y < 2) c = '*';
     else {
@@ -2687,7 +2869,7 @@ function genOverworld(seed, opts = {}) {
       if (l > 0.75 && y < hy - 6 && b !== 7) c = '~';
       else if (b === 6 && nPud(x, y) > 0.6) c = '~';
       else if (b === 7) c = r > 0.57 || R() < 0.03 ? '*' : f > 0.62 && R() < 0.4 ? '%' : ' ';
-      else if (r > (small ? 0.68 : Math.hypot(x - hjc.x, y - hjc.y) < 48 ? 0.8 : 0.7)) c = '*';
+      else if (r > (small ? 0.68 : Math.hypot(x - hjc.x, y - hjc.y) < 60 ? 0.8 : 0.7)) c = '*';
       else if (b === 5 || b === 8) c = (f > 0.36 && R() < 0.6) || R() < 0.06 ? '%' : ' ';
       else if (b === 6) c = R() < 0.045 ? 't' : R() < 0.03 ? '%' : ' ';
       else if (f > 0.56) c = R() < 0.8 ? '%' : ' ';
@@ -2703,7 +2885,7 @@ function genOverworld(seed, opts = {}) {
     for (let y = 3; y < H - 2; y++) {
       dx = clamp(dx + (mn(0, y) - 0.5) * 0.5 + (R() - 0.5) * 0.15, -1.1, 1.1);
       x = clamp(x + dx, 4, W - 6);
-      if (y > hy - 40 && Math.abs(x - hjc.x) < 34) x += x < hjc.x ? -0.9 : 0.9;
+      if (y > hy - 40 && Math.abs(x - hjc.x) < HJ_W / 2 + 6) x += x < hjc.x ? -0.9 : 0.9;
       const ix = Math.round(x);
       if (g[y][ix] === '~' && !riv[y * W + ix] && y > 20) break; // in einen See oder ins Meer gemündet
       for (let k = 0; k <= (wide ? 1 : 0); k++) { const xx = ix + k; if (g[y][xx] !== '~' || riv[y * W + xx]) { g[y][xx] = '~'; riv[y * W + xx] = 1; } }
@@ -2711,37 +2893,65 @@ function genOverworld(seed, opts = {}) {
   }
   const buildings = [], towns = [], entrances = [];
   const used = new Set([startTownName(tier)]);
-  // Starthafen (Hjaldorf) einsetzen
-  const seenB = {};
-  for (let y = 0; y < TOWN_MAP.length; y++) for (let x = 0; x < TOWN_MAP[0].length; x++) {
-    let c = TOWN_MAP[y][x];
-    const X = hx + x, Y = hy + y;
-    if (/[A-Za-z]/.test(c)) {
-      const L = c.toUpperCase();
-      if (!seenB[L]) seenB[L] = { x0: X, y0: Y, x1: X, y1: Y, letter: L };
-      const b = seenB[L]; b.x0 = Math.min(b.x0, X); b.y0 = Math.min(b.y0, Y); b.x1 = Math.max(b.x1, X); b.y1 = Math.max(b.y1, Y);
-      if (c !== L) b.door = { x: X, y: Y };
-      c = c === L ? 'B' : 'b';
-    } else if (c === '+') c = 'g';
-    g[Y][X] = c; zone[Y * W + X] = 1; riv[Y * W + X] = 0;
+  // Hauptstadt einsetzen: Gebäude = zusammenhängende Buchstaben (klein = Tür), Ziffern = Plätze für Leute
+  const hjMask = new Uint8Array(HJ_W * HJ_SEA), anchorsRel = {}, hjBuild = [];
+  const ANCHOR = { 1: 'spawn', 2: 'greis', 3: 'priest', 4: 'jaeger', 5: 'pfeil', 6: 'towerguard', 7: 'guardL', 8: 'guardR', 9: 'patrol1', 0: 'patrol2' };
+  const seenC = new Int32Array(HJ_W * HJ_H).fill(-1), comps = [];
+  for (let y = 0; y < HJ_H; y++) for (let x = 0; x < HJ_W; x++) {
+    const c0 = TOWN_MAP[y][x]; if (!/[A-Za-z]/.test(c0) || seenC[y * HJ_W + x] >= 0) continue;
+    const L = c0.toUpperCase(), comp = { L, x0: x, y0: y, x1: x, y1: y, door: null }, st = [[x, y]]; seenC[y * HJ_W + x] = comps.length;
+    while (st.length) {
+      const [cx0, cy0] = st.pop(), cc = TOWN_MAP[cy0][cx0];
+      comp.x0 = Math.min(comp.x0, cx0); comp.y0 = Math.min(comp.y0, cy0); comp.x1 = Math.max(comp.x1, cx0); comp.y1 = Math.max(comp.y1, cy0);
+      if (cc !== L) comp.door = { x: hx + cx0, y: hy + cy0 };
+      for (let k = 0; k < 4; k++) { const nx = cx0 + DX[k], ny = cy0 + DY[k]; if (nx < 0 || ny < 0 || nx >= HJ_W || ny >= HJ_H || seenC[ny * HJ_W + nx] >= 0) continue; const nc = TOWN_MAP[ny][nx]; if (!/[A-Za-z]/.test(nc) || nc.toUpperCase() !== L) continue; seenC[ny * HJ_W + nx] = comps.length; st.push([nx, ny]); }
+    }
+    comps.push(comp);
   }
-  for (let y = hy - 3; y < hy + 20; y++) for (let x = hx - 3; x < hx + 33; x++) if (!zone[y * W + x] && g[y][x] !== '~') g[y][x] = ' ';
-  const hjBuild = [];
-  for (const L in seenB) { const b = seenB[L]; b.cfg = Object.assign({}, BLD[L]); b.town = 0; buildings.push(b); hjBuild.push(buildings.length - 1); }
-  towns.push({ id: 0, name: startTownName(tier), kind: 'hjaldorf', x0: hx, y0: hy, x1: hx + 29, y1: hy + 19, cx: hx + 14, cy: hy + 10, gate: { x: hx + 14, y: hy - 1 }, buildings: hjBuild, level: 1 });
+  for (let y = 0; y < HJ_H; y++) for (let x = 0; x < HJ_W; x++) {
+    let c = TOWN_MAP[y][x];
+    const X = hx + x, Y = hy + y, inside = c !== '`';
+    if (/[A-Za-z]/.test(c)) c = c === c.toUpperCase() ? 'B' : 'b';
+    else if (c === '+') c = 'g';
+    else if (c === '`') c = ' ';
+    else if (c === '!') c = 'Y';
+    else if (c === "'") c = 'i';
+    else if (/[0-9]/.test(c)) { anchorsRel[ANCHOR[c]] = { x: X, y: Y }; c = '.'; }
+    g[Y][X] = c; zone[Y * W + X] = inside ? 1 : 0;
+    riv[Y * W + X] = y < HJ_SEA && (c === '~' || c === '=') ? 1 : 0;
+    if (inside && y < HJ_SEA) hjMask[y * HJ_W + x] = 1;
+  }
+  for (let y = hy - 3; y < hy + HJ_SEA; y++) for (let x = hx - 3; x < hx + HJ_W + 3; x++) if (!zone[y * W + x] && g[y][x] !== '~') g[y][x] = ' ';
+  comps.forEach((cp, i) => {
+    const base = BLD[cp.L] || BLD.B, cfg = Object.assign({}, base);
+    if (cfg.type === 'haus') { const hsh = (cp.x0 * 31 + cp.y0 * 17) % 7; if (hsh < 2) cfg.floors = (cfg.floors || 1) + 1; if (hsh === 3) cfg.chimney = true; if (cp.L === 'V' && hsh === 5) cfg.annex = [1, -1]; }
+    const b = { x0: hx + cp.x0, y0: hy + cp.y0, x1: hx + cp.x1, y1: hy + cp.y1, door: cp.door || { x: hx + cp.x0, y: hy + cp.y1 }, cfg, town: 0, letter: cp.L };
+    buildings.push(b); hjBuild.push(buildings.length - 1);
+  });
+  let mx0 = 1e9, my0 = 1e9, mx1 = -1, my1 = -1;
+  for (let y = 0; y < HJ_SEA; y++) for (let x = 0; x < HJ_W; x++) if (hjMask[y * HJ_W + x]) { mx0 = Math.min(mx0, x); my0 = Math.min(my0, y); mx1 = Math.max(mx1, x); my1 = Math.max(my1, y); }
+  // Zugänge: Zufahrt im Norden, Seitentore, beide Enden des Kais
+  const hjGates = [{ x: hx + hjMid.x, y: hy - 1, gx: hx + hjMid.x, gy: hy }];
+  for (let y = 0; y < HJ_SEA; y++) for (const x of [0, HJ_W - 1]) { const c = TOWN_MAP[y][x], inner = TOWN_MAP[y][x === 0 ? 1 : HJ_W - 2]; if (c === '`' && inner === '+') hjGates.push({ x: hx + x, y: hy + y, gx: hx + (x === 0 ? 1 : HJ_W - 2), gy: hy + y }); else if (c === '.') hjGates.push({ x: hx + x + (x === 0 ? -1 : 1), y: hy + y, gx: hx + x, gy: hy + y }); }
+  towns.push({ id: 0, name: startTownName(tier), kind: 'hjaldorf', x0: hx + mx0, y0: hy + my0, x1: hx + mx1, y1: hy + my1, cx: hjc.x, cy: hjc.y, gate: hjGates[0], gates: hjGates, buildings: hjBuild, level: 1,
+    mask: { x0: hx, y0: hy, w: HJ_W, h: HJ_SEA, m: hjMask }, anchors: anchorsRel, look: { wall: 'white', tower: 'blue', grand: true } });
   // Städte (groß, mit Burg) und Dörfer – alle unregelmäßig geformt
   const villages = small ? 4 : 22, vGap = small ? 32 : 40, nCities = small ? 0 : 3;
   let v = null, vTries = 0, gen = 0;
   for (let i = 0, tries = 0; i < villages && tries < 9000; tries++) {
     const isCity = i < nCities;
-    if (!v || vTries > (isCity ? 700 : 300)) { const nm = townName(R, used); v = genSettlement(mulberry32(seed + 100 + gen++), nm, isCity && gen < 12 * (i + 1)); vTries = 0; }
+    const archKey = isCity ? ['fluss', 'festung', 'handel'][i % 3] : VILLAGE_ORDER[(i - nCities + (seed % 6)) % VILLAGE_ORDER.length];
+    if (!v || vTries > (isCity ? 700 : 300)) { const nm = townName(R, used); v = genSettlement(mulberry32(seed + 100 + gen++), nm, isCity && gen < 12 * (i + 1), archKey); vTries = 0; }
     vTries++;
     const name = v.name;
     // Innenfläche um 2 Felder erweitert – dort darf nichts Störendes liegen
     if (!v.ring) { v.ring = []; for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) { let near = false; for (let j = -2; j <= 2 && !near; j++) for (let k = -2; k <= 2; k++) { const xx = x + k, yy = y + j; if (xx >= 0 && yy >= 0 && xx < v.w && yy < v.h && v.inside[yy * v.w + xx]) { near = true; break; } } if (near) v.ring.push(x, y); } }
     const x0 = 4 + Math.floor(R() * (W - v.w - 8)), y0 = 4 + Math.floor(R() * (hy - v.h - 10));
     const cxv = x0 + v.market.x, cyv = y0 + v.market.y;
-    if (Math.hypot(cxv - hjc.x, cyv - hjc.y) < (v.city ? 90 : 38) || towns.some(t => Math.hypot(cxv - t.cx, cyv - t.cy) < vGap + (v.city || t.kind === 'city' ? 22 : 0))) continue;
+    // Bauart passt zur Landschaft (Holzfäller im Wald, Bergdorf im Gebirge …) – nach vielen Versuchen egal
+    const pref = !v.city && VILLAGE_ARCH[v.arch] && VILLAGE_ARCH[v.arch].biomes;
+    if (pref && vTries < 220 && !pref.includes(bio[cyv * W + cxv])) continue;
+    if (Math.hypot(cxv - hjc.x, cyv - hjc.y) < (v.city ? 100 : 52) || towns.some(t => Math.hypot(cxv - t.cx, cyv - t.cy) < vGap + (v.city || t.kind === 'city' ? 22 : 0))) continue;
     let ok = true;
     for (let k = 0; k < v.ring.length && ok; k += 2) { const X = x0 + v.ring[k], Y = y0 + v.ring[k + 1]; if (g[Y][X] === '~' || zone[Y * W + X]) ok = false; }
     if (!ok) continue;
@@ -2754,11 +2964,12 @@ function genOverworld(seed, opts = {}) {
       g[y0 + y][x0 + x] = v.g[y][x];
       if (v.inside[y * v.w + x]) { zone[(y0 + y) * W + x0 + x] = 1; bx0 = Math.min(bx0, x0 + x); by0 = Math.min(by0, y0 + y); bx1 = Math.max(bx1, x0 + x); by1 = Math.max(by1, y0 + y); }
     }
+    for (let y = 0; y < v.h; y++) for (let x = 0; x < v.w; x++) if (v.inside[y * v.w + x] && (v.g[y][x] === '~' || v.g[y][x] === '=')) riv[(y0 + y) * W + x0 + x] = 1;
     for (const b of v.buildings) { buildings.push({ x0: b.x0 + x0, y0: b.y0 + y0, x1: b.x1 + x0, y1: b.y1 + y0, door: { x: b.door.x + x0, y: b.door.y + y0 }, cfg: b.cfg, town: tid }); bl.push(buildings.length - 1); }
     const gate = v.gates.map(gt => ({ x: gt.ox + x0, y: gt.oy + y0, gx: gt.x + x0, gy: gt.y + y0 }));
     const south = gate.slice().sort((a, b) => b.y - a.y)[0];
     towns.push({ id: tid, name, kind: v.city ? 'city' : 'village', x0: bx0, y0: by0, x1: bx1, y1: by1, cx: v.market.x + x0, cy: v.market.y + y0, gate: south || { x: x0, y: y0 }, gates: gate, buildings: bl, level: 0,
-      mask: { x0, y0, w: v.w, h: v.h, m: v.inside }, castle: v.castle ? { x0: v.castle.x0 + x0, y0: v.castle.y0 + y0, x1: v.castle.x1 + x0, y1: v.castle.y1 + y0, gate: { x: v.castle.gate.x + x0, y: v.castle.gate.y + y0 } } : null });
+      mask: { x0, y0, w: v.w, h: v.h, m: v.inside }, arch: v.arch, archTitle: v.archTitle, look: v.look, fieldsN: v.fieldsN, castle: v.castle ? { x0: v.castle.x0 + x0, y0: v.castle.y0 + y0, x1: v.castle.x1 + x0, y1: v.castle.y1 + y0, gate: { x: v.castle.gate.x + x0, y: v.castle.gate.y + y0 } } : null });
     i++; v = null;
   }
   // Der Schwarze Turm: weit im Norden
@@ -2861,7 +3072,7 @@ function genOverworld(seed, opts = {}) {
     k++;
   }
   // Felder mit Heuhaufen vor den Dörfern
-  for (const t of towns.slice(1)) {
+  for (const t of towns.slice(1)) for (let nf = 0; nf < (t.fieldsN ?? 1); nf++) {
     for (let tries = 0; tries < 60; tries++) {
       const side = Math.floor(RD() * 4), fw = 5 + Math.floor(RD() * 3), fh = 3 + Math.floor(RD() * 2);
       const x0 = side === 0 ? t.x0 - fw - 2 : side === 1 ? t.x1 + 3 : t.x0 + Math.floor(RD() * Math.max(1, t.x1 - t.x0 - fw));
@@ -2901,7 +3112,7 @@ function genOverworld(seed, opts = {}) {
     if (t.mask) { const M = t.mask; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.m[y * M.w + x]) tmap[(M.y0 + y) * W + M.x0 + x] = t.id + 1; }
     else for (let y = Math.max(0, t.y0 - 1); y <= Math.min(H - 1, t.y1 + 1); y++) for (let x = Math.max(0, t.x0 - 1); x <= Math.min(W - 1, t.x1 + 1); x++) tmap[y * W + x] = t.id + 1;
   }
-  const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, seed, tier, bio, riv, tzone, tmap };
+  const ow = { W, H, g, buildings, towns, entrances, tower, hjOrigin: { x: hx, y: hy }, hjSea: HJ_SEA, seed, tier, bio, riv, tzone, tmap };
   placeWaystones(ow);
   placeAbyss(ow);
   placeLands(ow);
@@ -3567,8 +3778,8 @@ function enterHeroWorld(rec) {
   if (!pos && story() === 0 && (G.flags.tier || 1) === 1) startAwakening();
   else if (pos && (pos.loc === 'over' || WORLDS[pos.loc] !== null)) {
     try { enterWorld(pos.loc, pos.px, pos.py, pos.dir); P.x = pos.x; P.z = pos.z; P.yaw = pos.yaw || 0; updateCell(true); syncCamera(); }
-    catch (e) { enterWorld('over', hj.x0 + 14, hj.y0 + 1, 2); }
-  } else enterWorld('over', hj.x0 + 14, hj.y0 + 1, 2);
+    catch (e) { const sp = hjSpawn(); enterWorld('over', sp.x, sp.y, 2); }
+  } else { const sp = hjSpawn(); enterWorld('over', sp.x, sp.y, 2); }
   G.mode = 'game';
   G.autoT = 45;
 }
@@ -3864,7 +4075,7 @@ function afterCellChange() {
     }
   } else if (world.kind === 'over') {
     const t = world.townAt(G.px, G.py), name = t ? t.name : null;
-    if (name !== G.lastTown) { if (name) flash(name, 2.2); G.lastTown = name; }
+    if (name !== G.lastTown) { if (name) flash(t.kind === 'hjaldorf' ? `${name} – Hauptstadt` : t.archTitle ? `${name} – ${t.archTitle}` : name, 2.4); G.lastTown = name; }
   }
 }
 
@@ -4446,14 +4657,17 @@ function spawnTownNPCs(w) {
     for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) if (w.walkable(x, y) && w.at(x, y) !== 'g' && w.at(x, y) !== '=' && (!t.mask || w.townAt(x, y) === t)) free.push([x, y]);
     const add = (typeKey, x, y, o = {}) => spawnNPC(w, typeKey, x, y, Object.assign({ town: t.id }, o));
     if (t.kind === 'hjaldorf') {
-      const gx = t.x0 + 14, gy = t.y0 + 1;
-      add('wache', gx - 1, gy, { stationary: true, dir: 2, title: 'Torwache' });
-      add('wache2', gx + 1, gy, { stationary: true, dir: 2, title: 'Torwache' });
-      add('wache', t.x0 + 4, t.y0 + 4, { stationary: true, dir: 3, title: 'Turmwache', tower: true });
-      add('wache2', t.x0 + 20, t.y0 + 14, { title: 'Stadtwache' });
-      add('wache', t.x0 + 12, t.y0 + 18, { title: 'Stadtwache' });
-      add('greis', t.x0 + 13, t.y0 + 9, { stationary: true, dir: 2, title: 'Der alte Haldor', name: 'Haldor', greis: true });
-      add('priester', t.x0 + 21, t.y0 + 9, { title: 'Bruder Ingolf', name: 'Ingolf' });
+      const A = t.anchors || {}, at = (k, fx, fy) => A[k] || { x: t.x0 + fx, y: t.y0 + fy };
+      let p = at('guardL', 13, 1); add('wache', p.x, p.y, { stationary: true, dir: 2, title: 'Torwache' });
+      p = at('guardR', 15, 1); add('wache2', p.x, p.y, { stationary: true, dir: 2, title: 'Torwache' });
+      p = at('towerguard', 4, 4); add('wache', p.x, p.y, { stationary: true, dir: 3, title: 'Turmwache', tower: true });
+      p = at('patrol1', 20, 14); add('wache2', p.x, p.y, { title: 'Stadtwache' });
+      p = at('patrol2', 12, 18); add('wache', p.x, p.y, { title: 'Stadtwache' });
+      // weitere Wachen an den Seitentoren und auf Streife
+      for (const gt of (t.gates || []).slice(1)) { const c = findFree(w, 2 * gt.gx - gt.x, 2 * gt.gy - gt.y); if (c) add(R() < 0.5 ? 'wache' : 'wache2', c.x, c.y, { title: 'Stadtwache', stationary: true, dir: gt.x < gt.gx ? 3 : gt.x > gt.gx ? 1 : 2 }); }
+      for (let k = 0; k < 4; k++) { const c = free[Math.floor(R() * free.length)]; if (c) add(k % 2 ? 'wache' : 'wache2', c[0], c[1], { title: 'Stadtwache' }); }
+      p = at('greis', 13, 9); add('greis', p.x, p.y, { stationary: true, dir: 2, title: 'Der alte Haldor', name: 'Haldor', greis: true });
+      p = at('priest', 21, 9); add('priester', p.x, p.y, { title: 'Bruder Ingolf', name: 'Ingolf' });
     } else if (t.kind === 'city') {
       // Torwachen an jedem Tor, Streifen in den Gassen, Wachen am Burgtor
       for (const gt of t.gates || []) { const c = findFree(w, gt.gx - Math.sign(gt.x - gt.gx), gt.gy - Math.sign(gt.y - gt.gy)); if (c) add(R() < 0.5 ? 'wache' : 'wache2', c.x, c.y, { title: 'Stadtwache', stationary: true, dir: gt.y > gt.gy ? 2 : gt.y < gt.gy ? 0 : gt.x > gt.gx ? 1 : 3 }); }
@@ -4477,7 +4691,7 @@ function spawnTownNPCs(w) {
     const types = t.kind === 'hjaldorf' ? ['buerger', 'buergerin', 'magd', 'seemann', 'krieger', 'fischer', 'buerger', 'buergerin', 'seemann', 'magd'] : t.kind === 'city' ? ['buerger', 'buergerin', 'magd', 'krieger', 'buerger', 'buergerin', 'haendler', 'magd', 'buerger', 'buergerin', 'krieger', 'priester', 'buerger', 'magd'] : ['buerger', 'buergerin', 'magd', 'krieger', 'fischer'];
     // Bürger mit Tagesablauf: mehr in den Städten
     const extra = t.kind === 'hjaldorf' ? ['buerger', 'buergerin', 'magd', 'fischer', 'seemann', 'buerger', 'buergerin', 'krieger'] : t.kind === 'city' ? ['buerger', 'buergerin', 'magd', 'haendler', 'buerger', 'buergerin', 'krieger', 'magd', 'buerger', 'buergerin', 'haendler', 'fischer'] : ['buerger', 'buergerin', 'magd'];
-    for (const ty of types.concat(extra)) { const c = free[Math.floor(R() * free.length)]; if (!c) continue; const n = add(ty, c[0], c[1]); if (ty !== 'priester') assignSchedule(n, w, t, R); }
+    for (const ty of types.concat(extra, t.kind === 'hjaldorf' ? types.concat(extra) : [])) { const c = free[Math.floor(R() * free.length)]; if (!c) continue; const n = add(ty, c[0], c[1]); if (ty !== 'priester') assignSchedule(n, w, t, R); }
     if (t.kind === 'hjaldorf' || t.kind === 'city') {
       for (let y = t.y0; y <= t.y1; y++) for (let x = t.x0; x <= t.x1; x++) if (w.at(x, y) === '$') {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeFigureSet(Object.assign({}, (x + y) % 2 ? NPC_TYPES.haendler : NPC_TYPES.buergerin, { basket: false })).front[0], alphaTest: 0.5 }));
@@ -5831,7 +6045,7 @@ function hostOnMessage(pid, msg) {
 function hostWelcome(pid) {
   const drops = DROPS.map(d => ({ id: d.id, wid: d.wid, x: d.x, z: d.z, item: d.item }));
   const hj = OW.towns[0];
-  NET.sendTo(pid, { t: 'welcome', pid, seed: G.seed, flags: G.flags, time: G.time, drops, felled: G.felled || {}, spawn: { x: hj.x0 + 14, y: hj.y0 + 1, dir: 2 } });
+  NET.sendTo(pid, { t: 'welcome', pid, seed: G.seed, flags: G.flags, time: G.time, drops, felled: G.felled || {}, spawn: Object.assign({ dir: 2 }, hjSpawn()) });
 }
 function hostLostClient(pid) {
   const r = REMOTES[pid]; if (!r) return;
@@ -6546,8 +6760,8 @@ function buildQuestDefs(ow) {
   const hj = ow.towns[0];
   const hb = ow.buildings.find(b => b.cfg.type === 'hetmann' && b.town === 0);
   GIVERS.hetmann = { building: 'hetmann', town: 0, name: 'Hetmann Torvald' };
-  GIVERS.jaeger = { npc: 'jaeger', town: 0, name: 'Jäger Ulfried', short: 'Ulfried', pref: { x: hj.x0 + 10, y: hj.y0 + 3, dir: 2 } };
-  GIVERS.pfeil = { npc: 'pfeilmacherin', town: 0, name: 'Pfeilmacherin Asleif', short: 'Asleif', pref: { x: hj.cx + 4, y: hj.cy + 2, dir: 3 } };
+  GIVERS.jaeger = { npc: 'jaeger', town: 0, name: 'Jäger Ulfried', short: 'Ulfried', pref: Object.assign({ dir: 2 }, (hj.anchors && hj.anchors.jaeger) || { x: hj.x0 + 10, y: hj.y0 + 3 }) };
+  GIVERS.pfeil = { npc: 'pfeilmacherin', town: 0, name: 'Pfeilmacherin Asleif', short: 'Asleif', pref: Object.assign({ dir: 3 }, (hj.anchors && hj.anchors.pfeil) || { x: hj.cx + 4, y: hj.cy + 2 }) };
   GIVERS.hauptmann = { npc: 'hauptmann', town: 0, name: 'Hauptmann Bjarne', short: 'Bjarne', pref: hb ? { x: hb.door.x + DX[hb.door.dir] * 2 + 1, y: hb.door.y + DY[hb.door.dir] * 2, dir: hb.door.dir } : { x: hj.cx, y: hj.cy } };
   GIVERS.wirt = { building: 'taverne', town: 0, name: 'Wirt Gerrun' };
   GIVERS.tempel = { building: 'tempel', town: 0, name: 'Bruder Ingolf' };
@@ -7830,7 +8044,7 @@ function drawMap() {
     if (key !== MAPKEY || !MAPCANVAS) {
       MAPKEY = key; MAPCANVAS = mkCanvas(w.w, w.h);
       const g = MAPCANVAS.getContext('2d'), img = g.createImageData(w.w, w.h);
-      const pal = { ' ': [150, 170, 100], ',': [190, 160, 110], '.': [180, 170, 150], ':': [190, 180, 160], '%': [60, 110, 60], '*': [120, 116, 110], '~': [70, 100, 160], '^': [90, 70, 50], '#': [90, 86, 80], '@': [90, 86, 80], '|': [110, 80, 50], 'B': [140, 80, 50], 'b': [230, 190, 80], '&': [60, 90, 200], '$': [200, 60, 50], 'E': [30, 20, 20], 'g': [190, 160, 110], '=': [150, 110, 70], 'y': [170, 140, 70], 'm': [110, 106, 100], 'r': [120, 112, 100], 'h': [210, 180, 90], 't': [90, 80, 60], 'k': [130, 126, 118], 'M': [236, 230, 214], 'e': [120, 86, 52], 'z': [214, 208, 192], 'j': [230, 120, 40], 'a': [200, 170, 120], 'u': [40, 84, 38], 'v': [140, 104, 64], 'x': [150, 110, 70] };
+      const pal = { ' ': [150, 170, 100], ',': [190, 160, 110], '.': [180, 170, 150], ':': [190, 180, 160], '%': [60, 110, 60], '*': [120, 116, 110], '~': [70, 100, 160], '^': [90, 70, 50], '#': [90, 86, 80], '@': [90, 86, 80], '|': [110, 80, 50], 'B': [140, 80, 50], 'b': [230, 190, 80], '&': [60, 90, 200], '$': [200, 60, 50], 'E': [30, 20, 20], 'g': [190, 160, 110], '=': [150, 110, 70], 'y': [170, 140, 70], 'm': [110, 106, 100], 'r': [120, 112, 100], 'h': [210, 180, 90], 't': [90, 80, 60], 'k': [130, 126, 118], 'M': [236, 230, 214], 'e': [120, 86, 52], 'Y': [240, 236, 224], 'K': [120, 120, 112], 'Ö': [120, 170, 230], 'z': [214, 208, 192], 'j': [230, 120, 40], 'a': [200, 170, 120], 'u': [40, 84, 38], 'v': [140, 104, 64], 'x': [150, 110, 70] };
       const BIO = [[150, 170, 100], [160, 182, 104], [150, 120, 130], [226, 230, 236], [186, 176, 106], [96, 130, 80], [104, 112, 84], [146, 140, 128], [176, 140, 80]];
       for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
         const i = (y * w.w + x) * 4, ch = w.at(x, y), b = w.biomeAt(x, y);
@@ -8500,7 +8714,7 @@ window.__dbg = { G, P, INPUT, ACTORS, DROPS, REMOTES, NET, keyDown, enterWorld, 
   spawnMerchant, merchantMenu, merchantStock, buyRumor, burgMenu, enterBuilding, get CELL() { return CELL; },
   syncCamera, applyHit, exportSaves, doImport, savesMenu, readSaveFile, eatFood, liefMenu, liefData, liefOffers, deliverJob, questTargets, hotbarList, useHotbar, openPlayers, openMailbox, inviteToGroup, startTradeWith, toggleOfferItem, addOfferGold, acceptTrade, sendMail, mailRecipients, hostDeliverMail, myMail, get PGROUPS() { return PGROUPS; }, get TRADE() { return TRADE; }, hasTool, startChop, startGather, toolOptions, cellTarget, feudDirector, spawnGroup, findHostileMob, findFoeActor, los, qInit, forgeMenu, forgeRecipes, doForge, smithMenu, get QIDS() { return QORDER; }, sheetSize, MONSTER_ART, spawnMob, renderActors, MONSTERS, refreshSprites, sheetMenu, chooseOption, get HITS() { return HITS; }, makeUnique, newItem, UNIQUES, BASES, MODS, ISPELLS, MATS_IT, castItemSpell, itemLines, computeStats, openScreen, ibuf, hotbarList, compareItem, spawnGroup, collideCircle, attrInfo,
   startAwakening, readLetter, haldorTalk, storyEntry, ahnenEntry, blackTowerStoryMenu, takeStarSword, aschenfuerstDefeated, story, setStory, leaveAwakening, wieldsStar, hasStar, objective, ashBlocked,
-  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, get camera() { return camera; }, groundY, get TREE() { return TREE; }, get TREE_NODE() { return TREE_NODE; }, treeRaise, ensureTree, gainAP, AP_NEXT, castSpell, get SPELLS() { return SPELLS; }, treeRespec, computeStats, rollPCDamage, usePotion, get ATK() { return ATK; }, atkStart, partyAttack, stonesList, petMenu, openInventory: typeof openInventory === 'function' ? openInventory : null, get PET() { return PET; }, setPet, petMenu, titleMenu, achRewardsCatchUp, castSpell, spawnDrop, stableMenu, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
+  genUnderworld, underworldData, buildUnderworld, underDirector, abyssMenu, underMats, get hash2() { return hash2; }, get camera() { return camera; }, groundY, get TREE() { return TREE; }, get TREE_NODE() { return TREE_NODE; }, treeRaise, ensureTree, gainAP, AP_NEXT, castSpell, get SPELLS() { return SPELLS; }, treeRespec, computeStats, rollPCDamage, usePotion, get ATK() { return ATK; }, atkStart, partyAttack, stonesList, petMenu, openInventory: typeof openInventory === 'function' ? openInventory : null, get PET() { return PET; }, setPet, petMenu, titleMenu, achRewardsCatchUp, castSpell, spawnDrop, stableMenu, achEvent, achCheck, achCount, openAchievements, get ACH() { return ACH; }, rollItem, newItem, socketMenu, jewelMenu, recomputeSockets, stoneDrop, randomGem, randomRune, readRuneScript, equipItem, openScreen, get WX() { return WX; }, weatherAt, weatherBlock, AUDIO, get KLANG() { return KLANG; }, klangSetup, startMood, musicSchedule, klangAmbience, footstep, toggleTorch, torchLit, torchTick, torchLight, uHash, DX, DY, makeAstral, rollAstral, toolTier, startQuarry, finishQuarry, quarryTarget, treeTarget, nodesHere, get ASTRALS() { return ASTRALS; },
   updateFlyer, flyerPick, toggleMount, stableMenu, mountDef, waystoneMenu, travelTo, myWays, cheatMenu, settingsMenu, setCheats, spawnStableMasters, mountArt, flyerArt,
   placeBoards, boardMenu, boardTarget, worldBound, mercSave,
   placeLands, landState, hostLandOp, applyLand, landStoneMenu, buildMenu, manorMenu, barracksMenu, raidMenu, resolveRaid, openStorage, storageStore, storageTake, enterLandBuilding, landTick, myLand, landTitle, landDefense,
@@ -11060,7 +11274,7 @@ const STABLE_NAMES = ['Hrafn', 'Torgal', 'Eydis', 'Ketill', 'Solvi', 'Brana', 'G
 function spawnStableMasters(w) {
   for (const t of w.towns) {
     if (t.kind !== 'city' && t.kind !== 'hjaldorf') continue;
-    const g = t.kind === 'hjaldorf' ? { x: t.x0 + 14, y: t.y0 + 1, ix: 0, iy: 1 } : (t.gates && t.gates[0]) ? { x: t.gates[0].gx, y: t.gates[0].gy, ix: -Math.sign(t.gates[0].x - t.gates[0].gx), iy: -Math.sign(t.gates[0].y - t.gates[0].gy) } : null;
+    const g = t.kind === 'hjaldorf' ? Object.assign({ ix: 0, iy: 1 }, hjSpawn())  : (t.gates && t.gates[0]) ? { x: t.gates[0].gx, y: t.gates[0].gy, ix: -Math.sign(t.gates[0].x - t.gates[0].gx), iy: -Math.sign(t.gates[0].y - t.gates[0].gy) } : null;
     if (!g) continue;
     const c = findFree(w, g.x + g.ix * 3 + (g.iy ? 3 : 0), g.y + g.iy * 3 + (g.ix ? 3 : 0)); if (!c) continue;
     const name = STABLE_NAMES[(t.id * 7 + G.seed) % STABLE_NAMES.length];
@@ -12369,7 +12583,7 @@ function storyObjective() {
   if (world.id === 'sturm') return hasStar() ? { x: cellX(11), z: cellZ(22) } : { x: cellX(11), z: cellZ(11) };
   if (world.id === 'asche') { const b = ACTORS.find(a => a.kind === 'aschenfuerst' && !a.dead && a.wid === 'asche'); return b ? { x: b.x, z: b.z } : { x: cellX(11), z: cellZ(11) }; }
   if (world.kind !== 'over') return null;
-  if (s <= 1) { const h = ACTORS.find(a => a.greis && a.wid === 'over' && !a.dead); if (h) return { x: h.x, z: h.z }; const t = OW.towns[0]; return { x: cellX(t.x0 + 13), z: cellZ(t.y0 + 9) }; }
+  if (s <= 1) { const h = ACTORS.find(a => a.greis && a.wid === 'over' && !a.dead); if (h) return { x: h.x, z: h.z }; const t = OW.towns[0], a = (t.anchors && t.anchors.greis) || { x: t.x0 + 13, y: t.y0 + 9 }; return { x: cellX(a.x), z: cellZ(a.y) }; }
   if (s >= 3 && s < 5 && OW.tower) return { x: cellX(OW.tower.door.x), z: cellZ(OW.tower.door.y) };
   return null;
 }
@@ -14456,7 +14670,7 @@ function drawTree(tk) {
 // ============================================================
 const HILL_AMP = [2.4, 1.9, 2.8, 3.2, 1.5, 2.6, 0.5, 6.0, 2.6];
 const FLAT_CH = new Set(['~', '^', '=', 'C', 'W', 'V', 'Q', 'J', 'E', 'B', 'b', '#', '|', '@', 'g', '.', ':', '$', '&']);
-const SCENERY_CH = new Set(['i', 'u', 'j', 'a', 'M', 'v', 'x', 'e', 'z']);
+const SCENERY_CH = new Set(['i', 'u', 'j', 'a', 'M', 'v', 'x', 'e', 'z', 'Y', 'K', 'Ö']);
 const hash2 = (x, y, s = 0) => { let h = Math.imul(x * 374761393 + y * 668265263 + s * 2246822519, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // ---------- Höhenfeld ----------
@@ -14617,7 +14831,7 @@ function placeScenery(ow) {
       const d = Math.floor(R() * 4), lx = x + DX[d], ly = y + DY[d];
       if (at(lx, ly) !== ' ' || tmap[ly * W + lx] || tzone[ly * W + lx] === 2 || !clear(lx, ly, 1) || !farFrom(lx, ly, 'i', td < 30 ? 7 : 11)) continue;
       put(lx, ly, 'i');
-    } else if (c === ' ' && tmap[y * W + x] && R() < 0.3) {
+    } else if (c === ' ' && tmap[y * W + x] > 1 && R() < 0.3) {
       let st = false; for (let d = 0; d < 4; d++) if (at(x + DX[d], y + DY[d]) === '.') st = true;
       if (st && clear(x, y, 1) && farFrom(x, y, 'i', 6)) put(x, y, 'i');
     }
@@ -14701,6 +14915,9 @@ function sceneryShape(world, x, y, c) {
   if (c === 'x') return { t: 'c', r: 0.6 };
   if (c === 'e') return { t: 'c', r: 1.35 };
   if (c === 'z') return { t: 'c', r: 0.5 };
+  if (c === 'Y') return { t: 'c', r: 0.9 };
+  if (c === 'K') return { t: 'c', r: 0.35 };
+  if (c === 'Ö') return { t: 'c', r: 1.5 };
   if (c === 'v') return fenceAlongX(world, x, y) ? { t: 'b', hx: CELL / 2, hz: 0.12 } : { t: 'b', hx: 0.12, hz: CELL / 2 };
   return { t: 'b', hx: CELL / 2, hz: CELL / 2 };
 }
@@ -14780,6 +14997,10 @@ function sceneryParts(B, group, world, x, y, c, X, Z, R, bio, at, gy) {
     for (let k = 0; k < 3; k++) { const a = k * 2.1 + R(); B.add(new THREE.CylinderGeometry(0.14, 0.35, 3.2 * s, 5), MAT.bark, M4(X + Math.cos(a) * 1.2 * s, 6.4 * s, Z + Math.sin(a) * 1.2 * s, -a + Math.PI / 2, 0, 0.8)); }
     const blobs = [[0, 8.6, 0, 3.4], [2.6, 7.4, 0.6, 2.6], [-2.4, 7.6, -0.8, 2.7], [0.4, 7.2, 2.6, 2.5], [-0.6, 7.4, -2.6, 2.5], [1.6, 9.6, -1.2, 2.2], [-1.4, 9.4, 1.4, 2.1]];
     blobs.forEach(([bx, by, bz, br], k) => { const fg = new THREE.DodecahedronGeometry(br * s, 1); scaleUV(fg, 3, 3); B.add(fg, lm[k % 3], M4(X + bx * s, by * s, Z + bz * s, R() * 3, R())); });
+  } else if (c === 'Y') { statueMesh(B, world, x, y, X, Z, R);
+  } else if (c === 'K') { graveMesh(B, x, y, X, Z, R);
+  } else if (c === 'Ö') { fountainMesh(B, world, x, y, X, Z);
+  } else if (c === 'j' && world.at(x, y) === 'j') { campfireMesh(B, group, world, x, y, X, Z, R, gy);
   } else if (c === 'j') {
     // Lagerfeuer: Steinkreis, gekreuzte Scheite, Flammen, Sitzbalken
     for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283, rg = new THREE.DodecahedronGeometry(0.17, 0); rg.scale(1, 0.7, 1); B.add(rg, MAT.rock, M4(X + Math.cos(a) * 0.48, 0.08, Z + Math.sin(a) * 0.48, R() * 3)); }
@@ -14788,7 +15009,11 @@ function sceneryParts(B, group, world, x, y, c, X, Z, R, bio, at, gy) {
     const f = new THREE.Sprite(SCN.fire); f.center.set(0.5, 0); f.scale.set(0.7, 0.95, 1); f.position.set(X, gy + 0.05, Z); group.add(f);
     glowSprite(group, SCN.fireGlow, X, gy + 0.6, Z, 3.2);
   } else if (c === 'a') {
-    // Zelt (Spitzdach aus Stoff), Eingang zum Feuer hin
+    // Zelt: Eingang zum Feuer (oder zum Weg) hin
+    let face = -1; for (let k = 0; k < 4; k++) if (at(x + DX[k], y + DY[k]) === 'j') face = k;
+    if (face < 0) for (let k = 0; k < 4; k++) { const n = at(x + DX[k], y + DY[k]); if (n === ',' || n === '.' || n === ':' || n === ' ') { face = k; break; } }
+    tentMesh(B, x, y, X, Z, R, DIR_ROT[face < 0 ? 2 : face]);
+  } else if (c === 'a' && false) {
     const fire = at(x, y + 1) === 'j', cloth = hash2(x, y, 3) < 0.4 ? SCN.tentRed : SCN.tent, rp = roofParts(2.3, 2.4, 1.7, 1.2);
     const rot = fire ? 0 : Math.PI / 2;
     B.add(rp.slopes, cloth, M4(X, 0, Z, rot)); B.add(rp.gable, cloth, M4(X, 0, Z, rot));
@@ -14913,7 +15138,7 @@ function bridgeMesh(B, world, x, y, X, Z, R) {
 function sceneryExtras(B, world, x, y, c, X, Z, bio) {
   const R = mulberry32(x * 92821 + y * 68917 + 7), at = world.at, isW = q => q === '~' || q === '^' || q === '=';
   if (c === '~') {
-    const ow = world.ow, river = ow.riv && ow.riv[y * world.w + x], sea = ow.hjOrigin && y > ow.hjOrigin.y - 6;
+    const ow = world.ow, river = ow.riv && ow.riv[y * world.w + x], sea = ow.hjOrigin && y >= ow.hjOrigin.y + (ow.hjSea || 20) - 3;
     let shore = false; for (let d = 0; d < 4; d++) if (!isW(at(x + DX[d], y + DY[d]))) shore = true;
     if (!river && !sea && shore && R() < 0.45) {
       scnMats();
@@ -14958,6 +15183,258 @@ function leafTree(B, X, Z, R, bio) {
   if (R() < 0.5) { const fg = new THREE.DodecahedronGeometry(0.9 * s, 0); scaleUV(fg, 2, 2); B.add(fg, lm, M4(X + ox + (R() - 0.5) * 0.8 * s, 5.0 * s, Z + oz + (R() - 0.5) * 0.8 * s, R() * 3, R())); }
   B.liftFixed = null;
 }
+
+// ============================================================
+//  Städte und Dörfer: Gebäudeformen, Zelte, Statuen, Brunnen, Gräber
+//  · Rundturm (Magier), großes Zelt (Wehrlager), Rundhütte, Kathedrale mit Turm
+//  · Zelte am Wegesrand: Spitzzelt mit offenen Planen und Seilen,
+//    Rundzelt mit Wimpel, Wandzelt – in verschiedenen Stoffen
+//  · Heldenstatuen, Prunkbrunnen, Grabsteine
+// ============================================================
+let TOWN_MATS = null;
+function townMats() {
+  if (TOWN_MATS) return TOWN_MATS;
+  scnMats();
+  const stripes = (a, b, n) => makeTex(genStripes(a, b, n));
+  TOWN_MATS = {
+    canvas: lambert(TEX.roof.canvas, { side: THREE.DoubleSide }),
+    leather: new THREE.MeshLambertMaterial({ color: 0x8a6440, side: THREE.DoubleSide }),
+    red: lambert(stripes([156, 40, 36], [222, 206, 170], 4), { side: THREE.DoubleSide }),
+    blue: lambert(stripes([40, 70, 150], [222, 212, 186], 4), { side: THREE.DoubleSide }),
+    green: lambert(stripes([46, 110, 60], [210, 200, 160], 4), { side: THREE.DoubleSide }),
+    rope: new THREE.MeshLambertMaterial({ color: 0x9c8460 }),
+    bedroll: [new THREE.MeshLambertMaterial({ color: 0x8a3030 }), new THREE.MeshLambertMaterial({ color: 0x3a5a8a }), new THREE.MeshLambertMaterial({ color: 0x5a6a3a })],
+    white: SCN.white,
+    marble: lambert(TEX.frameStone, { color: 0xffffff }),
+    bronze: new THREE.MeshLambertMaterial({ color: 0x8a7040 }),
+    pennant: [new THREE.MeshLambertMaterial({ color: 0xc03030, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: 0x2850b0, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: 0xe0b030, side: THREE.DoubleSide })],
+    pot: new THREE.MeshLambertMaterial({ color: 0x2c2a28 }),
+    grave: lambert(TEX.wallStone || TEX.frameStone, { color: 0x9a9a92 }),
+    rose: (() => { const c = mkCanvas(32, 32), x = c.getContext('2d'); const cols = ['#c03030', '#2850b0', '#e0b030', '#40a060', '#8040a0', '#2850b0', '#e0b030', '#c03030'];
+      for (let k = 0; k < 8; k++) { x.fillStyle = cols[k]; x.beginPath(); x.moveTo(16, 16); x.arc(16, 16, 15, k * Math.PI / 4, (k + 1) * Math.PI / 4); x.closePath(); x.fill(); }
+      x.strokeStyle = '#302820'; x.lineWidth = 2; for (let k = 0; k < 8; k++) { x.beginPath(); x.moveTo(16, 16); x.lineTo(16 + Math.cos(k * Math.PI / 4) * 15, 16 + Math.sin(k * Math.PI / 4) * 15); x.stroke(); }
+      x.beginPath(); x.arc(16, 16, 15, 0, 7); x.stroke(); x.fillStyle = '#f0e0a0'; x.beginPath(); x.arc(16, 16, 4, 0, 7); x.fill();
+      const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t }); })()
+  };
+  return TOWN_MATS;
+}
+// dünnes Seil/Stange zwischen zwei Punkten
+const _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _dv = new THREE.Vector3();
+function rodBetween(B, mat, x0, y0, z0, x1, y1, z1, r = 0.02, seg = 3) {
+  _dv.set(x1 - x0, y1 - y0, z1 - z0); const L = _dv.length(); _dv.normalize(); _q.setFromUnitVectors(_up, _dv);
+  const m = new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), _q, new THREE.Vector3(1, 1, 1));
+  B.add(new THREE.CylinderGeometry(r, r, L, seg), mat, m);
+}
+function triGeo(a, b, c) {
+  const g = new THREE.BufferGeometry(), p = new Float32Array([...a, ...b, ...c]);
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0.5, 1]), 2)); g.computeVertexNormals();
+  return g;
+}
+// Wimpel an einer Stange
+function pennant(B, mat, x, y, z, ry) { const g = triGeo([0, 0, 0], [0, -0.5, 0], [0.9, -0.25, 0]); B.add(g, mat, M4(x, y, z, ry)); }
+
+// ---------- Zelte (Lager am Wegesrand und im Wehrlager) ----------
+function tentMesh(B, x, y, X, Z, R, faceRot, kind) {
+  const T = townMats();
+  const v = kind ?? Math.floor(hash2(x, y, 3) * 3), cloths = [T.canvas, T.canvas, T.red, T.blue, T.green, T.leather], cloth = cloths[Math.floor(hash2(x, y, 4) * cloths.length)];
+  const c = Math.cos(faceRot), s = Math.sin(faceRot);
+  // lokale Koordinaten (vorne = +z) → Welt
+  const P = (lx, ly, lz) => [X + lx * c + lz * s, ly, Z - lx * s + lz * c];
+  if (v === 0) {
+    // Spitzzelt: zwei Planen, hinten geschlossen, vorne aufgeschlagene Klappen, Firststange, Seile, Heringe
+    const hw = 1.25, hl = 1.35, ht = 1.75;
+    const a = P(-hw, 0, -hl), b = P(hw, 0, -hl), cc = P(-hw, 0, hl), d = P(hw, 0, hl), ra = P(0, ht, -hl), rb = P(0, ht, hl);
+    const I = () => new THREE.Matrix4();   // Einheitsmatrix, damit das Zelt mit dem Boden angehoben wird
+    const quad = (p0, p1, p2, p3) => { B.add(triGeo(p0, p1, p2), cloth, I()); B.add(triGeo(p0, p2, p3), cloth, I()); };
+    quad(a, ra, rb, cc); quad(b, d, rb, ra);
+    B.add(triGeo(a, b, ra), cloth, I());
+    B.add(triGeo(P(-0.9, 0, hl - 0.05), P(0.9, 0, hl - 0.05), P(0, ht - 0.15, hl - 0.05)), MAT.void, I());
+    // Klappen nach außen geschlagen
+    B.add(triGeo(cc, rb, P(-hw - 0.55, 0.1, hl + 0.55)), cloth, I());
+    B.add(triGeo(d, P(hw + 0.55, 0.1, hl + 0.55), rb), cloth, I());
+    // Stangen
+    rodBetween(B, MAT.logs, ...P(0, ht + 0.05, -hl - 0.25), ...P(0, ht + 0.05, hl + 0.25), 0.045, 5);
+    for (const lz of [-hl - 0.15, hl + 0.15]) rodBetween(B, MAT.logs, ...P(0, 0, lz), ...P(0, ht + 0.05, lz), 0.045, 5);
+    // Spannseile und Heringe
+    for (const lz of [-1, 1]) { const top = P(0, ht + 0.05, lz * (hl + 0.25)), peg = P(0, 0, lz * (hl + 1.3)); rodBetween(B, T.rope, ...top, ...peg); B.add(new THREE.BoxGeometry(0.06, 0.18, 0.06), MAT.darkPlanks, M4(peg[0], 0.05, peg[2])); }
+    for (const lx of [-1, 1]) for (const lz of [-0.8, 0.8]) { const p0 = P(lx * hw, 0.05, lz), p1 = P(lx * (hw + 0.45), 0.02, lz); B.add(new THREE.BoxGeometry(0.05, 0.14, 0.05), MAT.darkPlanks, M4(p1[0], 0.05, p1[2])); rodBetween(B, T.rope, ...p0, ...p1, 0.015); }
+    // Schlafrolle im Eingang
+    const br = P(0, 0.14, hl - 0.4); B.add(new THREE.CylinderGeometry(0.14, 0.14, 1.1, 6), pick(T.bedroll, R), M4(br[0], 0.14, br[2], faceRot, 0, Math.PI / 2));
+  } else if (v === 1) {
+    // Rundzelt mit Streifen, Spitzdach, Wimpel und Seilen
+    const r = 1.35, wh = 1.3, rh = 1.6, cl = cloth === T.canvas || cloth === T.leather ? pick([T.red, T.blue, T.green], R) : cloth;
+    B.add(new THREE.CylinderGeometry(r, r, wh, 10, 1, true), T.canvas, M4(X, wh / 2, Z));
+    B.add(new THREE.CylinderGeometry(r + 0.02, r + 0.02, 0.25, 10, 1, true), cl, M4(X, wh - 0.12, Z));
+    B.add(new THREE.ConeGeometry(r + 0.3, rh, 10, 1, true), cl, M4(X, wh + rh / 2, Z));
+    const dp = P(0, 0.75, r + 0.02); B.add(new THREE.PlaneGeometry(0.8, 1.4), MAT.void, M4(dp[0], 0.72, dp[2], faceRot));
+    B.add(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 4), MAT.darkPlanks, M4(X, wh + rh + 0.3, Z));
+    pennant(B, pick(T.pennant, R), X, wh + rh + 0.72, Z, R() * 6);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + 0.3; rodBetween(B, T.rope, X + Math.cos(a) * (r + 0.25), wh + 0.1, Z + Math.sin(a) * (r + 0.25), X + Math.cos(a) * (r + 1.0), 0.03, Z + Math.sin(a) * (r + 1.0), 0.015); }
+  } else {
+    // Wandzelt: senkrechte Wände, Satteldach, aufgerollte Tür, Wimpel am First
+    const hw = 1.1, hl = 1.3, wh = 1.1, rh = 0.9;
+    const wallG = new THREE.BoxGeometry(hw * 2, wh, hl * 2); B.add(wallG, cloth === T.leather ? T.leather : T.canvas, M4(X, wh / 2, Z, faceRot));
+    const rp = roofParts(hw * 2 + 0.3, hl * 2 + 0.25, rh, 1); const rm = cloth === T.canvas ? pick([T.red, T.blue, T.green], R) : cloth;
+    B.add(rp.slopes, rm, M4(X, wh, Z, faceRot)); B.add(rp.gable, T.canvas, M4(X, wh, Z, faceRot));
+    const dp = P(0, 0, hl + 0.01); B.add(new THREE.PlaneGeometry(0.85, 1.05), MAT.void, M4(dp[0], 0.53, dp[2], faceRot));
+    const rl = P(0, 1.08, hl + 0.06); B.add(new THREE.CylinderGeometry(0.08, 0.08, 0.95, 6), rm, M4(rl[0], 1.08, rl[2], faceRot, 0, Math.PI / 2));
+    for (const lz of [-1, 1]) { const p = P(0, 0, lz * (hl + 0.1)); B.add(new THREE.CylinderGeometry(0.04, 0.04, wh + rh + 0.6, 4), MAT.darkPlanks, M4(p[0], (wh + rh + 0.6) / 2, p[2])); }
+    const pp = P(0, 0, hl + 0.1); pennant(B, pick(T.pennant, R), pp[0], wh + rh + 0.58, pp[2], faceRot + Math.PI / 2);
+    for (const lx of [-1, 1]) for (const lz of [-0.9, 0.9]) { const p0 = P(lx * hw, wh, lz), p1 = P(lx * (hw + 0.9), 0.02, lz); rodBetween(B, T.rope, ...p0, ...p1, 0.015); }
+  }
+}
+// Lagerfeuer mit Kochgestell und Topf, Sitzbalken, Schlafrollen
+function campfireMesh(B, group, world, x, y, X, Z, R, gy) {
+  const T = townMats();
+  for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, rg = new THREE.DodecahedronGeometry(0.17, 0); rg.scale(1, 0.7, 1); B.add(rg, MAT.rock, M4(X + Math.cos(a) * 0.5, 0.08, Z + Math.sin(a) * 0.5, R() * 3)); }
+  for (const r0 of [0.5, 2.1, 3.6]) B.add(new THREE.CylinderGeometry(0.07, 0.08, 0.8, 5), MAT.logs, M4(X, 0.12, Z, r0, 0, Math.PI / 2 - 0.15));
+  // Dreibein mit Kessel
+  for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283; rodBetween(B, MAT.darkPlanks, X + Math.cos(a) * 0.75, 0, Z + Math.sin(a) * 0.75, X, 1.35, Z, 0.035, 4); }
+  rodBetween(B, MAT.iron, X, 1.33, Z, X, 0.75, Z, 0.01);
+  const pot = new THREE.SphereGeometry(0.26, 8, 5, 0, 6.283, Math.PI * 0.3, Math.PI * 0.7); B.add(pot, T.pot, M4(X, 0.82, Z));
+  for (const s of [-1, 1]) B.add(scaleUV(new THREE.CylinderGeometry(0.2, 0.22, 1.6, 6), 1, 1), MAT.logs, M4(X + s * 1.3, 0.2, Z + 0.25 * s, 0.3 * s, 0, Math.PI / 2));
+  B.add(new THREE.CylinderGeometry(0.14, 0.14, 1.0, 6), pick(T.bedroll, R), M4(X + 0.4, 0.14, Z + 1.25, 0.2, 0, Math.PI / 2));
+  const f = new THREE.Sprite(SCN.fire); f.center.set(0.5, 0); f.scale.set(0.7, 0.95, 1); f.position.set(X, gy + 0.05, Z); group.add(f);
+  glowSprite(group, SCN.fireGlow, X, gy + 0.6, Z, 3.4);
+}
+// Heldenstatue auf Sockel, schaut zur nächsten Straße
+function statueMesh(B, world, x, y, X, Z, R) {
+  const T = townMats(), at = world.at;
+  let face = 2; for (let d = 0; d < 4; d++) { const n = at(x + DX[d], y + DY[d]); if (n === '.' || n === ':' || n === ',' || n === '=') { face = d; break; } }
+  const ry = DIR_ROT[face], c = Math.cos(ry), s = Math.sin(ry), P = (lx, lz) => [X + lx * c + lz * s, Z - lx * s + lz * c];
+  B.add(boxGeo(1.6, 1.3, 1.6, 1, 1), T.marble, M4(X, 0.65, Z, ry));
+  B.add(boxGeo(1.85, 0.25, 1.85, 1, 0.2), T.marble, M4(X, 0.12, Z, ry));
+  B.add(boxGeo(1.75, 0.18, 1.75, 1, 0.2), T.marble, M4(X, 1.38, Z, ry));
+  const v = Math.floor(hash2(x, y, 11) * 3), mat = v === 2 ? T.bronze : T.white;
+  // Beine, Rumpf, Schultern, Kopf, Umhang
+  for (const lx of [-0.2, 0.2]) { const [px, pz] = P(lx, 0); B.add(boxGeo(0.24, 1.1, 0.28), mat, M4(px, 2.02, pz, ry)); }
+  B.add(boxGeo(0.7, 0.95, 0.42), mat, M4(X, 3.05, Z, ry));
+  B.add(boxGeo(0.95, 0.25, 0.48), mat, M4(X, 3.48, Z, ry));
+  B.add(new THREE.DodecahedronGeometry(0.24, 0), mat, M4(X, 3.85, Z, ry));
+  const [bx, bz] = P(0, -0.27); B.add(boxGeo(0.85, 1.9, 0.08), mat, M4(bx, 2.6, bz, ry, 0.08));
+  if (v === 1) {
+    // Schwert erhoben
+    const [hx, hz] = P(0.48, 0.05); B.add(boxGeo(0.18, 0.8, 0.18), mat, M4(hx, 3.75, hz, ry)); B.add(boxGeo(0.08, 1.6, 0.05), mat, M4(hx, 4.9, hz, ry)); B.add(boxGeo(0.4, 0.07, 0.07), mat, M4(hx, 4.13, hz, ry));
+    const [sx, sz] = P(-0.5, 0.15); B.add(boxGeo(0.12, 0.8, 0.6), mat, M4(sx, 3.0, sz, ry));
+  } else {
+    // Schwert vor sich auf den Boden gestützt
+    const [hx, hz] = P(0, 0.42); B.add(boxGeo(0.08, 1.5, 0.05), mat, M4(hx, 2.25, hz, ry)); B.add(boxGeo(0.45, 0.07, 0.07), mat, M4(hx, 3.0, hz, ry));
+    for (const lx of [-0.3, 0.3]) { const [ax, az] = P(lx, 0.25); B.add(boxGeo(0.16, 0.6, 0.16), mat, M4(ax, 3.0, az, ry, -0.5)); }
+  }
+}
+// Prunkbrunnen: runder Trog, Wasser, Säule mit Schale
+function fountainMesh(B, world, x, y, X, Z) {
+  const T = townMats();
+  B.add(new THREE.CylinderGeometry(1.45, 1.55, 0.6, 14, 1, true), T.marble, M4(X, 0.3, Z));
+  B.add(new THREE.CylinderGeometry(1.25, 1.25, 0.6, 14, 1, true), T.marble, M4(X, 0.3, Z));
+  B.add(new THREE.RingGeometry(1.25, 1.55, 14).rotateX(-Math.PI / 2), T.marble, M4(X, 0.6, Z));
+  B.add(new THREE.CircleGeometry(1.26, 14).rotateX(-Math.PI / 2), MAT.water, M4(X, 0.45, Z));
+  B.add(new THREE.CylinderGeometry(0.22, 0.3, 1.5, 8), T.marble, M4(X, 1.1, Z));
+  B.add(new THREE.CylinderGeometry(0.7, 0.25, 0.3, 10), T.marble, M4(X, 1.9, Z));
+  B.add(new THREE.CircleGeometry(0.6, 10).rotateX(-Math.PI / 2), MAT.water, M4(X, 2.03, Z));
+  B.add(new THREE.CylinderGeometry(0.08, 0.12, 0.8, 6), T.marble, M4(X, 2.4, Z));
+  B.add(new THREE.SphereGeometry(0.18, 8, 5), MAT.gold, M4(X, 2.85, Z));
+}
+function graveMesh(B, x, y, X, Z, R) {
+  const T = townMats(), v = Math.floor(hash2(x, y, 13) * 3), ry = (hash2(x, y, 14) - 0.5) * 0.3, lean = (hash2(x, y, 15) - 0.5) * 0.25;
+  const m = new THREE.BoxGeometry(1.0, 0.3, 1.8); B.add(m, MAT.dirt, M4(X, 0.1, Z + 0.3, ry));
+  if (v === 0) { B.add(boxGeo(0.7, 0.9, 0.15, 0.5, 0.6), T.grave, M4(X, 0.45, Z - 0.7, ry, lean)); B.add(new THREE.CylinderGeometry(0.35, 0.35, 0.15, 8, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), T.grave, M4(X, 0.9, Z - 0.7, ry + Math.PI / 2, 0, 0)); }
+  else if (v === 1) { B.add(boxGeo(0.14, 1.1, 0.14), T.grave, M4(X, 0.55, Z - 0.7, ry, lean)); B.add(boxGeo(0.6, 0.14, 0.14), T.grave, M4(X, 0.8, Z - 0.7, ry, lean)); }
+  else { B.add(boxGeo(0.8, 0.5, 0.4, 0.5, 0.4), T.grave, M4(X, 0.25, Z - 0.7, ry)); }
+}
+
+// ---------- Besondere Gebäudeformen (aus buildHouse) ----------
+function buildShape(B, world, b, cfg, cx, cz, w, d, gMat, R) {
+  const T = townMats(), floors = cfg.floors || 1, roof = MAT.roof[cfg.roof] || MAT.roof.slate, r = Math.min(w, d) / 2;
+  if (cfg.shape === 'round') {
+    const H = floors * FLOOR_H;
+    B.add(scaleUV(new THREE.CylinderGeometry(r - 0.05, r, H, 14), Math.max(2, Math.round(r * 1.6)), floors), gMat, M4(cx, H / 2, cz));
+    B.add(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 0.4, 14), MAT.frameStone, M4(cx, H + 0.2, cz));
+    const ch = cfg.tall ? r * 2.4 + 2.5 : r * 1.3 + 1.4;
+    B.add(scaleUV(new THREE.ConeGeometry(r + 0.6, ch, 14), 4, 3), roof, M4(cx, H + 0.4 + ch / 2, cz));
+    if (cfg.tall) { B.add(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 4), MAT.iron, M4(cx, H + ch + 1.0, cz)); B.add(new THREE.SphereGeometry(0.22, 8, 5), MAT.gold, M4(cx, H + ch + 1.75, cz)); }
+    // Fensterband ringsum
+    if (MAT.win[cfg.ground]) for (let f = 1; f < floors; f++) for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; B.add(new THREE.PlaneGeometry(1.2, 1.1), MAT.win[cfg.ground], M4(cx + Math.sin(a) * (r + 0.02), f * FLOOR_H + 1.3, cz + Math.cos(a) * (r + 0.02), a)); }
+    return H;
+  }
+  if (cfg.shape === 'tent') {
+    // großes Rundzelt (Wehrlager): Stoffwand, gestreiftes Spitzdach, Mast mit Wimpel
+    const wh = 2.3, rh = r * 0.95 + 1.2, cl = [T.red, T.blue, T.green][Math.floor(hash2(b.x0, b.y0, 2) * 3)];
+    B.add(new THREE.CylinderGeometry(r - 0.1, r, wh, 12, 1, true), T.canvas, M4(cx, wh / 2, cz));
+    B.add(new THREE.CylinderGeometry(r + 0.02, r + 0.02, 0.35, 12, 1, true), cl, M4(cx, wh - 0.17, cz));
+    B.add(new THREE.ConeGeometry(r + 0.35, rh, 12, 1, true), cl, M4(cx, wh + rh / 2, cz));
+    B.add(new THREE.CylinderGeometry(0.06, 0.06, 1.4, 5), MAT.darkPlanks, M4(cx, wh + rh + 0.5, cz));
+    pennant(B, pick(T.pennant, R), cx, wh + rh + 1.15, cz, R() * 6);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283 + 0.2; rodBetween(B, T.rope, cx + Math.cos(a) * (r + 0.3), wh, cz + Math.sin(a) * (r + 0.3), cx + Math.cos(a) * (r + 1.3), 0.03, cz + Math.sin(a) * (r + 1.3), 0.02); }
+    return wh;
+  }
+  if (cfg.shape === 'hut') {
+    const H = 2.4;
+    B.add(scaleUV(new THREE.CylinderGeometry(r - 0.1, r, H, 10), 3, 1), gMat, M4(cx, H / 2, cz));
+    const ch = r * 1.1 + 1.0; B.add(scaleUV(new THREE.ConeGeometry(r + 0.7, ch, 10), 3, 2), roof, M4(cx, H + ch / 2 - 0.1, cz));
+    return H;
+  }
+  return FLOOR_H;
+}
+// Kathedrale: Turm mit hohem Helm über dem Eingang, Strebepfeiler, Rosette
+function cathedralParts(B, world, b, cfg, cx, cz, w, d, topY, alongX, span, len) {
+  const T = townMats(), dd = b.door.dir ?? 2, [vx, vz] = DIRVEC[dd], roof = MAT.roof[cfg.roof] || MAT.roof.slate, gMat = MAT.facade[cfg.ground] || MAT.facade.stone;
+  const fx = cellX(b.door.x) + vx * (CELL / 2 - 2.0), fz = cellZ(b.door.y) + vz * (CELL / 2 - 2.0), th = topY + span * 0.72 + 4;
+  B.add(facadeGeo(4.0, th, 4.0), gMat, M4(fx, th / 2, fz));
+  B.add(boxGeo(4.5, 0.45, 4.5, 1.5, 0.3), MAT.frameStone, M4(fx, th + 0.2, fz));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.add(new THREE.ConeGeometry(0.35, 1.6, 4), roof, M4(fx + sx * 1.9, th + 1.2, fz + sz * 1.9, Math.PI / 4));
+  B.add(scaleUV(new THREE.ConeGeometry(2.3, 10, 8), 4, 4), roof, M4(fx, th + 5.4, fz, Math.PI / 8));
+  B.add(new THREE.SphereGeometry(0.3, 8, 5), MAT.gold, M4(fx, th + 10.6, fz));
+  B.add(new THREE.CircleGeometry(1.25, 16), T.rose, M4(fx + vx * 2.03, topY + 0.6, fz + vz * 2.03, DIR_ROT[dd]));
+  // Strebepfeiler an den Längsseiten
+  const n = Math.max(2, Math.round(len / 4));
+  for (let k = 0; k < n; k++) for (const s of [-1, 1]) {
+    const t = (k + 0.5) / n - 0.5;
+    const px = alongX ? cx + t * w : cx + s * (w / 2 + 0.35), pz = alongX ? cz + s * (d / 2 + 0.35) : cz + t * d;
+    B.add(boxGeo(alongX ? 0.6 : 0.8, topY * 0.85, alongX ? 0.8 : 0.6, 0.5, 2), MAT.wallStone, M4(px, topY * 0.425, pz));
+    B.add(new THREE.ConeGeometry(0.4, 1.2, 4), roof, M4(px, topY * 0.85 + 0.6, pz, Math.PI / 4));
+  }
+}
+// ---------- Mauern, Türme und Tore je nach Ort ----------
+// look: { wall: Material-Name, tower: Dachfarbe, grand: hohe Prachtmauer (Hauptstadt) }
+function wallMesh(B, world, x, y, c, X, Z, town) {
+  const L = (town && town.look) || {}, T = townMats(), mat = L.wall === 'white' ? T.marble : L.wall === 'dark' ? MAT.facade.stoneD : L.wall === 'sand' ? lambertCache('sandwall', () => lambert(TEX.wallStone || TEX.frameStone, { color: 0xe0c090 })) : MAT.wallStone;
+  const roof = MAT.roof[L.tower || 'slate'] || MAT.roof.slate, hw = L.grand ? 7.5 : L.high ? 6 : 5;
+  if (c === '#') {
+    B.add(boxGeo(CELL, hw, CELL, 1.5, 1.5), mat, M4(X, hw / 2, Z));
+    for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) B.add(boxGeo(0.75, 0.8, 0.75, 1.5, 1.5), mat, M4(X + ox, hw + 0.4, Z + oz));
+    if (L.grand) {
+      // Gesims und alle paar Felder ein Banner zur Stadtseite
+      B.add(boxGeo(CELL + 0.3, 0.35, CELL + 0.3, 1.5, 0.3), MAT.frameStone, M4(X, hw - 0.2, Z));
+      if ((x * 3 + y * 5) % 4 === 0) for (let d = 0; d < 4; d++) {
+        const n = world.at(x + DX[d], y + DY[d]); if (n !== '.' && n !== ':' && n !== ' ' && n !== ',') continue;
+        const [vx, vz] = DIRVEC[d]; B.add(new THREE.PlaneGeometry(1.1, 2.6), MAT.banner, M4(X + vx * (CELL / 2 + 0.05), hw - 1.8, Z + vz * (CELL / 2 + 0.05), DIR_ROT[d])); break;
+      }
+    }
+  } else {
+    const th = L.grand ? 12 : L.high ? 9.5 : 8, r = L.grand ? 2.3 : 2.0;
+    B.add(scaleUV(new THREE.CylinderGeometry(r, r + 0.2, th, 10), 8, 5), mat, M4(X, th / 2, Z));
+    if (L.grand) { B.add(new THREE.CylinderGeometry(r + 0.35, r + 0.35, 0.5, 10), MAT.frameStone, M4(X, th, Z)); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; B.add(boxGeo(0.6, 0.7, 0.6), mat, M4(X + Math.cos(a) * (r + 0.1), th + 0.6, Z + Math.sin(a) * (r + 0.1), -a)); } }
+    B.add(scaleUV(new THREE.ConeGeometry(r + 0.7, L.grand ? 5 : 3.6, 10), 6, 2), roof, M4(X, th + (L.grand ? 3.4 : 1.8), Z));
+    if (L.grand) { B.add(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 4), MAT.iron, M4(X, th + 6.5, Z)); B.add(new THREE.PlaneGeometry(1.4, 0.8).translate(0.7, 0, 0), MAT.banner, M4(X, th + 7.0, Z, (x + y) % 3)); }
+  }
+}
+const LMC = {};
+function lambertCache(k, fn) { return LMC[k] || (LMC[k] = fn()); }
+// Prachttor der Hauptstadt: zwei Türme, hoher Bogen, Fallgatter, Banner
+function gateMesh(B, world, x, y, X, Z, alongX, town) {
+  const T = townMats(), mat = T.marble, H = 9;
+  for (const s of [-1, 1]) B.add(boxGeo(alongX ? 0.8 : CELL + 1.2, H, alongX ? CELL + 1.2 : 0.8, 1.5, 3), mat, M4(X + (alongX ? s * 1.3 : 0), H / 2, Z + (alongX ? 0 : s * 1.3)));
+  B.add(boxGeo(alongX ? CELL + 0.8 : CELL + 1.2, 3.0, alongX ? CELL + 1.2 : CELL + 0.8, 1.5, 1), mat, M4(X, H - 1.5, Z));
+  B.add(boxGeo(alongX ? CELL + 1.2 : CELL + 1.6, 0.4, alongX ? CELL + 1.6 : CELL + 1.2, 1.5, 0.3), MAT.frameStone, M4(X, H + 0.2, Z));
+  const arch = new THREE.CircleGeometry(1.0, 10, 0, Math.PI); arch.scale(1, 0.7, 1);
+  for (const s of [-1, 1]) B.add(arch.clone(), mat, M4(X + (alongX ? 0 : s * (CELL / 2 + 0.61)), H - 3.0, Z + (alongX ? s * (CELL / 2 + 0.61) : 0), alongX ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2)));
+  // hochgezogenes Fallgatter
+  for (let k = -2; k <= 2; k++) B.add(boxGeo(alongX ? 0.08 : 0.1, 1.2, alongX ? 0.1 : 0.08), MAT.iron, M4(X + (alongX ? k * 0.5 : 0), H - 2.4, Z + (alongX ? 0 : k * 0.5)));
+  for (const s of [-1, 1]) B.add(new THREE.PlaneGeometry(1.0, 3.0), MAT.banner, M4(X + (alongX ? s * 1.3 : s * 0), H - 3.2, Z + (alongX ? 0 : 0) + (alongX ? CELL / 2 + 0.62 : 0), alongX ? 0 : Math.PI / 2));
+}
+// Ankunftsort in der Hauptstadt (gleich hinter dem Haupttor)
+function hjSpawn() { const t = OW.towns[0], a = t.anchors && t.anchors.spawn; return a ? { x: a.x, y: a.y } : { x: t.x0 + 14, y: t.y0 + 1 }; }
 
 </script>
 </body>
